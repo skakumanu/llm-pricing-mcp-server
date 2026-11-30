@@ -133,17 +133,6 @@
    "supports_function_calling": true,
    "supports_vision": true
   },
-  "databricks-claude-sonnet-4": {
-   "added_on": "2026-10-25",
-   "context_window": 200000,
-   "input": 0.00299999,
-   "output": 0.01500002,
-   "price_as_of": "2026-10-26",
-   "price_source_kind": "registry",
-   "registry_key": "databricks/databricks-claude-sonnet-4",
-   "supports_function_calling": true,
-   "supports_vision": false
-  },
   "databricks-claude-sonnet-4-1": {
    "added_on": "2026-10-25",
    "context_window": 200000,
@@ -218,17 +207,6 @@
    "price_as_of": "2026-11-02",
    "price_source_kind": "registry",
    "registry_key": "databricks/databricks-deepseek-v4-flash-0731",
-   "supports_function_calling": true,
-   "supports_vision": false
-  },
-  "databricks-deepseek-v4-pro-0813": {
-   "added_on": "2026-10-25",
-   "context_window": 1000000,
-   "input": 0.00131999,
-   "output": 0.00395997,
-   "price_as_of": "2026-10-27",
-   "price_source_kind": "registry",
-   "registry_key": "databricks/databricks-deepseek-v4-pro-0813",
    "supports_function_calling": true,
    "supports_vision": false
   },
@@ -581,28 +559,6 @@
    "price_as_of": "2026-11-02",
    "price_source_kind": "registry",
    "registry_key": "databricks/databricks-grok-4-7",
-   "supports_function_calling": true,
-   "supports_vision": true
-  },
-  "databricks-inkling": {
-   "added_on": "2026-10-25",
-   "context_window": 1000000,
-   "input": 0.00100002,
-   "output": 0.00404999,
-   "price_as_of": "2026-10-27",
-   "price_source_kind": "registry",
-   "registry_key": "databricks/databricks-inkling",
-   "supports_function_calling": true,
-   "supports_vision": true
-  },
-  "databricks-kimi-k2-7": {
-   "added_on": "2026-10-31",
-   "context_window": 262144,
-   "input": 0.00094997,
-   "output": 0.00400001,
-   "price_as_of": "2026-11-02",
-   "price_source_kind": "registry",
-   "registry_key": "databricks/databricks-kimi-k2-7",
    "supports_function_calling": true,
    "supports_vision": true
   },
