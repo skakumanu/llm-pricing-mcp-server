@@ -156,7 +156,26 @@
   </div>
 
   <!-- v1.90.4 -->
+  <!-- v1.90.5 -->
   <div class="release latest">
+    <div class="release-dot"></div>
+    <div class="release-header">
+      <span class="version-badge">v1.90.5</span>
+      <span class="release-date">Dec 14, 2026</span>
+      <span class="release-tag tag-fix">Fix</span>
+    </div>
+    <div class="release-body">
+      <div class="release-title">Price drift cleared — 4 registry-sourced Databricks prices restored</div>
+      <div class="section-label">Fixed</div>
+      <ul class="change-list">
+        <li><strong>Four registry-sourced Databricks prices that disagreed with the reference registry are corrected and serving again.</strong> The weekly audit had withheld them (so cost math was never wrong — they simply were not returned): <code>databricks-gemini-4-argon</code> ($2.50/$12.50&rarr;$5.00/$25.00 per 1M in/out), <code>databricks-gpt-5-6-sol</code> ($4.00/$20.00&rarr;$5.00/$30.00), <code>databricks-grok-4-6</code> and <code>databricks-grok-4-7</code> (both $2.50/$7.50&rarr;$2.00/$6.00)</li>
+        <li><strong>The offline price-registry snapshot's Databricks entries were refreshed from the live registry</strong> and the registry-sourced entries re-synced against it; confirmed-price coverage rises from 94.7% to 95.4% with nothing withheld for drift. No curated rate card, tier or endpoint changed</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- v1.90.4 -->
+  <div class="release">
     <div class="release-dot"></div>
     <div class="release-header">
       <span class="version-badge">v1.90.4</span>
