@@ -34,21 +34,6 @@ class MistralPricingService(BasePricingProvider):
             "supports_function_calling": True,
             "supports_json_mode": True,
         },
-        "magistral-medium-latest": {
-            # Listed from the provider's current lineup. Price left unset and
-            # price_confirmed=False so the price oracle fills it from the registry
-            # rather than a hand-typed guess.
-            "input": 0.0,
-            "output": 0.0,
-            "price_confirmed": False,
-            "context_window": 40000,
-            "use_cases": ['Step-by-step reasoning', 'Math', 'Analysis'],
-            "strengths": ["Current generation", "40,000 token context"],
-            "best_for": "Mistral reasoning model. Pricing sourced from the reference registry.",
-            "supports_vision": False,
-            "supports_function_calling": True,
-            "supports_json_mode": True,
-        },
         "mistral-large-latest": {
             # v1.90.4: 0.50/1.50 -> 0.70/2.10 per 1M to match the registry
             # (mistral/mistral-large-latest); the prior figures had drifted ~29%
@@ -82,17 +67,6 @@ class MistralPricingService(BasePricingProvider):
             "use_cases": ["Code completion", "Code generation", "Bug fixing", "Refactoring"],
             "strengths": ["Specialized for code", "Fast inference", "Multi-language support"],
             "best_for": "Dedicated coding assistance and code generation tasks",
-            "supports_function_calling": True,
-            "supports_json_mode": True,
-        },
-        "open-mistral-nemo": {
-            "input": 0.0003,
-            "output": 0.0003,
-            "price_as_of": "2026-09-13",
-            "context_window": 128000,
-            "use_cases": ["Edge deployment", "Self-hosted RAG", "Privacy-focused apps", "Cost optimization"],
-            "strengths": ["Open source", "128K context", "Ultra-affordable", "Apache 2.0"],
-            "best_for": "Self-hosted applications needing long context at minimal cost",
             "supports_function_calling": True,
             "supports_json_mode": True,
         },
