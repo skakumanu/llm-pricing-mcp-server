@@ -80,7 +80,7 @@ class AnthropicPricingService(BasePricingProvider):
         "claude-sonnet-4-6": {
             "input": 0.003,
             "output": 0.015,
-            "price_as_of": "2026-09-13",
+            "price_as_of": "2026-12-14",
             "context_window": 200000,
             "use_cases": ["Advanced coding", "Complex analysis", "Agentic tasks", "Content creation"],
             "strengths": ["High intelligence", "Cost-effective", "Vision + text", "Reliable"],

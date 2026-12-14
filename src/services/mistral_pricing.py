@@ -66,7 +66,7 @@ class MistralPricingService(BasePricingProvider):
         "mistral-small-latest": {
             "input": 0.00015,
             "output": 0.0006,
-            "price_as_of": "2026-09-13",
+            "price_as_of": "2026-12-14",
             "context_window": 32000,
             "use_cases": ["Customer support", "FAQ automation", "Text classification", "Simple tasks"],
             "strengths": ["Lightweight", "Affordable", "Fast responses"],
@@ -77,7 +77,7 @@ class MistralPricingService(BasePricingProvider):
         "codestral-latest": {
             "input": 0.0003,
             "output": 0.0009,
-            "price_as_of": "2026-09-13",
+            "price_as_of": "2026-12-14",
             "context_window": 32000,
             "use_cases": ["Code completion", "Code generation", "Bug fixing", "Refactoring"],
             "strengths": ["Specialized for code", "Fast inference", "Multi-language support"],
