@@ -130,6 +130,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          # PR targets develop; branch from it, not the default (master).
+          # develop and master diverge under squash-merges, so a branch cut
+          # from master but opened against develop shows the whole divergence
+          # as spurious diff and conflicts.
+          ref: develop
 
       - uses: actions/setup-python@v7
         with:
@@ -234,6 +240,8 @@ jobs:
     needs: audit
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: develop  # PR targets develop; branch from it (see refresh-snapshot)
       - uses: actions/setup-python@v7
         with:
           python-version: "3.11"
@@ -287,6 +295,8 @@ jobs:
     needs: audit
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: develop  # PR targets develop; branch from it (see refresh-snapshot)
       - uses: actions/setup-python@v7
         with:
           python-version: "3.11"
@@ -330,6 +340,8 @@ jobs:
     needs: audit
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: develop  # PR targets develop; branch from it (see refresh-snapshot)
       - uses: actions/setup-python@v7
         with:
           python-version: "3.11"
@@ -407,6 +419,8 @@ jobs:
     needs: audit
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: develop  # PR targets develop; branch from it (see refresh-snapshot)
       - uses: actions/setup-python@v7
         with:
           python-version: "3.11"
