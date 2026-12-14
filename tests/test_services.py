@@ -81,12 +81,15 @@ async def test_find_model_pricing():
     """Test finding pricing for a specific model."""
     aggregator = PricingAggregatorService()
 
-    # Get all pricing first to find a valid model
-    all_pricing = aggregator.get_all_pricing()
-    assert len(all_pricing) > 0
+    # Pick a model the oracle actually serves. The sync get_all_pricing() can
+    # lead with an entry withheld for drift or retirement (e.g. a retired gpt-5),
+    # which find_model_pricing correctly resolves to None; the servable set from
+    # get_all_pricing_async() is what callers actually see.
+    served, _ = await aggregator.get_all_pricing_async()
+    priced = [m for m in served if m.cost_per_input_token > 0 and m.cost_per_output_token > 0]
+    assert priced, "no servable priced model found"
+    test_model = priced[0].model_name
 
-    # Test finding an existing model
-    test_model = all_pricing[0].model_name
     found_pricing = await aggregator.find_model_pricing(test_model)
 
     assert found_pricing is not None
@@ -100,8 +103,11 @@ async def test_find_model_pricing_case_insensitive():
     """Test that model finding is case-insensitive."""
     aggregator = PricingAggregatorService()
 
-    all_pricing = aggregator.get_all_pricing()
-    test_model = all_pricing[0].model_name
+    # Pick a model the oracle actually serves (see test_find_model_pricing).
+    served, _ = await aggregator.get_all_pricing_async()
+    priced = [m for m in served if m.cost_per_input_token > 0 and m.cost_per_output_token > 0]
+    assert priced, "no servable priced model found"
+    test_model = priced[0].model_name
 
     # Test with uppercase
     found_pricing = await aggregator.find_model_pricing(test_model.upper())
