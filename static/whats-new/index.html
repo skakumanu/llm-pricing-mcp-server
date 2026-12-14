@@ -156,8 +156,25 @@
   </div>
 
   <!-- v1.90.4 -->
-  <!-- v1.90.5 -->
+  <!-- v1.90.6 -->
   <div class="release latest">
+    <div class="release-dot"></div>
+    <div class="release-header">
+      <span class="version-badge">v1.90.6</span>
+      <span class="release-date">Dec 14, 2026</span>
+      <span class="release-tag tag-fix">Fix</span>
+    </div>
+    <div class="release-body">
+      <div class="release-title">Weekly price-audit PRs branch from develop</div>
+      <div class="section-label">Fixed</div>
+      <ul class="change-list">
+        <li><strong>Internal CI fix — no change to the product or any price.</strong> The weekly price-audit's data PRs (snapshot refresh, pickup, retire, reconfirm, exchange rates) now branch from <code>develop</code>, the branch they target, instead of the default branch. Because <code>develop</code> and <code>master</code> diverge under squash-merges, a branch cut from the default but opened against <code>develop</code> showed the whole divergence as spurious diff and merge conflicts; the audit's PRs are now cleanly mergeable</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- v1.90.5 -->
+  <div class="release">
     <div class="release-dot"></div>
     <div class="release-header">
       <span class="version-badge">v1.90.5</span>
