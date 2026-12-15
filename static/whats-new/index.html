@@ -156,8 +156,28 @@
   </div>
 
   <!-- v1.90.4 -->
-  <!-- v1.90.6 -->
+  <!-- v1.90.7 -->
   <div class="release latest">
+    <div class="release-dot"></div>
+    <div class="release-header">
+      <span class="version-badge">v1.90.7</span>
+      <span class="release-date">Dec 15, 2026</span>
+      <span class="release-tag tag-feature">Feature</span>
+    </div>
+    <div class="release-body">
+      <div class="release-title">Weekly pricing refresh — catalogue, retirements, and exchange rates</div>
+      <div class="section-label">Changed</div>
+      <ul class="change-list">
+        <li><strong>19 newly-available models are now priceable</strong> as registry-sourced entries — 12 on Databricks (including <code>databricks-gemini-4-carbon</code> at $5.00/$25.00 per 1M in/out, <code>databricks-claude-fable-5-2</code>, <code>databricks-kimi-k3-1-pro</code>, <code>databricks-glm-5-4</code>) and 7 on Nebius (including <code>moonshotai/Kimi-K3.1-Pro</code>, <code>zai-org/GLM-5.4</code>, <code>MiniMaxAI/MiniMax-M3.1-Flash</code>). Registry-sourced prices are usable in estimates and comparisons but never counted as provider-confirmed</li>
+        <li><strong>24 provider-retired models were removed</strong> — each had a passed deprecation date and had already been withheld from cost math, so nothing that was being served stopped being served</li>
+        <li><strong>Confirmed-price coverage rises from 95.4% to 96.8%</strong> with nothing withheld for drift; 18 stale prices that still match the reference registry were reconfirmed (stale count 80&rarr;62). The offline price snapshot was refreshed (3,478&rarr;4,478 models) and the vendored exchange-rate table updated to Dec 14 across 13 currencies (indicative conversions only — providers bill in USD)</li>
+        <li>No curated rate card, tier, endpoint, MCP tool or UI changed — this is a data refresh</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- v1.90.6 -->
+  <div class="release">
     <div class="release-dot"></div>
     <div class="release-header">
       <span class="version-badge">v1.90.6</span>
