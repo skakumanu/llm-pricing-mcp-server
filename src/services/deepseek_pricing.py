@@ -66,7 +66,7 @@ class DeepSeekPricingService(BasePricingProvider):
         "deepseek-r1": {
             "input": 0.00055,
             "output": 0.00219,
-            "price_as_of": "2026-09-13",
+            "price_as_of": "2026-12-15",
             "context_window": 64000,
             "use_cases": [
                 "Advanced reasoning", "Complex math", "Scientific tasks",
