@@ -19,34 +19,10 @@ class BedrockPricingService(BasePricingProvider):
     PRICE_AS_OF = "2026-05-10"
 
     STATIC_PRICING = {
-        "anthropic.claude-3-5-sonnet-20241022-v2:0": {
-            "input": 0.003,
-            "output": 0.015,
-            "price_as_of": "2026-09-13",
-            "context_window": 200000,
-            "use_cases": ["Advanced coding", "Agentic workflows", "Complex analysis", "Enterprise AI"],
-            "strengths": ["Best Sonnet on Bedrock", "Computer use", "AWS integration", "Enterprise support"],
-            "best_for": "Production AWS workloads requiring Claude 3.5 with enterprise reliability",
-            "supports_vision": True,
-            "supports_function_calling": True,
-            "supports_json_mode": True,
-        },
-        "anthropic.claude-3-5-sonnet-20240620-v1:0": {
-            "input": 0.003,
-            "output": 0.015,
-            "price_as_of": "2026-09-13",
-            "context_window": 200000,
-            "use_cases": ["Complex tasks", "Vision + text", "Coding", "Research"],
-            "strengths": ["Strong reasoning", "Multimodal", "AWS native", "Reliable"],
-            "best_for": "AWS applications needing powerful multimodal Claude capabilities",
-            "supports_vision": True,
-            "supports_function_calling": True,
-            "supports_json_mode": True,
-        },
         "anthropic.claude-3-opus-20240229-v1:0": {
             "input": 0.015,
             "output": 0.075,
-            "price_as_of": "2026-09-13",
+            "price_as_of": "2026-12-15",
             "context_window": 200000,
             "use_cases": ["Strategic analysis", "Research", "Complex reasoning", "High-stakes decisions"],
             "strengths": ["Highest intelligence", "Deep analysis", "Enterprise-grade", "AWS secure"],
@@ -69,7 +45,7 @@ class BedrockPricingService(BasePricingProvider):
         "meta.llama3-1-8b-instruct-v1:0": {
             "input": 0.00022,
             "output": 0.00022,
-            "price_as_of": "2026-09-13",
+            "price_as_of": "2026-12-15",
             "context_window": 128000,
             "use_cases": ["High-volume", "Simple tasks", "Real-time processing", "Edge deployment"],
             "strengths": ["Very affordable", "Fast", "AWS managed", "Scalable"],
@@ -91,7 +67,7 @@ class BedrockPricingService(BasePricingProvider):
         "mistral.mistral-small-2402-v1:0": {
             "input": 0.001,
             "output": 0.003,
-            "price_as_of": "2026-09-13",
+            "price_as_of": "2026-12-15",
             "context_window": 32000,
             "use_cases": ["Cost-effective tasks", "Customer support", "Classification", "Simple reasoning"],
             "strengths": ["Affordable", "Fast", "AWS managed", "Good quality"],
@@ -120,7 +96,7 @@ class BedrockPricingService(BasePricingProvider):
         "amazon.titan-text-premier-v1:0": {
             "input": 0.0005,
             "output": 0.0015,
-            "price_as_of": "2026-09-13",
+            "price_as_of": "2026-12-15",
             "context_window": 32000,
             "use_cases": ["Enterprise content", "Summarization", "AWS-native tasks", "RAG"],
             "strengths": ["AWS native", "Enterprise support", "RAG-optimized", "Secure"],
