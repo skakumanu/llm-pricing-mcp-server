@@ -1,21 +1,21 @@
 {
   "base": "USD",
-  "as_of": "2026-12-11",
+  "as_of": "2026-12-14",
   "source": "Frankfurter (ECB reference rates, USD base) via scripts/refresh_exchange_rates.py",
   "placeholder": false,
   "rates": {
     "USD": 1.0,
-    "EUR": 0.92421,
-    "GBP": 0.77177,
-    "INR": 92.42,
-    "JPY": 161.2,
-    "CAD": 1.4348,
-    "AUD": 1.5306,
-    "BRL": 5.7373,
-    "CNY": 6.6806,
-    "SGD": 1.2961,
-    "CHF": 0.85924,
-    "KRW": 1325.5,
-    "MXN": 19.9094
+    "EUR": 0.92989,
+    "GBP": 0.77681,
+    "INR": 92.19,
+    "JPY": 161.87,
+    "CAD": 1.442,
+    "AUD": 1.542,
+    "BRL": 5.7655,
+    "CNY": 6.692,
+    "SGD": 1.2989,
+    "CHF": 0.86535,
+    "KRW": 1325.38,
+    "MXN": 19.9321
   }
 }
