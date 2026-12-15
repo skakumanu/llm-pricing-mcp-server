@@ -155,8 +155,82 @@
     <p>Latest updates, new providers, features, and fixes — one place for every release.</p>
   </div>
 
-  <!-- v1.90.3 -->
+  <!-- v1.90.4 -->
+  <!-- v1.90.7 -->
   <div class="release latest">
+    <div class="release-dot"></div>
+    <div class="release-header">
+      <span class="version-badge">v1.90.7</span>
+      <span class="release-date">Dec 15, 2026</span>
+      <span class="release-tag tag-feature">Feature</span>
+    </div>
+    <div class="release-body">
+      <div class="release-title">Weekly pricing refresh — catalogue, retirements, and exchange rates</div>
+      <div class="section-label">Changed</div>
+      <ul class="change-list">
+        <li><strong>19 newly-available models are now priceable</strong> as registry-sourced entries — 12 on Databricks (including <code>databricks-gemini-4-carbon</code> at $5.00/$25.00 per 1M in/out, <code>databricks-claude-fable-5-2</code>, <code>databricks-kimi-k3-1-pro</code>, <code>databricks-glm-5-4</code>) and 7 on Nebius (including <code>moonshotai/Kimi-K3.1-Pro</code>, <code>zai-org/GLM-5.4</code>, <code>MiniMaxAI/MiniMax-M3.1-Flash</code>). Registry-sourced prices are usable in estimates and comparisons but never counted as provider-confirmed</li>
+        <li><strong>24 provider-retired models were removed</strong> — each had a passed deprecation date and had already been withheld from cost math, so nothing that was being served stopped being served</li>
+        <li><strong>Confirmed-price coverage rises from 95.4% to 96.8%</strong> with nothing withheld for drift; 18 stale prices that still match the reference registry were reconfirmed (stale count 80&rarr;62). The offline price snapshot was refreshed (3,478&rarr;4,478 models) and the vendored exchange-rate table updated to Dec 14 across 13 currencies (indicative conversions only — providers bill in USD)</li>
+        <li>No curated rate card, tier, endpoint, MCP tool or UI changed — this is a data refresh</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- v1.90.6 -->
+  <div class="release">
+    <div class="release-dot"></div>
+    <div class="release-header">
+      <span class="version-badge">v1.90.6</span>
+      <span class="release-date">Dec 14, 2026</span>
+      <span class="release-tag tag-fix">Fix</span>
+    </div>
+    <div class="release-body">
+      <div class="release-title">Weekly price-audit PRs branch from develop</div>
+      <div class="section-label">Fixed</div>
+      <ul class="change-list">
+        <li><strong>Internal CI fix — no change to the product or any price.</strong> The weekly price-audit's data PRs (snapshot refresh, pickup, retire, reconfirm, exchange rates) now branch from <code>develop</code>, the branch they target, instead of the default branch. Because <code>develop</code> and <code>master</code> diverge under squash-merges, a branch cut from the default but opened against <code>develop</code> showed the whole divergence as spurious diff and merge conflicts; the audit's PRs are now cleanly mergeable</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- v1.90.5 -->
+  <div class="release">
+    <div class="release-dot"></div>
+    <div class="release-header">
+      <span class="version-badge">v1.90.5</span>
+      <span class="release-date">Dec 14, 2026</span>
+      <span class="release-tag tag-fix">Fix</span>
+    </div>
+    <div class="release-body">
+      <div class="release-title">Price drift cleared — 4 registry-sourced Databricks prices restored</div>
+      <div class="section-label">Fixed</div>
+      <ul class="change-list">
+        <li><strong>Four registry-sourced Databricks prices that disagreed with the reference registry are corrected and serving again.</strong> The weekly audit had withheld them (so cost math was never wrong — they simply were not returned): <code>databricks-gemini-4-argon</code> ($2.50/$12.50&rarr;$5.00/$25.00 per 1M in/out), <code>databricks-gpt-5-6-sol</code> ($4.00/$20.00&rarr;$5.00/$30.00), <code>databricks-grok-4-6</code> and <code>databricks-grok-4-7</code> (both $2.50/$7.50&rarr;$2.00/$6.00)</li>
+        <li><strong>The offline price-registry snapshot's Databricks entries were refreshed from the live registry</strong> and the registry-sourced entries re-synced against it; confirmed-price coverage rises from 94.7% to 95.4% with nothing withheld for drift. No curated rate card, tier or endpoint changed</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- v1.90.4 -->
+  <div class="release">
+    <div class="release-dot"></div>
+    <div class="release-header">
+      <span class="version-badge">v1.90.4</span>
+      <span class="release-date">Nov 24, 2026</span>
+      <span class="release-tag tag-fix">Fix</span>
+    </div>
+    <div class="release-body">
+      <div class="release-title">Price drift cleared — 3 curated prices corrected</div>
+      <div class="section-label">Fixed</div>
+      <ul class="change-list">
+        <li><strong>Three curated prices that disagreed with the reference registry are corrected and serving again.</strong> The weekly audit had withheld them (so cost math was never wrong — they simply were not returned): Snowflake <code>mistral-7b</code> ($1.80&rarr;$0.15 per 1M input, a ~12&times; overstatement), Mistral AI <code>mistral-large-latest</code> ($0.50/$1.50&rarr;$0.70/$2.10) and Snowflake <code>llama3.1-8b</code> ($0.24&rarr;$0.22)</li>
+        <li>Each was corrected to the reference registry value in its provider rate card (<code>snowflake_pricing.py</code>, <code>mistral_pricing.py</code>) and re-dated; confirmed-price coverage rises from 97.0% to 97.4% with nothing withheld for drift</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- v1.90.3 -->
+  <div class="release">
     <div class="release-dot"></div>
     <div class="release-header">
       <span class="version-badge">v1.90.3</span>
