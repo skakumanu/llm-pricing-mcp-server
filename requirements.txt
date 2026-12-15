@@ -7,7 +7,7 @@ pydantic-settings==2.16.4
 python-dotenv==1.2.4
 httpx==0.29.0
 # v1.79.0: AES-256-GCM + HKDF for stored per-org provider keys (src/services/provider_key_store.py)
-cryptography==50.0.2
+cryptography==51.0.1
 beautifulsoup4==4.15.0
 user-agents==2.2.0
 pytest==9.2.0
