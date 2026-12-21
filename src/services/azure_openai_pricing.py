@@ -38,15 +38,6 @@ class AzureOpenAIPricingService(BasePricingProvider):
             "best_for": "High-volume cost-sensitive enterprise applications",
             "supports_function_calling": True, "supports_json_mode": True,
         },
-        "o1": {
-            "input": 0.015, "output": 0.060,
-            "price_as_of": "2026-10-25",
-            "context_window": 200000,
-            "use_cases": ["Complex reasoning", "Math", "Science", "Code review"],
-            "strengths": ["Deep reasoning", "Enterprise SLA", "Long context"],
-            "best_for": "Complex enterprise reasoning tasks with strict compliance requirements",
-            "is_reasoning_model": True, "supports_function_calling": True,
-        },
         "o1-mini": {
             "input": 0.0011, "output": 0.0044,
             "price_as_of": "2026-10-20",
@@ -55,15 +46,6 @@ class AzureOpenAIPricingService(BasePricingProvider):
             "strengths": ["Affordable reasoning", "Fast", "Code focus"],
             "best_for": "Cost-effective reasoning for code and STEM applications",
             "is_reasoning_model": True,
-        },
-        "o3-mini": {
-            "input": 0.0011, "output": 0.0044,
-            "price_as_of": "2026-10-25",
-            "context_window": 200000,
-            "use_cases": ["Reasoning", "Code", "Analysis", "Math"],
-            "strengths": ["Latest reasoning", "Cost-efficient", "Long context"],
-            "best_for": "Affordable next-gen reasoning tasks in enterprise environments",
-            "is_reasoning_model": True, "supports_function_calling": True,
         },
         "gpt-4-turbo": {
             "input": 0.011, "output": 0.033,
