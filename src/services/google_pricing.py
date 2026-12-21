@@ -79,6 +79,23 @@ class GooglePricingService(BasePricingProvider):
             "supports_function_calling": True,
             "supports_json_mode": True,
         },
+        "gemini-helium": {
+            # Announced by Google on 2026-12-18 as the successor to Gemini
+            # Hydrogen ($1.50 / $7.50 per 1M input / output tokens, 1M context).
+            # Price left unset and price_confirmed=False so the price oracle
+            # fills it provider-matched from the registry (gemini/gemini-helium)
+            # rather than a hand-typed figure.
+            "input": 0.0,
+            "output": 0.0,
+            "price_confirmed": False,
+            "context_window": 1048576,
+            "use_cases": ['High-volume workloads', 'Agents', 'Multimodal'],
+            "strengths": ["Current generation", "1,048,576 token context"],
+            "best_for": "Fast, efficient Gemini model for high-volume work. Pricing sourced from the reference registry.",
+            "supports_vision": True,
+            "supports_function_calling": True,
+            "supports_json_mode": True,
+        },
         "gemini-2.5-pro": {
             "input": 0.00125,
             "output": 0.010,
