@@ -5,6 +5,7 @@ from mcp.tools._client import client_response_fields, no_runnable_model_error, r
 from src.services.benchmark_service import enrich_models
 from src.services.pricing_aggregator import PricingAggregatorService
 from src.services.client_models import eligible_models
+from src.services.model_access import is_restricted
 from src.services.portfolio_optimizer import Workload, optimize
 from src.services.task_profiles import get_task_description, list_task_types
 
@@ -90,6 +91,8 @@ class OptimizeWorkloadTool:
             models, _ = await self.service.get_all_pricing_async()
             if not models:
                 return {"success": False, "error": "No pricing data available"}
+            if not arguments.get("include_restricted", False):
+                models = [m for m in models if not is_restricted(m)]
             models = await enrich_models(models)
 
             client_res = resolve_tool_client(arguments)

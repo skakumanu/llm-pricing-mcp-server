@@ -7,6 +7,7 @@ import json
 import logging
 import httpx
 from src.models.pricing import PricingMetrics
+from src.services.model_access import find_entry
 from src.services.price_oracle import registry_source_label
 
 logger = logging.getLogger(__name__)
@@ -386,6 +387,9 @@ class BasePricingProvider(ABC):
         1. Exact match: static name == live ID
         2. Prefix match: live ID starts with static name
            (handles versioned aliases, e.g. ``gpt-4o`` → ``gpt-4o-2024-11-20``)
+        3. Restricted models always stay (v1.95.0): the live list shows what *our* account
+           can use, so a model limited to approved organizations is missing from it without
+           being retired. It is labelled, and left out of recommendations.
 
         If the filtered list would be empty (all models unmatched), the full
         original list is returned as a safety fallback so we never serve zero
@@ -399,7 +403,7 @@ class BasePricingProvider(ABC):
             Filtered list (or original list if filtering would empty it)
         """
         live_lower = {lid.lower() for lid in live_ids}
-        kept, removed = [], []
+        kept, restricted, removed = [], [], []
 
         for model in pricing_list:
             name_lower = model.model_name.lower()
@@ -407,8 +411,11 @@ class BasePricingProvider(ABC):
                 name_lower in live_lower
                 or any(lid.startswith(name_lower) for lid in live_lower)
             )
+            entry = None if matched else find_entry(model.model_name)
             if matched:
                 kept.append(model)
+            elif entry is not None and entry.status == "restricted":
+                restricted.append(model)
             else:
                 removed.append(model.model_name)
 
@@ -419,7 +426,7 @@ class BasePricingProvider(ABC):
             )
 
         # Safety: never return an empty list — fall back to unfiltered
-        return kept if kept else pricing_list
+        return kept + restricted if kept else pricing_list
 
     # Live model lists include non-chat artefacts. Skip anything matching these.
     _DISCOVERY_EXCLUDE = (

@@ -122,6 +122,7 @@ from src.services.pricing_aggregator import (  # noqa: E402
 )
 from src.services.cost_calculator import compute_token_cost, rank_offers  # noqa: E402
 from src.services.base_provider import registry_models_inventory  # noqa: E402
+from src.services.model_access import is_restricted  # noqa: E402
 from src.services.price_oracle import get_price_oracle  # noqa: E402
 from src.services.data_quality import compute_data_quality_report  # noqa: E402
 from src.services.telemetry import get_telemetry_service  # noqa: E402
@@ -2166,10 +2167,13 @@ async def get_performance(
             performance_score=perf_score,
             value_score=value_score,
             quality_score=model.quality_score,
+            access=model.access,
         ))
 
-    # Speeds are ranked only when measured
-    measured = [m for m in performance_metrics if m.speed_source_kind == "measured"]
+    # Every model is listed, but the "best" ones are picked from models anyone can use,
+    # and speeds are ranked only when measured
+    obtainable = [m for m in performance_metrics if not is_restricted(m)]
+    measured = [m for m in obtainable if m.speed_source_kind == "measured"]
     models_with_throughput = [m for m in measured if m.throughput]
     models_with_latency = [m for m in measured if m.latency_ms]
 
@@ -2193,9 +2197,9 @@ async def get_performance(
             performance_metrics.sort(key=lambda x: x.value_score or 0, reverse=True)
 
     # Find best performers
-    models_with_context = [m for m in performance_metrics if m.context_window]
-    models_with_value = [m for m in performance_metrics if m.value_score]
-    models_with_quality_score = [m for m in performance_metrics if m.quality_score]
+    models_with_context = [m for m in obtainable if m.context_window]
+    models_with_value = [m for m in obtainable if m.value_score]
+    models_with_quality_score = [m for m in obtainable if m.quality_score]
 
     best_throughput = (
         max(models_with_throughput, key=lambda x: x.throughput).model_name
@@ -2397,6 +2401,7 @@ _ROUTER_CONSTRAINT_FIELDS = (
     "task_type",
     "prefer_low_latency",
     "exclude_reasoning_models",
+    "include_restricted",
     "monthly_budget_usd",
     "estimated_monthly_requests",
     "avg_input_tokens",
@@ -4141,6 +4146,7 @@ async def get_public_pricing(
             "input_per_1m_usd": round(m.cost_per_input_token * 1_000_000, 6),
             "output_per_1m_usd": round(m.cost_per_output_token * 1_000_000, 6),
             "context_window": m.context_window,
+            "access": m.access.status if m.access else None,  # null: not recorded
         }
         for m in all_models
     ]

@@ -422,6 +422,17 @@ def test_performance_never_ranks_estimated_speeds():
         assert [(m["provider"], m["model_name"]) for m in ranked] == names
 
 
+def test_restricted_models_are_labelled_and_never_best():
+    data = client.get("/performance").json()
+    access = {m["model_name"]: m.get("access") for m in data["models"]}
+    assert access["claude-mythos-5-2"]["status"] == "restricted"
+    assert access["claude-opus-5-6"]["blocked_topics"]
+    for pick in ("best_throughput", "lowest_latency", "largest_context", "best_value", "best_quality_value"):
+        assert "mythos" not in (data.get(pick) or "")
+    public = {m["model_name"]: m["access"] for m in client.get("/pricing/public").json()["models"]}
+    assert public["claude-mythos-5-2"] == "restricted" and public["claude-opus-5-6"] == "open"
+
+
 def test_performance_score_calculation():
     """Test that performance scores are calculated correctly."""
     response = client.get("/performance")

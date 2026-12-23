@@ -872,6 +872,7 @@ function renderResults(models) {
         <div class="model-name">${m.model_name}</div>
         <div class="badge-row">
           ${isCheapest ? '<span class="badge badge-cost">Cheapest</span>' : ""}
+          ${perf.access?.status === "restricted" ? '<span class="badge badge-tier-high">Approved organizations only</span>' : ""}
           ${tierLabel ? `<span class="badge ${tierClass}">${tierLabel}</span>` : ""}
         </div>
       </div>
@@ -922,6 +923,8 @@ function renderResults(models) {
         </div>
       </div>
 
+      ${renderAccessSection(perf.access)}
+
       ${renderUseCaseSection(uc)}
     `;
     grid.appendChild(card);
@@ -947,6 +950,21 @@ function fmtCtx(n) {
   if (n >= 1e6) return `${(n / 1e6).toFixed(1)}M`;
   if (n >= 1e3) return `${(n / 1e3).toFixed(0)}K`;
   return String(n);
+}
+
+function renderAccessSection(access) {
+  if (!access) return "";
+  const blocked = access.blocked_topics.length
+    ? `<div class="cost-row"><span class="cost-label">May decline: ${access.blocked_topics.join(", ")}</span></div>` : "";
+  return `
+      <div class="card-section">
+        <div class="section-title">Who can use it</div>
+        <div class="cost-row"><span class="cost-label">${access.note}</span></div>
+        ${blocked}
+        <div class="cost-row"><span class="cost-label">
+          <a href="${access.source}" target="_blank" rel="noopener">Maker's page</a>, read ${access.as_of}${access.is_stale ? " (may be out of date)" : ""}
+        </span></div>
+      </div>`;
 }
 
 function renderUseCaseSection(uc) {
