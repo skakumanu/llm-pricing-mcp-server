@@ -233,7 +233,10 @@ def build_agent_tools(tool_manager, rag_pipeline) -> List[AgentTool]:
         ),
         (
             "get_performance_metrics",
-            "Get throughput, latency, and context window metrics for LLM models",
+            (
+                "Get throughput, latency, and context window metrics for LLM models. Throughput and latency "
+                "are estimates unless speed_source_kind is 'measured'"
+            ),
         ),
         (
             "get_use_cases",

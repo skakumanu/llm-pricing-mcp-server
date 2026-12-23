@@ -262,7 +262,10 @@ class ToolManager:
             "get_performance_metrics": {
                 "instance": GetPerformanceMetricsTool(aggregator=self.aggregator),
                 "name": "get_performance_metrics",
-                "description": "Get performance metrics (throughput, latency, context window) for models",
+                "description": (
+                    "Get performance metrics (throughput, latency, context window) for models. Throughput and "
+                    "latency are estimates unless speed_source_kind is 'measured'; estimates are never ranked"
+                ),
                 "input_schema": {
                     "type": "object",
                     "properties": {
@@ -655,8 +658,8 @@ class ToolManager:
                             "description": (
                                 "Fraction of calls that hit the prompt cache (0–1). "
                                 "Set this if you have a large reusable system prompt. "
-                                "Supported providers: Anthropic (10% cache rate), "
-                                "OpenAI (50%), Google (25%). Default: 0"
+                                "Savings use each model's own published cached-input price; "
+                                "a model without one gets no savings. Default: 0"
                             ),
                             "default": 0.0,
                             "minimum": 0.0,
@@ -847,7 +850,10 @@ class ToolManager:
                         },
                         "prefer_low_latency": {
                             "type": "boolean",
-                            "description": "Prioritise lower-latency models (default: false)",
+                            "description": (
+                                "Prioritise models with a lower measured latency (default: false). "
+                                "Estimated speeds are ignored"
+                            ),
                             "default": False,
                         },
                         "exclude_reasoning_models": {

@@ -156,8 +156,36 @@
   </div>
 
   <!-- v1.90.4 -->
-  <!-- v1.93.0 -->
+  <!-- v1.94.0 -->
   <div class="release latest">
+    <div class="release-dot"></div>
+    <div class="release-header">
+      <span class="version-badge">v1.94.0</span>
+      <span class="release-date">Dec 23, 2026</span>
+      <span class="release-tag tag-feature">Feature</span>
+    </div>
+    <div class="release-body">
+      <div class="release-title">Guessed speeds no longer pick a model, and cached input uses each model's own price</div>
+      <div class="section-label">Added</div>
+      <ul class="change-list">
+        <li><strong><code>speed_source_kind</code> beside every throughput and latency</strong>: <code>estimate</code> or <code>measured</code>. Every speed is an estimate today, and the Compare pages now say so</li>
+        <li><strong><code>cost_per_cached_input_token</code> on each model</strong>: its own published price for reused input, or null when none is published</li>
+      </ul>
+      <div class="section-label">Changed</div>
+      <ul class="change-list">
+        <li>An estimated speed is shown but never ranked. <code>best_throughput</code>, <code>lowest_latency</code> and <code>performance_score</code> are null, and sorting <code>/performance</code> by throughput or latency leaves the order alone, until measured speeds exist</li>
+        <li><code>prefer_low_latency</code>, the <code>code_completion</code> task type and the dispatch objective <code>lowest_latency</code> ignore estimates too. With nothing measured, <code>lowest_latency</code> picks as <code>balanced</code> does, and the reason in the response says so</li>
+        <li>The IDE comparison page no longer sorts by latency</li>
+      </ul>
+      <div class="section-label">Fixed</div>
+      <ul class="change-list">
+        <li><code>predict_cost</code> assumed one cached-input discount per provider: 10% of the input price for every Claude model, when Claude Fable 5.2 charges 2.5%. It now uses the model's own price, for every provider that publishes one, and shows no savings when there is none</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- v1.93.0 -->
+  <div class="release">
     <div class="release-dot"></div>
     <div class="release-header">
       <span class="version-badge">v1.93.0</span>

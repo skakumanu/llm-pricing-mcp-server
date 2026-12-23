@@ -43,11 +43,11 @@ COMPLETION = "COMPLETION-SENTINEL-XYZ"
 IN_TOKENS, OUT_TOKENS = 100, 50
 
 
-def _pm(name, provider, quality, blended_per_1m, confirmed=True, ctx=128_000, latency=None):
+def _pm(name, provider, quality, blended_per_1m, confirmed=True, ctx=128_000, latency=None, speed="measured"):
     per_token = blended_per_1m / 1_000_000
     m = PricingMetrics(
         model_name=name, provider=provider, cost_per_input_token=per_token, cost_per_output_token=per_token,
-        context_window=ctx, latency_ms=latency, price_confirmed=confirmed, price_as_of="2026-10-01",
+        context_window=ctx, latency_ms=latency, speed_source_kind=speed, price_confirmed=confirmed, price_as_of="2026-10-01",
     )
     m.quality_score = quality
     return m
@@ -741,6 +741,24 @@ async def test_lowest_latency_puts_unknown_latency_last(stores):
     models[2].latency_ms = None   # C unknown
     body = await _dispatch(_service(stores, FakeExecutor(), models), {"objective": "lowest_latency"})
     assert [c["model"] for c in body["dispatch_receipt"]["candidates"]] == ["model-b", "model-a", "model-c"]
+
+
+@pytest.mark.asyncio
+async def test_lowest_latency_ignores_estimated_speeds(stores):
+    models = _catalogue()
+    models[0].latency_ms = 1.0   # A would win on its estimate
+    for m in models:
+        m.speed_source_kind = "estimate"
+    body = await _dispatch(_service(stores, FakeExecutor(), models), {"objective": "lowest_latency"})
+    r = body["dispatch_receipt"]
+    assert [c["model"] for c in r["candidates"]] == ["model-c", "model-b", "model-a"]   # the balanced order
+    assert "no eligible candidate has a measured latency" in r["reason"]
+    assert r["chosen"]["speed_source_kind"] == "estimate"
+
+    models[0].speed_source_kind = "measured"   # one measured candidate leads, however it is priced
+    body = await _dispatch(_service(stores, FakeExecutor(), models), {"objective": "lowest_latency"})
+    assert [c["model"] for c in body["dispatch_receipt"]["candidates"]] == ["model-a", "model-c", "model-b"]
+    assert "lowest measured latency" in body["dispatch_receipt"]["reason"]
 
 
 @pytest.mark.asyncio

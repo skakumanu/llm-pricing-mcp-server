@@ -38,7 +38,7 @@ sys.path.insert(0, str(project_root))
 from src.models.pricing import PricingMetrics  # noqa: E402
 from src.services.pricing_aggregator import PricingAggregatorService  # noqa: E402
 from src.services.task_profiles import estimate_output_tokens, infer_task_type  # noqa: E402
-from src.services.token_counter import compute_cache_savings, count_tokens, providers_with_caching  # noqa: E402
+from src.services.token_counter import compute_cache_savings, count_tokens  # noqa: E402
 
 # ---------------------------------------------------------------------------
 # Known SDK call patterns: trailing attribute chain -> sdk label.
@@ -376,16 +376,18 @@ def analyze_call_site(
             "assumed_discount_pct": 50,
         })
 
-    if not site.cache_kwarg_present and current_model.provider in providers_with_caching():
+    if not site.cache_kwarg_present:
+        # 0 when the model has no published cached-input price, so nothing is recommended
         cache_savings = compute_cache_savings(
-            current_model.provider, input_tokens, current_model.cost_per_input_token, cache_hit_ratio=0.8
+            input_tokens, current_model.cost_per_input_token,
+            current_model.cost_per_cached_input_token, cache_hit_ratio=0.8,
         )
         if cache_savings > 0:
             recommendations.append({
                 "type": "enable_prompt_caching",
                 "message": (
-                    f"No cache_control found on this call — {current_model.provider} supports prompt "
-                    f"caching and this prompt is large enough to benefit"
+                    f"No cache_control found on this call — {current_model.model_name} has a lower price for "
+                    f"cached input and this prompt is large enough to benefit"
                 ),
                 "estimated_savings_per_call_usd": round(cache_savings, 8),
                 "estimated_savings_monthly_usd": round(cache_savings * calls_per_month, 4),

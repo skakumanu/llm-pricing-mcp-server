@@ -67,10 +67,11 @@ def pricing_metrics_to_document(metrics) -> Document:
         f"Unit: {metrics.unit}",
     ]
 
+    speed_label = "measured" if metrics.speed_source_kind == "measured" else "estimate, not measured"
     if metrics.throughput is not None:
-        lines.append(f"Throughput: {metrics.throughput} tokens/second")
+        lines.append(f"Throughput ({speed_label}): {metrics.throughput} tokens/second")
     if metrics.latency_ms is not None:
-        lines.append(f"Latency: {metrics.latency_ms} ms")
+        lines.append(f"Latency ({speed_label}): {metrics.latency_ms} ms")
     if metrics.context_window is not None:
         lines.append(f"Context window: {metrics.context_window} tokens")
     if metrics.use_cases:
