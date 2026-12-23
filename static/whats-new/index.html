@@ -156,8 +156,26 @@
   </div>
 
   <!-- v1.90.4 -->
-  <!-- v1.94.0 -->
+  <!-- v1.94.1 -->
   <div class="release latest">
+    <div class="release-dot"></div>
+    <div class="release-header">
+      <span class="version-badge">v1.94.1</span>
+      <span class="release-date">Dec 23, 2026</span>
+      <span class="release-tag tag-fix">Fix</span>
+    </div>
+    <div class="release-body">
+      <div class="release-title">Models no longer borrow another model's quality score</div>
+      <div class="section-label">Fixed</div>
+      <ul class="change-list">
+        <li>A quality score is now matched on the model's whole name. Before, a listed name counted wherever it appeared, so seven Sao10K listings got OpenAI o1's score of 92 for the "o1" in the maker's name, and the recommender put one of them first</li>
+        <li>GPT-4.1, GPT-4.1 mini and GPT-4.1 nano no longer show GPT-4's score, and Command A no longer shows Command's. They have no score of their own yet, so <code>recommend_model</code> ranks them last and a minimum quality score leaves them out</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- v1.94.0 -->
+  <div class="release">
     <div class="release-dot"></div>
     <div class="release-header">
       <span class="version-badge">v1.94.0</span>
