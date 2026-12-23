@@ -511,6 +511,30 @@ class PriceOracle:
             logger.info("Price oracle filled %d previously unpriced model(s)", filled)
         return filled
 
+    # -- cached input ------------------------------------------------------
+
+    def attach_cached_prices(self, models: List[Any]) -> int:
+        """Set each model's own price for reused (cached) input from the registry.
+
+        Same first party only, as everywhere else here. A registry value of 0
+        beside a real input price, or one above the input price, is a data error
+        rather than a price, so it is left unset. Returns how many were set.
+        """
+        if not self.loaded:
+            return 0
+        attached = 0
+        for m in models:
+            if getattr(m, "pricing_model", "per_token") != "per_token":
+                continue
+            rec = self.lookup(m.model_name, m.provider, require_provider_match=True)
+            if rec is None or rec.cache_read_per_1k is None:
+                continue
+            if not 0 < rec.cache_read_per_1k <= rec.input_per_1k:
+                continue
+            m.cost_per_cached_input_token = rec.cache_read_per_1k / 1000
+            attached += 1
+        return attached
+
     # -- retirement --------------------------------------------------------
 
     def withhold_retired(self, models: List[Any], today: Optional[str] = None) -> List[Any]:

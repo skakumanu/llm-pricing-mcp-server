@@ -17,7 +17,6 @@ from src.services.task_profiles import (  # noqa: E402
 from src.services.token_counter import (  # noqa: E402
     compute_cache_savings,
     count_tokens,
-    providers_with_caching,
 )
 from src.models.pricing import PricingMetrics  # noqa: E402
 from mcp.tools.predict_cost import PredictCostTool  # noqa: E402
@@ -119,42 +118,28 @@ class TestCountTokens:
 
 class TestComputeCacheSavings:
     def test_zero_ratio(self):
-        assert compute_cache_savings("Anthropic", 1000, 3.0, 0.0) == 0.0
+        assert compute_cache_savings(1000, 3.0, 0.3, 0.0) == 0.0
 
-    def test_anthropic_full_hit(self):
-        # cost_per_input_token is dollars-per-single-token: rate = 3.0;
-        # savings = 1.0 * 1000 * 0.9 * 3.0 = 2700.0
-        savings = compute_cache_savings("Anthropic", 1000, 3.0, 1.0)
-        assert abs(savings - 2700.0) < 1e-6
+    def test_uses_the_models_own_cached_price(self):
+        # Fable 5.2: $8 per 1M input, $0.20 per 1M cached input (2.5%, not 10%)
+        assert compute_cache_savings(1_000_000, 8e-06, 2e-07, 1.0) == pytest.approx(7.8)
 
-    def test_openai_half_hit(self):
-        # rate = 2.0 per token; savings = 0.5 * 500 * (1-0.5) * 2.0 = 250.0
-        savings = compute_cache_savings("OpenAI", 500, 2.0, 0.5)
-        assert abs(savings - 250.0) < 1e-6
+    def test_partial_hit(self):
+        assert compute_cache_savings(500, 2.0, 1.0, 0.5) == pytest.approx(250.0)
 
-    def test_unknown_provider(self):
-        assert compute_cache_savings("SomeRandomProvider", 1000, 1.0, 0.8) == 0.0
+    def test_no_published_cached_price_saves_nothing(self):
+        assert compute_cache_savings(1000, 1.0, None, 0.8) == 0.0
 
-    def test_realistic_per_token_rate(self):
-        # Realistic dollars-per-single-token rate (e.g. $0.000003/token, a
-        # $3/1M-token model). At 100% hit rate on Anthropic (10% multiplier):
-        # savings = 1.0 * 100000 * 0.9 * 0.000003 = 0.27
-        savings = compute_cache_savings("Anthropic", 100000, 0.000003, 1.0)
-        assert abs(savings - 0.27) < 1e-9
-
-
-class TestProvidersWithCaching:
-    def test_returns_known_providers(self):
-        p = providers_with_caching()
-        assert "Anthropic" in p
-        assert "OpenAI" in p
+    def test_never_negative(self):
+        assert compute_cache_savings(1000, 1.0, 1.0, 1.0) == 0.0
+        assert compute_cache_savings(1000, 1.0, 2.0, 1.0) == 0.0
 
 
 # ---------------------------------------------------------------------------
 # PredictCostTool
 # ---------------------------------------------------------------------------
 
-def _make_model(name, provider, inp, out, quality=None, ctx=128000, fn_calling=True, vision=False):
+def _make_model(name, provider, inp, out, quality=None, ctx=128000, fn_calling=True, vision=False, cached=None):
     m = PricingMetrics(
         model_name=name,
         provider=provider,
@@ -164,6 +149,7 @@ def _make_model(name, provider, inp, out, quality=None, ctx=128000, fn_calling=T
         supports_function_calling=fn_calling,
         supports_vision=vision,
         pricing_model="per_token",
+        cost_per_cached_input_token=cached,
     )
     m.quality_score = quality
     return m
@@ -171,7 +157,7 @@ def _make_model(name, provider, inp, out, quality=None, ctx=128000, fn_calling=T
 
 SAMPLE_MODELS = [
     _make_model("cheap-model", "ProviderA", 0.1, 0.2, quality=60),
-    _make_model("mid-model", "Anthropic", 1.0, 3.0, quality=80),
+    _make_model("mid-model", "Anthropic", 1.0, 3.0, quality=80, cached=0.025),
     _make_model("expensive-model", "OpenAI", 5.0, 15.0, quality=95),
     _make_model("vision-model", "ProviderB", 2.0, 6.0, vision=True, fn_calling=True),
     _make_model("no-fn-model", "ProviderC", 0.5, 1.0, fn_calling=False),
@@ -318,9 +304,8 @@ async def test_predict_cost_cache_savings(tool):
     )
     if anthropic_entry:
         input_tokens = result["input_tokens"]
-        # mid-model: cost_per_input_token=1.0 USD/token, Anthropic cache
-        # multiplier=0.10 -> savings = 0.8 * input_tokens * 0.9 * 1.0
-        expected_savings = 0.8 * input_tokens * 0.9 * 1.0
+        # mid-model: 1.0 USD/token, 0.025 cached -> savings = 0.8 * input_tokens * 0.975
+        expected_savings = 0.8 * input_tokens * 0.975
         assert anthropic_entry["cache_savings_usd"] > 0
         assert abs(anthropic_entry["cache_savings_usd"] - expected_savings) < 1e-6
         assert anthropic_entry["effective_cost_usd"] < anthropic_entry["estimated_total_cost_usd"]
@@ -330,14 +315,18 @@ async def test_predict_cost_cache_savings(tool):
             anthropic_entry["effective_cost_usd"]
             - (anthropic_entry["estimated_total_cost_usd"] - anthropic_entry["cache_savings_usd"])
         ) < 1e-6
+    # A model with no published cached price is shown at full price, not a guessed discount
+    openai_entry = next(m for m in result["ranked_models"] if m["model_name"] == "expensive-model")
+    assert openai_entry["cost_per_cached_input_token"] is None
+    assert openai_entry["cache_savings_usd"] == 0.0
 
 
 @pytest.mark.asyncio
 async def test_predict_cost_cache_tip_shown_when_no_ratio(tool):
     result = await tool.execute({"prompt": "hello", "task_type": "chat", "cache_hit_ratio": 0.0})
     assert result["success"] is True
-    # cache_tip appears when cacheable models are in top results
-    assert result["cache_tip"] is None or isinstance(result["cache_tip"], str)
+    # Only a model with its own cached price may be named in the tip
+    assert "mid-model (Anthropic)" in result["cache_tip"]
 
 
 @pytest.mark.asyncio

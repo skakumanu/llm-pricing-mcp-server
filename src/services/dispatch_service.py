@@ -450,7 +450,9 @@ class DispatchService:
         elif objective == "best_quality":
             ordered.sort(key=lambda c: (-(c.model.quality_score or 0.0), c.blended_per_1m))
         elif objective == "lowest_latency":
-            ordered.sort(key=lambda c: (c.model.latency_ms is None, c.model.latency_ms or 0.0, c.blended_per_1m))
+            # Measured speeds only (v1.94.0). Unmeasured candidates follow in the router's
+            # balanced order, so with nothing measured this objective equals "balanced".
+            ordered.sort(key=lambda c: (c.model.measured_latency_ms is None, c.model.measured_latency_ms or 0.0))
         return ordered
 
     # ------------------------------------------------------------------
@@ -915,6 +917,7 @@ class DispatchService:
                 "cost_per_output_token": m.cost_per_output_token,
                 "context_window": m.context_window,
                 "latency_ms": m.latency_ms,
+                "speed_source_kind": m.speed_source_kind,
                 "price_as_of": m.price_as_of,
                 "price_source_kind": getattr(m, "price_source_kind", "provider"),
                 "pinned": bool(pinned),
@@ -927,6 +930,7 @@ class DispatchService:
                     "quality_score": c.model.quality_score,
                     "cost_per_1m_blended_usd": round(c.blended_per_1m, 6),
                     "latency_ms": c.model.latency_ms,
+                    "speed_source_kind": c.model.speed_source_kind,
                     "context_window": c.model.context_window,
                     "estimated_cost_usd": _usd(c.estimated_usd),
                 }
@@ -1352,7 +1356,10 @@ class DispatchService:
             "balanced": "best quality-per-dollar among eligible candidates",
             "cheapest": "cheapest eligible candidate meeting every hard constraint",
             "best_quality": "highest quality eligible candidate",
-            "lowest_latency": "lowest latency eligible candidate",
+            "lowest_latency": (
+                "lowest measured latency among eligible candidates" if m.measured_latency_ms is not None
+                else "no eligible candidate has a measured latency, so best quality-per-dollar"
+            ),
         }.get(policy.objective, policy.objective)
         extras = []
         if policy.min_quality_score is not None:

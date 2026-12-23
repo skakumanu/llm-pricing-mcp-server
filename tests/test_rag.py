@@ -285,6 +285,8 @@ class TestPricingMetricsToDocument:
         assert "fast" in doc.content
         assert "rapid prototyping" in doc.content
         assert "50.0" in doc.content
+        assert "Throughput (estimate, not measured)" in doc.content
+        assert "Latency (estimate, not measured)" in doc.content
         assert "128000" in doc.content
 
     def test_cost_volume_breakdowns_included(self):

@@ -1,5 +1,6 @@
 """Token counting utilities using tiktoken."""
 import logging
+from typing import Optional
 
 
 logger = logging.getLogger(__name__)
@@ -7,13 +8,6 @@ logger = logging.getLogger(__name__)
 # cl100k_base is GPT-4's encoding and a close approximation for all major
 # frontier models (Anthropic, Gemini, Mistral). Typical error is <10%.
 _ENCODING_NAME = "cl100k_base"
-
-# Prompt cache read multipliers by provider (fraction of full input cost)
-CACHE_READ_MULTIPLIERS = {
-    "Anthropic": 0.10,   # Claude: cache reads at 10% of input price
-    "OpenAI": 0.50,      # GPT-4o+: cache reads at 50% of input price
-    "Google": 0.25,      # Gemini: context caching at ~25% of input price
-}
 
 
 def count_tokens(text: str) -> int:
@@ -28,24 +22,20 @@ def count_tokens(text: str) -> int:
 
 
 def compute_cache_savings(
-    provider: str,
     input_tokens: int,
     cost_per_input_token: float,
+    cost_per_cached_input_token: Optional[float],
     cache_hit_ratio: float,
 ) -> float:
-    """Return USD savings from prompt caching for one call."""
-    if cache_hit_ratio <= 0:
-        return 0.0
-    multiplier = CACHE_READ_MULTIPLIERS.get(provider)
-    if multiplier is None:
-        return 0.0
-    # Savings = cached_fraction × tokens × (1 - multiplier) × rate.
-    # cost_per_input_token is already dollars-per-single-token.
-    per_token_rate = cost_per_input_token
-    savings = cache_hit_ratio * input_tokens * (1.0 - multiplier) * per_token_rate
-    return round(savings, 8)
+    """Return USD savings from prompt caching for one call.
 
-
-def providers_with_caching() -> list[str]:
-    """Return provider names that support prompt caching."""
-    return list(CACHE_READ_MULTIPLIERS.keys())
+    Uses the model's own published price for reused input. Before v1.94.0 this
+    assumed one discount per provider (10% of the input price for every Claude
+    model, while Fable 5.2's is 2.5%). A model with no published cached price
+    gets no savings rather than a guessed one.
+    """
+    if cache_hit_ratio <= 0 or cost_per_cached_input_token is None:
+        return 0.0
+    # Both rates are already dollars-per-single-token.
+    saved_per_token = max(0.0, cost_per_input_token - cost_per_cached_input_token)
+    return round(cache_hit_ratio * input_tokens * saved_per_token, 8)

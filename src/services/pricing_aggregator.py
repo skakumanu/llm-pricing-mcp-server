@@ -218,6 +218,7 @@ class PricingAggregatorService:
             await oracle.load()
             oracle.fill_missing_prices(all_pricing)
             oracle.demote_drifted(all_pricing)
+            oracle.attach_cached_prices(all_pricing)
             # A model the provider has shut down is withheld the day the
             # registry's deprecation date passes (v1.74.0) — it stays listed
             # with `retired_on` set so the weekly audit can open the removal PR.
