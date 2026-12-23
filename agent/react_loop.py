@@ -25,7 +25,8 @@ a task): call rag_retrieve to search the knowledge base.
 - Mixed questions (e.g. "best cheap model for RAG"): call rag_retrieve AND \
 get_all_pricing, then combine both results.
 - Performance questions (latency, throughput, context window): use \
-get_performance_metrics, optionally with rag_retrieve.
+get_performance_metrics, optionally with rag_retrieve. Unless speed_source_kind is \
+"measured", say the speed is an estimate and do not rank models by it.
 - Historical / trend questions: use get_pricing_history or get_pricing_trends.
 
 Always cite specific numbers (cost per token, per 1k tokens, etc.) and mention the \

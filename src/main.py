@@ -2103,7 +2103,11 @@ async def get_performance(
     ),
     sort_by: Optional[str] = Query(
         None,
-        description="Sort by metric: 'throughput', 'latency', 'context_window', 'cost', 'value'"
+        description=(
+            "Sort by metric: 'throughput', 'latency', 'context_window', 'cost', 'value'. "
+            "'throughput' and 'latency' order measured speeds only; models with an estimated speed keep "
+            "their catalogue order after them"
+        )
     )
 ):
     """
@@ -2112,6 +2116,10 @@ async def get_performance(
     This endpoint provides performance data including throughput, latency,
     context window sizes, and calculated performance scores. Use this to
     compare models based on performance characteristics rather than just cost.
+
+    Each model's ``speed_source_kind`` says whether its throughput and latency were
+    measured or are estimates. Estimates are shown but never ranked: they earn no
+    ``performance_score`` and cannot be ``best_throughput`` or ``lowest_latency``.
 
     Args:
         provider: Optional provider filter
@@ -2133,12 +2141,12 @@ async def get_performance(
     # Convert to performance metrics and calculate scores
     performance_metrics = []
     for model in models:
-        # Calculate performance score (throughput per dollar)
+        # Calculate performance score (throughput per dollar), from a measured throughput only
         perf_score = None
-        if model.throughput and model.cost_per_input_token > 0:
+        if model.measured_throughput and model.cost_per_input_token > 0:
             # Higher throughput and lower cost = better score
             avg_cost = (model.cost_per_input_token + model.cost_per_output_token) / 2
-            perf_score = model.throughput / (avg_cost * 1000) if avg_cost > 0 else None
+            perf_score = model.measured_throughput / (avg_cost * 1000) if avg_cost > 0 else None
 
         # Calculate value score (context window per dollar)
         value_score = None
@@ -2151,6 +2159,7 @@ async def get_performance(
             provider=model.provider,
             throughput=model.throughput,
             latency_ms=model.latency_ms,
+            speed_source_kind=model.speed_source_kind,
             context_window=model.context_window,
             cost_per_input_token=model.cost_per_input_token,
             cost_per_output_token=model.cost_per_output_token,
@@ -2159,12 +2168,21 @@ async def get_performance(
             quality_score=model.quality_score,
         ))
 
-    # Sort if requested
+    # Speeds are ranked only when measured
+    measured = [m for m in performance_metrics if m.speed_source_kind == "measured"]
+    models_with_throughput = [m for m in measured if m.throughput]
+    models_with_latency = [m for m in measured if m.latency_ms]
+
+    # Sort if requested (stable, so unmeasured speeds keep catalogue order at the end)
     if sort_by:
         if sort_by == "throughput":
-            performance_metrics.sort(key=lambda x: x.throughput or 0, reverse=True)
+            performance_metrics.sort(
+                key=lambda x: (x.throughput or 0) if x.speed_source_kind == "measured" else 0, reverse=True
+            )
         elif sort_by == "latency":
-            performance_metrics.sort(key=lambda x: x.latency_ms or float('inf'))
+            performance_metrics.sort(
+                key=lambda x: (x.latency_ms or float('inf')) if x.speed_source_kind == "measured" else float('inf')
+            )
         elif sort_by == "context_window":
             performance_metrics.sort(key=lambda x: x.context_window or 0, reverse=True)
         elif sort_by == "cost":
@@ -2175,8 +2193,6 @@ async def get_performance(
             performance_metrics.sort(key=lambda x: x.value_score or 0, reverse=True)
 
     # Find best performers
-    models_with_throughput = [m for m in performance_metrics if m.throughput]
-    models_with_latency = [m for m in performance_metrics if m.latency_ms]
     models_with_context = [m for m in performance_metrics if m.context_window]
     models_with_value = [m for m in performance_metrics if m.value_score]
     models_with_quality_score = [m for m in performance_metrics if m.quality_score]

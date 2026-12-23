@@ -105,6 +105,16 @@ class TestCompareUIMount:
         content = html_path.read_text(encoding="utf-8")
         assert "context_window" in content or "Context Window" in content
 
+    def test_compare_index_labels_estimated_speeds(self):
+        content = (project_root / "static" / "compare" / "index.html").read_text(encoding="utf-8")
+        assert 'p?.speed_source_kind === "measured"' in content
+        assert '" (estimate)"' in content
+
+    def test_ide_compare_does_not_sort_by_estimated_latency(self):
+        content = (project_root / "static" / "ide-compare" / "index.html").read_text(encoding="utf-8")
+        assert "latency_asc" not in content
+        assert "Latency (estimate)" in content
+
     def test_compare_index_has_latency(self):
         html_path = project_root / "static" / "compare" / "index.html"
         content = html_path.read_text(encoding="utf-8")

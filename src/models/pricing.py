@@ -149,9 +149,32 @@ class PricingMetrics(BaseModel):
     provider: str = Field(..., description="Provider of the model (e.g., OpenAI, Anthropic)")
     cost_per_input_token: float = Field(..., description="Cost per input token in USD")
     cost_per_output_token: float = Field(..., description="Cost per output token in USD")
-    throughput: Optional[float] = Field(None, description="Tokens per second throughput")
-    latency_ms: Optional[float] = Field(None, description="Average latency in milliseconds")
+    throughput: Optional[float] = Field(
+        None, description="Tokens per second; an estimate unless speed_source_kind is 'measured'"
+    )
+    latency_ms: Optional[float] = Field(
+        None, description="Latency in milliseconds; an estimate unless speed_source_kind is 'measured'"
+    )
+    # v1.94.0 — where throughput / latency_ms came from. Today every figure is a
+    # per-provider preset or the timing of one web request, so the default is
+    # 'estimate'. Anything that ranks or picks a model must read
+    # measured_latency_ms / measured_throughput below, never the raw fields.
+    speed_source_kind: Literal["estimate", "measured"] = Field(
+        "estimate",
+        description=(
+            "'measured' when throughput and latency_ms come from timed requests to this model; "
+            "'estimate' when they are presets. Estimates are shown but never rank or pick a model."
+        ),
+    )
     context_window: Optional[int] = Field(None, description="Maximum context window size")
+    # v1.94.0 — this model's own price for reused (cached) input.
+    cost_per_cached_input_token: Optional[float] = Field(
+        None,
+        description=(
+            "Cost per reused (cached) input token in USD, from the reference registry; "
+            "null when no cached price is published for this model and provider"
+        ),
+    )
     currency: str = Field(default="USD", description="Currency for pricing (default: USD)")
     unit: str = Field(default="per_1k_tokens", description="Unit for pricing (default: per 1k tokens)")
     source: Optional[str] = Field(None, description="Source of the pricing data (e.g., API, documentation)")
@@ -233,6 +256,16 @@ class PricingMetrics(BaseModel):
         description="Converted prices in the requested/detected currency; omitted when none is active",
     )
 
+    @property
+    def measured_latency_ms(self) -> Optional[float]:
+        """latency_ms when it was measured, else None. The only latency a ranking may use."""
+        return self.latency_ms if self.speed_source_kind == "measured" else None
+
+    @property
+    def measured_throughput(self) -> Optional[float]:
+        """throughput when it was measured, else None. The only throughput a ranking may use."""
+        return self.throughput if self.speed_source_kind == "measured" else None
+
     @computed_field
     @property
     def price_age_days(self) -> Optional[int]:
@@ -309,7 +342,10 @@ class PricingMetrics(BaseModel):
     @computed_field
     @property
     def estimated_time_1m_tokens(self) -> Optional[float]:
-        """Estimate time to process 1M tokens based on throughput (in seconds)."""
+        """Time to process 1M tokens based on throughput, in seconds.
+
+        As good as the throughput it divides by: a guess unless speed_source_kind is 'measured'.
+        """
         if self.throughput and self.throughput > 0:
             return round(1000000 / self.throughput, 2)
         return None
@@ -459,13 +495,20 @@ class PerformanceMetrics(BaseModel):
 
     model_name: str = Field(..., description="Name of the LLM model")
     provider: str = Field(..., description="Provider of the model")
-    throughput: Optional[float] = Field(None, description="Tokens per second throughput")
-    latency_ms: Optional[float] = Field(None, description="Average latency in milliseconds")
+    throughput: Optional[float] = Field(
+        None, description="Tokens per second; an estimate unless speed_source_kind is 'measured'"
+    )
+    latency_ms: Optional[float] = Field(
+        None, description="Latency in milliseconds; an estimate unless speed_source_kind is 'measured'"
+    )
+    speed_source_kind: Literal["estimate", "measured"] = Field(
+        "estimate", description="Where throughput and latency_ms came from; estimates never rank a model"
+    )
     context_window: Optional[int] = Field(None, description="Maximum context window size")
     cost_per_input_token: float = Field(..., description="Cost per input token in USD")
     cost_per_output_token: float = Field(..., description="Cost per output token in USD")
     performance_score: Optional[float] = Field(
-        None, description="Calculated performance score (throughput/cost ratio)"
+        None, description="Throughput per dollar; null until the model's speed has been measured"
     )
     value_score: Optional[float] = Field(None, description="Value score (context_window/cost ratio)")
     quality_score: Optional[float] = Field(None, description="Benchmark quality score 0-100")
@@ -476,8 +519,8 @@ class PerformanceResponse(BaseModel):
 
     models: List[PerformanceMetrics] = Field(..., description="Performance metrics for each model")
     total_models: int = Field(..., description="Total number of models")
-    best_throughput: Optional[str] = Field(None, description="Model with best throughput")
-    lowest_latency: Optional[str] = Field(None, description="Model with lowest latency")
+    best_throughput: Optional[str] = Field(None, description="Model with best measured throughput; null when none is measured")
+    lowest_latency: Optional[str] = Field(None, description="Model with lowest measured latency; null when none is measured")
     largest_context: Optional[str] = Field(None, description="Model with largest context window")
     best_value: Optional[str] = Field(None, description="Model with best value score")
     best_quality_value: Optional[str] = Field(None, description="Model with best quality/cost ratio")
@@ -810,7 +853,10 @@ class RouterRequest(BaseModel):
     )
     prefer_low_latency: bool = Field(
         False,
-        description="Prioritise lower-latency models; important for inline code completions",
+        description=(
+            "Prioritise models with a lower measured latency. Estimated speeds are ignored, "
+            "so this changes nothing until measured speeds exist"
+        ),
     )
     exclude_reasoning_models: bool = Field(
         False,

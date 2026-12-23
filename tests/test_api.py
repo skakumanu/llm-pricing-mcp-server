@@ -410,6 +410,18 @@ def test_performance_with_sorting():
     assert context_windows == sorted(context_windows, reverse=True)
 
 
+def test_performance_never_ranks_estimated_speeds():
+    """Every speed is an estimate today, so none may be crowned or reorder the list."""
+    default = client.get("/performance").json()
+    assert any(m["throughput"] for m in default["models"])
+    assert {m["speed_source_kind"] for m in default["models"]} == {"estimate"}
+    assert default["best_throughput"] is None and default["lowest_latency"] is None
+    names = [(m["provider"], m["model_name"]) for m in default["models"]]
+    for sort_by in ("throughput", "latency"):
+        ranked = client.get(f"/performance?sort_by={sort_by}").json()["models"]
+        assert [(m["provider"], m["model_name"]) for m in ranked] == names
+
+
 def test_performance_score_calculation():
     """Test that performance scores are calculated correctly."""
     response = client.get("/performance")
@@ -417,10 +429,12 @@ def test_performance_score_calculation():
     data = response.json()
 
     for model in data["models"]:
-        # If model has throughput, it should have a performance score
+        # Only a measured throughput earns a performance score
         if model["throughput"] and model["cost_per_input_token"] > 0:
-            assert model["performance_score"] is not None
-            assert model["performance_score"] > 0
+            if model["speed_source_kind"] == "measured":
+                assert model["performance_score"] > 0
+            else:
+                assert model["performance_score"] is None
 
         # If model has context_window, it should have a value score
         if model["context_window"] and model["cost_per_input_token"] > 0:
