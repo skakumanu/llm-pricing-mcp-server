@@ -208,6 +208,10 @@ class PricingAggregatorService:
             if pricing_data:
                 all_pricing.extend(pricing_data)
 
+        return await self._finish(all_pricing, include_unconfirmed), provider_statuses
+
+    async def _finish(self, models: List[PricingMetrics], include_unconfirmed: bool) -> List[PricingMetrics]:
+        """Price, check and label fetched models: the same steps for the full list and one provider's."""
         # Give unpriced models a real rate from the reference registry before
         # gating. A model that gets filled here becomes usable for costing instead
         # of being dropped. Curated prices are never overwritten, but one that
@@ -217,31 +221,29 @@ class PricingAggregatorService:
         try:
             oracle = get_price_oracle()
             await oracle.load()
-            oracle.fill_missing_prices(all_pricing)
-            oracle.demote_drifted(all_pricing)
-            oracle.attach_cached_prices(all_pricing)
+            oracle.fill_missing_prices(models)
+            oracle.demote_drifted(models)
+            oracle.attach_cached_prices(models)
             # A model the provider has shut down is withheld the day the
             # registry's deprecation date passes (v1.74.0) — it stays listed
             # with `retired_on` set so the weekly audit can open the removal PR.
-            oracle.withhold_retired(all_pricing)
+            oracle.withhold_retired(models)
         except Exception as e:  # never let the oracle break pricing
             logger.warning("Price oracle unavailable, serving curated prices only: %s", e)
 
-        attach_access(all_pricing)
+        attach_access(models)
 
-        if not include_unconfirmed:
-            all_pricing = [m for m in all_pricing if m.price_confirmed]
-
-        return all_pricing, provider_statuses
+        return models if include_unconfirmed else [m for m in models if m.price_confirmed]
 
     async def get_pricing_by_provider_async(
-        self, provider: str
+        self, provider: str, include_unconfirmed: bool = False
     ) -> tuple[List[PricingMetrics], List[ProviderStatusInfo]]:
         """
         Get pricing data for a specific provider asynchronously.
 
         Args:
             provider: Provider name (case-insensitive)
+            include_unconfirmed: As in ``get_all_pricing_async``
 
         Returns:
             Tuple of (pricing_data, provider_statuses)
@@ -251,7 +253,6 @@ class PricingAggregatorService:
             return [], []
 
         pricing_data, status = await getattr(self, attr).get_pricing_with_status()
-        attach_access(pricing_data)
 
         provider_status = ProviderStatusInfo(
             provider_name=status.provider_name,
@@ -260,7 +261,7 @@ class PricingAggregatorService:
             models_count=len(pricing_data)
         )
 
-        return pricing_data, [provider_status]
+        return await self._finish(pricing_data, include_unconfirmed), [provider_status]
 
     def get_all_pricing(self) -> List[PricingMetrics]:
         """
