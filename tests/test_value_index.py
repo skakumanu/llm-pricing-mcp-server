@@ -45,6 +45,34 @@ def test_lookup_static_partial_match():
     assert isinstance(score, (int, float))
 
 
+@pytest.mark.parametrize("name,listed", [
+    ("anthropic.claude-3-opus-20240229-v1:0", "claude-3-opus-20240229"),
+    ("us.anthropic.claude-opus-5-5-v1:0", "claude-opus-5-5"),
+    ("databricks-claude-opus-5-5", "claude-opus-5-5"),
+    ("cohere.command-r-08-2024", "command-r"),
+    ("command-r-plus-08-2024", "command-r-plus"),
+    ("openai/o1", "o1"),
+    ("o1-2024-12-17", "o1"),
+    ("gpt-4-0613", "gpt-4"),
+    ("meta-llama/Meta-Llama-3.1-70B-Instruct-Turbo", "llama-3.1-70b-instruct"),
+    ("@cf/mistral/mistral-7b-instruct-v0.1", "mistral-7b-instruct"),
+])
+def test_lookup_static_sees_through_host_and_revision(name, listed):
+    assert _lookup_static(name) == STATIC_SCORES[listed]
+
+
+@pytest.mark.parametrize("name", [
+    "Sao10K/L3-8B-Lunaris-v1-Turbo",   # "o1" is in the maker's name
+    "sao10k/l31-70b-euryale-v2.2",
+    "AIDC-AI/Marco-o1",
+    "o1-pro",
+    "gpt-4.1", "gpt-4.1-mini", "openai/gpt-4.1-nano",   # not GPT-4
+    "cohere/command-a",                                  # not Command
+])
+def test_lookup_static_never_borrows_another_models_score(name):
+    assert _lookup_static(name) is None
+
+
 def test_lookup_static_unknown():
     assert _lookup_static("totally-unknown-xyz-model-9999") is None
 
@@ -194,6 +222,15 @@ def _fresh_caches():
     bm._reset_caches()
     yield bm
     bm._reset_caches()
+
+
+@pytest.mark.asyncio
+async def test_leaderboard_matches_the_whole_name(_fresh_caches):
+    bm = _fresh_caches
+    with patch.object(bm, "_download_leaderboard_rows", AsyncMock(return_value=[_row("acme/open-model-7b", 61.5)])):
+        assert await get_quality_score("other-host/open-model-7b") == 61.5
+        assert await get_quality_score("model-7b") is None
+        assert await get_quality_score("open-model-7b-roleplay") is None
 
 
 @pytest.mark.asyncio
