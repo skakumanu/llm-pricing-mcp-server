@@ -138,5 +138,6 @@ class TestPriceAuditReportRun:
         text = str(report["steps"])
         for job in others:
             assert f"needs.{job}.result" in text
-        # The existing jobs are untouched in shape: still six, still human-merged PRs.
-        assert len(others) == 6
+        # Six jobs that end in human-merged PRs or an issue, plus the read-only
+        # newest-models check (v1.92.0).
+        assert len(others) == 7 and "newest-models" in others
