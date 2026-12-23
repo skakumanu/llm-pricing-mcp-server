@@ -1,6 +1,6 @@
 # Architecture — LLM Pricing MCP Server
 
-**Version**: v1.94.1 | **Last updated**: 2026-12-23
+**Version**: v1.95.0 | **Last updated**: 2026-12-23
 
 Canonical internals reference. Release history lives in `static/whats-new/`, not here.
 
@@ -80,6 +80,9 @@ src/
                             restricts to the caller's client menu before ranking (v1.85.0)
     client_models.py        curated, dated table of AI coding clients and the models each can run; resolve_client(),
                             eligible_models() (v1.85.0)
+    model_access.py         curated, dated table of who can use a model and what its maker blocks; restricted models are
+                            left out of every pick unless include_restricted or named (v1.95.0)
+    model_names.py          matches a maker's model name through host prefixes, dates and revisions
     recommendation_cache.py ~5 min decision cache + hit/miss stats
     benchmark_service.py    quality scores: static table + HF fallback
     task_profiles.py, portfolio_optimizer.py, token_counter.py, session_recommendation.py, quality_tradeoff_caveat.py
@@ -371,7 +374,7 @@ Auth: **None** = public · **Rate-limited** = anonymous, per-IP limit + body cap
 | GET | `/locale`, `/currency/rates` | None | Resolved locale; vendored rate table |
 | GET | `/use-cases`, `/performance`, `/telemetry`, `/cache-stats`, `/rate-limits/tiers` | None | Public stats and recommendations |
 | POST | `/cost-estimate`, `/cost-estimate/batch` | Rate-limited | Single / multi-model cost (1–50 models); `provider_options` lists every provider that sells a model, cheapest first |
-| POST | `/router/recommend`, `/router/recommend/stream`, `/router/feedback` | Service key | Routing recommendation (SSE variant), feedback; optional `client` restricts candidates before ranking |
+| POST | `/router/recommend`, `/router/recommend/stream`, `/router/feedback` | Service key | Routing recommendation (SSE variant), feedback; optional `client` restricts candidates before ranking; `include_restricted` adds models open only to approved organizations |
 | GET | `/telemetry/savings`, `/telemetry/ide-savings` | Service key | Per-org savings |
 | POST/GET | `/usage`, `/usage/batch`, `/usage/summary`, `/usage/session/{id}` | Service key | Record and analyse actual usage |
 | POST/GET/DELETE | `/usage/alerts[/{id}]` | Service key | Spend webhooks; `hard_stop` needs a customer key |
@@ -448,7 +451,7 @@ issues labeled · PR opened (same repo, develop) · push master · workflow_disp
 | `reconfirm_stale_prices.py` | re-dates curated prices the registry still matches |
 | `retire_models.py` | deletes models ≥30 days past registry deprecation |
 | `pickup_registry_models.py` | adds/re-syncs registry-sourced models (five hosts, Anthropic, Google); never edits `*_pricing.py` |
-| `check_newest_models.py` | read-only; fails the run when Anthropic's or Google's newest model is not listed, warns for OpenAI and xAI |
+| `check_newest_models.py` | read-only; fails the run when Anthropic's or Google's newest model is not listed, warns for OpenAI and xAI and for who-can-use-it entries older than 90 days |
 | `refresh_exchange_rates.py` | refreshes `exchange_rates.json`; any failed check leaves it untouched |
 
 ### npm publishing (`npm-publish.yml`)

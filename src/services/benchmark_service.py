@@ -12,9 +12,10 @@ was never cached, so a catalogue of 600 models cost hundreds of sequential
 requests on every /performance, router or predict_cost call.
 """
 import logging
-import re
 import time
 from typing import Dict, List, Optional, TYPE_CHECKING
+
+from src.services.model_names import names_same_model, strip_host
 
 if TYPE_CHECKING:
     from src.models.pricing import PricingMetrics
@@ -93,15 +94,6 @@ STATIC_SCORES: Dict[str, float] = {
 _NORMALIZED: Dict[str, float] = {k.lower(): v for k, v in STATIC_SCORES.items()}
 _NORMALIZED_LONGEST_FIRST = sorted(_NORMALIZED.items(), key=lambda x: len(x[0]), reverse=True)
 
-# What may sit in front of a scored name: a host path ("cohere/", "@cf/mistral/"), dotted
-# vendors ("us.anthropic.") and the two hosts that glue their own name on with a hyphen.
-_NAME_PREFIX = re.compile(r"^(?:.*/)?(?:[a-z]+\.)*(?:databricks-|meta-)?")
-# What may follow it: a date, a revision, or a serving variant of the same model. Anything
-# else ("gpt-4.1", "command-a", "o1-pro") names a different model.
-_NAME_SUFFIX = re.compile(
-    r"(?:[-@:](?:\d{4}-\d{2}-\d{2}|\d{2}-\d{4}|\d{3,8}|v\d+(?:[.:]\d+)*|instruct|turbo|preview|latest))*"
-)
-
 # In-memory HF cache: model_name -> (score or None, cached_at_unix). A None
 # score is a cached miss, so an unknown model is matched once per TTL.
 _hf_cache: Dict[str, tuple] = {}
@@ -134,11 +126,6 @@ def set_cache_ttl(hours: int) -> None:
     _cache_ttl_seconds = hours * 3600
 
 
-def _strip_host(key: str) -> str:
-    """The model's own name, without the host or vendor in front of it (lowercase in and out)."""
-    return key[_NAME_PREFIX.match(key).end():]
-
-
 def _lookup_static(model_name: str) -> Optional[float]:
     """Return the score listed for this model, whatever host or revision the name carries.
 
@@ -149,9 +136,9 @@ def _lookup_static(model_name: str) -> Optional[float]:
     key = model_name.lower()
     if key in _NORMALIZED:
         return _NORMALIZED[key]
-    name = _strip_host(key)
+    name = strip_host(key)
     for k, v in _NORMALIZED_LONGEST_FIRST:
-        if name.startswith(k) and _NAME_SUFFIX.fullmatch(name, len(k)):
+        if names_same_model(name, k):
             return v
     return None
 
@@ -215,11 +202,11 @@ async def _fetch_hf_score(model_name: str) -> Optional[float]:
             return score
 
     score = None
-    name = _strip_host(model_name.lower())
+    name = strip_host(model_name)
     for row in await _leaderboard_rows():
         row_data = row.get("row", {}) if isinstance(row, dict) else {}
         full_name = str(row_data.get("model_name_for_query", "")).lower()
-        if full_name and _strip_host(full_name) == name:
+        if full_name and strip_host(full_name) == name:
             avg_score = row_data.get("Average ⬆️")
             if avg_score is not None:
                 try:

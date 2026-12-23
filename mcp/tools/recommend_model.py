@@ -75,6 +75,8 @@ def _model_summary(m, locale: Optional[LocaleContext] = None) -> Dict[str, Any]:
         "pricing_model": m.pricing_model,
         "subscription_monthly_usd": m.subscription_monthly_usd,
     }
+    if m.access is not None:
+        summary["access"] = m.access.model_dump()
     if locale is not None and locale.active:
         summary["local_prices"] = local_prices_for(m, locale).model_dump()
     return summary
@@ -152,6 +154,7 @@ class RecommendModelTool:
                 task_type=_to_router_task_type(task_type),
                 prefer_low_latency=bool(arguments.get("prefer_low_latency", False)),
                 exclude_reasoning_models=bool(arguments.get("exclude_reasoning_models", False)),
+                include_restricted=bool(arguments.get("include_restricted", False)),
                 # Canonical id when recognised; the raw value otherwise (the
                 # router ignores it, the cache key still distinguishes it).
                 client=(

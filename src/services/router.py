@@ -6,7 +6,7 @@ plus up to 3 alternatives.
 """
 import logging
 from dataclasses import dataclass, field
-from typing import List, Optional
+from typing import List, Optional, Tuple
 
 from src.services.benchmark_service import enrich_models
 from src.services.client_models import (
@@ -15,6 +15,7 @@ from src.services.client_models import (
     resolve_client,
     restriction_label,
 )
+from src.services.model_access import is_restricted
 
 logger = logging.getLogger(__name__)
 
@@ -32,6 +33,10 @@ class RouterConstraints:
     task_type: Optional[str] = None
     prefer_low_latency: bool = False
     exclude_reasoning_models: bool = False
+    # Models only approved organizations can use are left out unless the caller asks,
+    # either for all of them or (dispatch) by naming one. Names are lowercase.
+    include_restricted: bool = False
+    named_models: Tuple[str, ...] = ()
     # AI coding client / MCP client (see src/services/client_models.py). A
     # recognised client RESTRICTS the candidate set to models it can run before
     # ranking (v1.85.0); an unrecognised value changes nothing.
@@ -165,6 +170,13 @@ class ModelRouter:
         if entry is not None and not is_runnable(entry, m):
             return "not_runnable_in_client"
 
+        if (
+            not constraints.include_restricted
+            and is_restricted(m)
+            and m.model_name.lower() not in constraints.named_models
+        ):
+            return "restricted_access"
+
         avg_cost_1m = (m.cost_per_input_token + m.cost_per_output_token) / 2 * 1_000_000
 
         if constraints.max_cost_per_1m_tokens is not None:
@@ -279,6 +291,8 @@ def _build_reason(
         parts.append(f"client={entry.id} (restricted to {restriction_label(entry)})")
     if c.exclude_reasoning_models:
         parts.append("reasoning models excluded")
+    if is_restricted(model):
+        parts.append("restricted: " + model.access.note)
     if c.prefer_low_latency:
         latency = model.measured_latency_ms
         parts.append(

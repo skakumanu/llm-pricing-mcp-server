@@ -1,6 +1,7 @@
 """MCP Tool: Get Performance Metrics"""
 from typing import Any, Dict, Optional
 
+from src.services.model_access import is_restricted
 from src.services.pricing_aggregator import PricingAggregatorService
 
 
@@ -75,7 +76,14 @@ class GetPerformanceMetricsTool:
                         "cost_per_output_token": pricing.cost_per_output_token,
                     })
 
+                if pricing.access is not None:
+                    model_data["access"] = pricing.access.model_dump()
+
                 models.append(model_data)
+
+                # A "best" model must be one anyone can use
+                if is_restricted(pricing):
+                    continue
 
                 # Track best metrics
                 if pricing.measured_throughput and pricing.measured_throughput > best_throughput_value:
