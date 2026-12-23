@@ -57,6 +57,7 @@ class GetIDEPricingTool:
             "subscription_monthly_usd": m.subscription_monthly_usd,
             "context_window": m.context_window,
             "latency_ms": m.latency_ms,
+            "speed_source_kind": m.speed_source_kind,
             "supports_inline_completion": m.supports_inline_completion,
             "supports_vision": m.supports_vision,
             "supports_function_calling": m.supports_function_calling,

@@ -84,7 +84,7 @@ The chat agent binds 27 of the 32 MCP tools (all except `ask_agent`, `support_ch
 
 ### Dispatch gateway
 - Add a `dispatch` policy to `POST /v1/chat/completions`. The best eligible model runs for real and you get a `dispatch_receipt` with the chosen model, reason, actual cost and savings.
-- Objectives: `balanced`, `cheapest`, `best_quality`, `lowest_latency`, `pinned`. Failover never drops below your `min_quality_score`.
+- Objectives: `balanced`, `cheapest`, `best_quality`, `lowest_latency`, `pinned`. `lowest_latency` ranks measured speeds only; until a candidate has one it picks as `balanced` does. Failover never drops below your `min_quality_score`.
 - Supports `stream: true` (OpenAI-format SSE; the receipt arrives in the final chunk).
 - Text-only, single-choice. `tools`, `n > 1` and image parts are rejected up front, with the feature named.
 - Also available as the `dispatch` MCP tool. Executable providers are listed at `GET /dispatch/providers`.

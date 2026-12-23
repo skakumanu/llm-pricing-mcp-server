@@ -495,7 +495,6 @@
         <option value="price_asc">Monthly cost ↑</option>
         <option value="price_desc">Monthly cost ↓</option>
         <option value="context_desc">Context window ↓</option>
-        <option value="latency_asc">Latency ↑</option>
       </select>
     </div>
 
@@ -615,13 +614,10 @@
       var bPrice   = b.subscription_monthly_usd || 0;
       var aCtx     = a.context_window || 0;
       var bCtx     = b.context_window || 0;
-      var aLat     = a.latency_ms != null ? a.latency_ms : Infinity;
-      var bLat     = b.latency_ms != null ? b.latency_ms : Infinity;
 
       if (sortBy === 'price_asc')    return aPrice - bPrice;
       if (sortBy === 'price_desc')   return bPrice - aPrice;
       if (sortBy === 'context_desc') return bCtx   - aCtx;
-      if (sortBy === 'latency_asc')  return aLat   - bLat;
       return 0;
     });
 
@@ -708,7 +704,7 @@
       statsHtml += '<div class="stat-item"><span class="stat-label">Context</span><span class="stat-value">' + esc(ctxFmt) + '</span></div>';
     }
     if (latFmt) {
-      statsHtml += '<div class="stat-item"><span class="stat-label">Latency</span><span class="stat-value">' + esc(latFmt) + '</span></div>';
+      statsHtml += '<div class="stat-item"><span class="stat-label">' + (p.speed_source_kind === 'measured' ? 'Latency' : 'Latency (estimate)') + '</span><span class="stat-value">' + esc(latFmt) + '</span></div>';
     }
     if (p.pricing_model) {
       statsHtml += '<div class="stat-item"><span class="stat-label">Model</span><span class="stat-value">' + esc(p.pricing_model) + '</span></div>';

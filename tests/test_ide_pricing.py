@@ -31,6 +31,7 @@ def _pm(
     latency_ms=None,
     is_reasoning=False,
     ide_native=False,
+    speed="estimate",
 ):
     m = PricingMetrics(
         model_name=name,
@@ -40,6 +41,7 @@ def _pm(
         context_window=context,
         use_cases=use_cases or [],
         latency_ms=latency_ms,
+        speed_source_kind=speed,
         is_reasoning_model=is_reasoning,
         ide_native=ide_native,
     )
@@ -241,6 +243,33 @@ async def test_prefer_low_latency_boosts_fast_model():
         )
     assert result is not None
     assert result.recommended.model_name == "gpt-4o-mini"
+
+
+async def _pick(constraints, speed):
+    """A slightly better-value slow model against a fast one, with speeds of the given kind."""
+    models = [
+        _pm("slow", "openai", 0.000001, 0.000001, quality=80, latency_ms=2500, use_cases=["code"], speed=speed),
+        _pm("fast", "openai", 0.000001, 0.000001, quality=75, latency_ms=100, use_cases=["code"], speed=speed),
+    ]
+    with _patched_enrich():
+        return await ModelRouter(_make_aggregator(models=models)).get_optimal_model(constraints)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("constraints", [
+    RouterConstraints(prefer_low_latency=True), RouterConstraints(task_type="code_completion"),
+])
+async def test_estimated_latency_never_changes_a_pick(constraints):
+    assert (await _pick(constraints, "estimate")).recommended.model_name == "slow"
+    assert (await _pick(constraints, "measured")).recommended.model_name == "fast"
+
+
+@pytest.mark.asyncio
+async def test_reason_says_when_latency_was_not_measured():
+    prefer = RouterConstraints(prefer_low_latency=True)
+    estimated = (await _pick(prefer, "estimate")).reason
+    assert "latency not measured" in estimated and "ms" not in estimated
+    assert "latency=100ms (measured)" in (await _pick(prefer, "measured")).reason
 
 
 @pytest.mark.asyncio

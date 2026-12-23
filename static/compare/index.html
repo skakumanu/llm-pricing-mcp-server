@@ -831,10 +831,12 @@ function renderResults(models) {
   const costs = models.map(m => calcCost(m, _activeVol));
   const minCost = Math.min(...costs);
 
-  const throughputs = models.map(m => _perfMap[m.model_name]?.throughput).filter(Boolean);
+  // Only measured speeds compete for the highlight; an estimate is labelled and never ranked
+  const measuredPerf = models.map(m => _perfMap[m.model_name]).filter(p => p?.speed_source_kind === "measured");
+  const throughputs = measuredPerf.map(p => p.throughput).filter(Boolean);
   const maxThroughput = throughputs.length ? Math.max(...throughputs) : null;
 
-  const latencies = models.map(m => _perfMap[m.model_name]?.latency_ms).filter(Boolean);
+  const latencies = measuredPerf.map(p => p.latency_ms).filter(Boolean);
   const minLatency = latencies.length ? Math.min(...latencies) : null;
 
   const contexts = models.map(m => _perfMap[m.model_name]?.context_window || _useCaseMap[m.model_name]?.context_window).filter(Boolean);
@@ -859,6 +861,8 @@ function renderResults(models) {
     const ctx = perf.context_window || uc.context_window;
     const thr = perf.throughput;
     const lat = perf.latency_ms;
+    const speedMeasured = perf.speed_source_kind === "measured";
+    const estLabel = speedMeasured ? "" : " (estimate)";
 
     const card = document.createElement("div");
     card.className = "model-card" + (isCheapest ? " best-cost" : "");
@@ -898,14 +902,14 @@ function renderResults(models) {
             </div>
           </div>
           <div class="metric-item">
-            <div class="metric-label">Throughput</div>
-            <div class="metric-value${thr && thr === maxThroughput ? " best" : ""}">
+            <div class="metric-label">Throughput${thr ? estLabel : ""}</div>
+            <div class="metric-value${speedMeasured && thr && thr === maxThroughput ? " best" : ""}">
               ${thr ? `${fmtNum(thr, 0)} tok/s` : '<span class="metric-na">—</span>'}
             </div>
           </div>
           <div class="metric-item">
-            <div class="metric-label">Latency</div>
-            <div class="metric-value${lat && lat === minLatency ? " best" : ""}">
+            <div class="metric-label">Latency${lat ? estLabel : ""}</div>
+            <div class="metric-value${speedMeasured && lat && lat === minLatency ? " best" : ""}">
               ${lat ? `${fmtNum(lat, 0)} ms` : '<span class="metric-na">—</span>'}
             </div>
           </div>

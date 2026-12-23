@@ -13,7 +13,7 @@ import audit_repo  # noqa: E402
 from src.models.pricing import PricingMetrics  # noqa: E402
 
 
-def _model(name, provider, cost_in, cost_out, quality=None, price_confirmed=True, batch_available=False):
+def _model(name, provider, cost_in, cost_out, quality=None, price_confirmed=True, batch_available=False, cached=None):
     return PricingMetrics(
         model_name=name,
         provider=provider,
@@ -22,6 +22,7 @@ def _model(name, provider, cost_in, cost_out, quality=None, price_confirmed=True
         quality_score=quality,
         price_confirmed=price_confirmed,
         batch_available=batch_available,
+        cost_per_cached_input_token=cached,
     )
 
 
@@ -279,8 +280,9 @@ def test_never_recommends_unconfirmed_price_model():
     assert "brand-new-model" not in suggested
 
 
-def test_recommends_caching_when_absent_and_provider_supports_it():
-    finding = audit_repo.analyze_call_site(_site(model="gpt-4o", cache=False), ALL_PRICING, calls_per_month=1000)
+def test_recommends_caching_when_absent_and_model_has_a_cached_price():
+    model = _model("cached-model", "OpenAI", cost_in=0.0000025, cost_out=0.00001, quality=80, cached=0.00000125)
+    finding = audit_repo.analyze_call_site(_site(model="cached-model", cache=False), [model], calls_per_month=1000)
     cache_rec = next((r for r in finding.recommendations if r["type"] == "enable_prompt_caching"), None)
     assert cache_rec is not None
 
@@ -291,7 +293,7 @@ def test_no_caching_recommendation_when_already_present():
     assert cache_rec is None
 
 
-def test_no_caching_recommendation_for_non_caching_provider():
+def test_no_caching_recommendation_without_a_cached_price():
     non_caching_model = _model("some-model", "Groq", cost_in=0.0001, cost_out=0.0001, quality=80)
     finding = audit_repo.analyze_call_site(_site(model="some-model"), [non_caching_model], calls_per_month=1000)
     cache_rec = next((r for r in finding.recommendations if r["type"] == "enable_prompt_caching"), None)

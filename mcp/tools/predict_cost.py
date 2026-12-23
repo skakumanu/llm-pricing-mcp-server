@@ -13,7 +13,6 @@ from src.services.task_profiles import (
 from src.services.token_counter import (
     compute_cache_savings,
     count_tokens,
-    providers_with_caching,
 )
 
 
@@ -87,7 +86,7 @@ class PredictCostTool:
                 output_cost = token_cost.output_cost
                 total_cost = token_cost.total_cost
                 cache_savings = compute_cache_savings(
-                    m.provider, input_tokens, m.cost_per_input_token, cache_hit_ratio
+                    input_tokens, m.cost_per_input_token, m.cost_per_cached_input_token, cache_hit_ratio
                 )
                 effective_cost = max(0.0, total_cost - cache_savings)
 
@@ -99,6 +98,9 @@ class PredictCostTool:
                     "estimated_total_cost_usd": round(total_cost, 8),
                     "cache_savings_usd": round(cache_savings, 8),
                     "effective_cost_usd": round(effective_cost, 8),
+                    # null: no published cached price, so cache_savings_usd is 0
+                    "cost_per_cached_input_token": m.cost_per_cached_input_token,
+                    "cost_per_input_token": m.cost_per_input_token,
                     "quality_score": m.quality_score,
                     "quality_value_score": m.quality_value_score,
                     "context_window": m.context_window,
@@ -130,18 +132,19 @@ class PredictCostTool:
             # Cache tip
             cache_tip = None
             if cache_hit_ratio == 0.0:
-                cacheable = [e for e in top if e["provider"] in providers_with_caching()]
+                cacheable = [
+                    e for e in top
+                    if e["cost_per_cached_input_token"] is not None
+                    and e["cost_per_cached_input_token"] < e["cost_per_input_token"]
+                ]
                 if cacheable:
                     sample = cacheable[0]
                     hypothetical_savings = compute_cache_savings(
-                        sample["provider"], input_tokens,
-                        next(m.cost_per_input_token for m in candidates if m.model_name == sample["model_name"]),
-                        0.8,
+                        input_tokens, sample["cost_per_input_token"], sample["cost_per_cached_input_token"], 0.8
                     )
                     cache_tip = (
-                        f"Enable prompt caching on {sample['provider']} models — "
-                        f"at 80% hit rate this call would save ~${hypothetical_savings:.6f} "
-                        f"on {sample['model_name']} alone."
+                        f"Enable prompt caching: at 80% hit rate this call would save "
+                        f"~${hypothetical_savings:.6f} on {sample['model_name']} ({sample['provider']})."
                     )
 
             return {

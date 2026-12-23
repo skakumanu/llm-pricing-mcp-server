@@ -211,6 +211,36 @@ class TestParsing:
     async def test_captures_cache_rate(self, oracle):
         assert oracle.lookup("cheap-model").cache_read_per_1k == pytest.approx(0.0001)
 
+    async def test_attaches_each_models_own_cached_price(self):
+        def rec(provider, inp, cached):
+            r = {"mode": "chat", "litellm_provider": provider, "input_cost_per_token": inp,
+                 "output_cost_per_token": inp * 5}
+            return r if cached is None else {**r, "cache_read_input_token_cost": cached}
+
+        o = PriceOracle()
+        o.load_from_dict({
+            "claude-fable-5-2": rec("anthropic", 8e-06, 2e-07),
+            "claude-sonnet-4-5": rec("anthropic", 3e-06, 3e-07),
+            "gpt-4": rec("openai", 3e-05, None),
+            "zero-cached": rec("openai", 1e-06, 0),
+            "dearer-cached": rec("openai", 1e-06, 2e-06),
+            "azure/hosted-elsewhere": rec("azure", 1e-06, 1e-07),
+        }, "test")
+
+        def model(name, provider):
+            return PricingMetrics(model_name=name, provider=provider, cost_per_input_token=1e-06,
+                                  cost_per_output_token=2e-06)
+
+        models = [
+            model("claude-fable-5-2", "Anthropic"), model("claude-sonnet-4-5", "Anthropic"),
+            model("gpt-4", "OpenAI"), model("zero-cached", "OpenAI"), model("dearer-cached", "OpenAI"),
+            model("hosted-elsewhere", "OpenAI"),
+        ]
+        assert o.attach_cached_prices(models) == 2
+        assert models[0].cost_per_cached_input_token == pytest.approx(2e-07)
+        assert models[1].cost_per_cached_input_token == pytest.approx(3e-07)
+        assert [m.cost_per_cached_input_token for m in models[2:]] == [None] * 4
+
     async def test_skips_non_chat_modes(self, oracle):
         assert oracle.lookup("an-embedding") is None
 

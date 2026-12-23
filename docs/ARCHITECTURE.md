@@ -1,6 +1,6 @@
 # Architecture — LLM Pricing MCP Server
 
-**Version**: v1.93.0 | **Last updated**: 2026-12-23
+**Version**: v1.94.0 | **Last updated**: 2026-12-23
 
 Canonical internals reference. Release history lives in `static/whats-new/`, not here.
 
@@ -260,7 +260,7 @@ DispatchService
   1. budget hard stop       → 402 budget_hard_stop
   2. catalogue + eligibility (price_confirmed, executable, keyed, policy, router filters, cost cap)
                             → 400 no_eligible_candidate / pinned_model_ineligible
-  3. rank_models() + objective (cheapest | best_quality | lowest_latency | pinned)
+  3. rank_models() + objective (cheapest | best_quality | lowest_latency | pinned); lowest_latency uses measured speeds only
   4. failover: timeout/429/5xx/model_not_found → next; context_too_long → larger window only;
      auth_error → 400 provider_auth_failed (terminal); exhausted → 502 all_attempts_failed
   5. ledgers: usage event, routing decision, budget alerts, receipt row

@@ -45,11 +45,12 @@ class GetPerformanceMetricsTool:
             best_value_score = -1
 
             for pricing in pricing_data:
-                # Calculate performance score (throughput / cost)
+                # Calculate performance score (throughput / cost), from a measured
+                # throughput only: an estimated speed is shown but never ranked
                 performance_score = None
-                if pricing.throughput and pricing.cost_per_input_token > 0:
+                if pricing.measured_throughput and pricing.cost_per_input_token > 0:
                     cost_avg = (pricing.cost_per_input_token + pricing.cost_per_output_token) / 2
-                    performance_score = round(pricing.throughput / (cost_avg * 1000), 4)
+                    performance_score = round(pricing.measured_throughput / (cost_avg * 1000), 4)
 
                 # Calculate value score (context_window / cost)
                 value_score = None
@@ -62,6 +63,7 @@ class GetPerformanceMetricsTool:
                     "provider": pricing.provider,
                     "throughput": pricing.throughput,
                     "latency_ms": pricing.latency_ms,
+                    "speed_source_kind": pricing.speed_source_kind,
                     "context_window": pricing.context_window,
                     "performance_score": performance_score,
                     "value_score": value_score,
@@ -76,13 +78,13 @@ class GetPerformanceMetricsTool:
                 models.append(model_data)
 
                 # Track best metrics
-                if pricing.throughput and pricing.throughput > best_throughput_value:
+                if pricing.measured_throughput and pricing.measured_throughput > best_throughput_value:
                     best_throughput = pricing.model_name
-                    best_throughput_value = pricing.throughput
+                    best_throughput_value = pricing.measured_throughput
 
-                if pricing.latency_ms and pricing.latency_ms < lowest_latency_value:
+                if pricing.measured_latency_ms and pricing.measured_latency_ms < lowest_latency_value:
                     lowest_latency = pricing.model_name
-                    lowest_latency_value = pricing.latency_ms
+                    lowest_latency_value = pricing.measured_latency_ms
 
                 if pricing.context_window and pricing.context_window > largest_context_value:
                     largest_context = pricing.model_name

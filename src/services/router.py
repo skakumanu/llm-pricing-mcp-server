@@ -232,11 +232,13 @@ class ModelRouter:
                 else:
                     base *= 1.15  # mild: matching provider but not an IDE-native tool
 
-        # Latency-sensitive tasks: penalise slow models, reward fast ones
-        if _latency_sensitive and m.latency_ms is not None:
-            if m.latency_ms <= 300:
+        # Latency-sensitive tasks: penalise slow models, reward fast ones. Only a
+        # measured latency counts (v1.94.0); an estimate must never change a pick.
+        latency = m.measured_latency_ms
+        if _latency_sensitive and latency is not None:
+            if latency <= 300:
                 base *= 1.20
-            elif m.latency_ms >= 2000:
+            elif latency >= 2000:
                 base *= 0.70
 
         # Penalise high-token-cost reasoning models for token-efficiency tasks
@@ -277,8 +279,12 @@ def _build_reason(
         parts.append(f"client={entry.id} (restricted to {restriction_label(entry)})")
     if c.exclude_reasoning_models:
         parts.append("reasoning models excluded")
-    if c.prefer_low_latency and model.latency_ms is not None:
-        parts.append(f"latency={model.latency_ms:.0f}ms")
+    if c.prefer_low_latency:
+        latency = model.measured_latency_ms
+        parts.append(
+            f"latency={latency:.0f}ms (measured)" if latency is not None
+            else "latency not measured, so it did not affect this pick"
+        )
     if projected_monthly is not None:
         parts.append(f"projected_monthly=${projected_monthly:.2f}")
     return "; ".join(parts)
