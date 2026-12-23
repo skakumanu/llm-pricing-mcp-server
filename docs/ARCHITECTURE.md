@@ -1,6 +1,6 @@
 # Architecture — LLM Pricing MCP Server
 
-**Version**: v1.90.9 | **Last updated**: 2026-12-21
+**Version**: v1.92.0 | **Last updated**: 2026-12-23
 
 Canonical internals reference. Release history lives in `static/whats-new/`, not here.
 
@@ -447,7 +447,8 @@ issues labeled · PR opened (same repo, develop) · push master · workflow_disp
 | snapshot refresh | new registry snapshot, gated by `validate_price_snapshot.py` (CI doesn't run on bot PRs) |
 | `reconfirm_stale_prices.py` | re-dates curated prices the registry still matches |
 | `retire_models.py` | deletes models ≥30 days past registry deprecation |
-| `pickup_registry_models.py` | adds/re-syncs registry-sourced models; never edits `*_pricing.py` |
+| `pickup_registry_models.py` | adds/re-syncs registry-sourced models (five hosts, Anthropic, Google); never edits `*_pricing.py` |
+| `check_newest_models.py` | read-only; fails the run when Anthropic's or Google's newest model is not listed, warns for OpenAI and xAI |
 | `refresh_exchange_rates.py` | refreshes `exchange_rates.json`; any failed check leaves it untouched |
 
 ### npm publishing (`npm-publish.yml`)

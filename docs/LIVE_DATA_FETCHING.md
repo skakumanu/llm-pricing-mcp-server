@@ -24,7 +24,7 @@
 ## 2. Registry-sourced models
 
 - `BasePricingProvider.get_pricing_with_status()` merges `data/registry_models/<provider>.json`.
-- Written by `scripts/pickup_registry_models.py` (weekly pickup PR).
+- Written by `scripts/pickup_registry_models.py` (weekly pickup PR): DeepInfra, Novita, Vercel AI Gateway, Nebius, Databricks, Anthropic and Google.
 - A curated entry always wins a name collision.
 - Labelled `price_source_kind: registry`: usable in estimates, never counted as provider-confirmed.
 
@@ -75,6 +75,7 @@ All caches are in-memory and per process. The aggregator is a singleton, so REST
 | Reconfirm PR | `reconfirm_stale_prices.py` | `price_as_of` dates only |
 | Retire PR | `retire_models.py --grace-days 30` | Removes entries retired >30 days |
 | Pickup PR | `pickup_registry_models.py` | `data/registry_models/*.json` |
+| `newest-models` check | `check_newest_models.py` (live registry) | Nothing; fails when a listed maker's newest model is missing |
 
 - Drift is withheld at request time anyway; the audit exists so a human fixes `STATIC_PRICING`.
 - Handling these PRs: see [HOUSEKEEPING.md](HOUSEKEEPING.md#weekly-price-audit-prs).
