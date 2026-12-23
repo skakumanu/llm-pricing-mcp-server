@@ -112,6 +112,8 @@ Fixing a drift issue:
 
 - Dependencies: `requirements.txt` and `pyproject.toml` stay in sync; run `pip check` after changes.
 - `osv_scan` failure blocks deploy: bump the package or pin a fixed version in the same PR.
+- No fixed version exists, and the affected code is not used here: add a dated entry to `osv-scanner.toml`
+  (advisory id, `effectiveUntil`, reason). The owner approves each one; delete it when the fix ships.
 - bandit findings: fix, or add a justified `# nosec` on that line only.
 - Secrets: env vars locally, `flyctl secrets set` in production. Never commit `.env`, `*.db`, keys.
 - `.db` files (`pricing_history.db`, `billing.db`) are gitignored; never `git add -f` them.

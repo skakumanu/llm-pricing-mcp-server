@@ -156,8 +156,45 @@
   </div>
 
   <!-- v1.90.4 -->
-  <!-- v1.90.9 -->
+  <!-- v1.91.0 -->
   <div class="release latest">
+    <div class="release-dot"></div>
+    <div class="release-header">
+      <span class="version-badge">v1.91.0</span>
+      <span class="release-date">Dec 23, 2026</span>
+      <span class="release-tag tag-feature">Feature</span>
+    </div>
+    <div class="release-body">
+      <div class="release-title">Weekly pricing refresh — new Databricks models, retirements, and exchange rates</div>
+      <div class="section-label">Changed</div>
+      <ul class="change-list">
+        <li><strong>3 newly-available Databricks models are now priceable</strong> as registry-sourced entries: <code>system.ai.gpt-6-3-astra</code> at $8.00/$40.00 per 1M in/out, <code>databricks-deepseek-v4-1-flash-1017-fast</code> at $0.60/$2.40 and <code>databricks-deepseek-v4-1-flash-1214-fast</code> at $0.50/$2.00. Registry-sourced prices are usable in estimates and comparisons but never counted as provider-confirmed</li>
+        <li><strong>4 provider-retired models were removed</strong> — <code>databricks-deepseek-v4-1-flash</code>, <code>databricks-gemini-3-6-flash</code>, and <code>o1</code> and <code>o3-mini</code> on Azure OpenAI. Each was already withheld from cost math, so nothing that was being served stopped being served</li>
+        <li><strong>450 registry-sourced prices were rechecked and still match</strong>; none changed. Confirmed-price coverage rises from 96.9% to 97.5% with nothing withheld for drift. The offline price snapshot was refreshed (4,479&rarr;4,556 models) and the vendored exchange-rate table updated to Dec 18 (indicative conversions only — providers bill in USD)</li>
+        <li>No curated rate card, tier, endpoint, MCP tool or UI changed — this is a data refresh</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- v1.90.10 -->
+  <div class="release">
+    <div class="release-dot"></div>
+    <div class="release-header">
+      <span class="version-badge">v1.90.10</span>
+      <span class="release-date">Dec 23, 2026</span>
+      <span class="release-tag tag-fix">Fix</span>
+    </div>
+    <div class="release-body">
+      <div class="release-title">Dependency check maintenance</div>
+      <div class="section-label">Changed</div>
+      <ul class="change-list">
+        <li><strong>No change to the product, any price, endpoint, MCP tool or UI.</strong> The dependency scan now carries one exception, ending Jan 9, 2027, for a Pillow advisory that has no fixed release yet. This service does not use the affected feature (ImageMath)</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- v1.90.9 -->
+  <div class="release">
     <div class="release-dot"></div>
     <div class="release-header">
       <span class="version-badge">v1.90.9</span>
