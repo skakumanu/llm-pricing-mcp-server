@@ -19,20 +19,19 @@ class AnthropicPricingService(BasePricingProvider):
     PRICE_AS_OF = "2026-05-09"
 
     STATIC_PRICING = {
-        # ── Claude 5 family ──────────────────────────────────────────────────
-        # These models are current but their per-token rates have NOT been
-        # confirmed against Anthropic's published pricing. They are listed so
-        # they show up in the catalogue, and marked price_confirmed=False so the
-        # cost-ranking tools skip them rather than treating 0.0 as "cheapest".
-        # Replace the zeros and flip the flag once the rates are verified.
+        # ── Claude 5.0 generation ────────────────────────────────────────────
+        # Superseded by the 5.x models the weekly pickup adds from the registry
+        # (data/registry_models/anthropic.json). The zeros are deliberate: with
+        # price_confirmed=False the price oracle fills the rate from the
+        # registry, and the cost-ranking tools skip the model if it cannot.
         "claude-opus-5": {
             "input": 0.0,
             "output": 0.0,
             "price_confirmed": False,
-            "context_window": 200000,
+            "context_window": 1000000,
             "use_cases": ["Frontier reasoning", "Complex research", "Advanced coding", "Agentic workflows"],
-            "strengths": ["Most capable Claude model", "Vision capable", "Function calling", "200K context"],
-            "best_for": "The most demanding reasoning and agentic work. Pricing not yet confirmed.",
+            "strengths": ["Strong reasoning", "Vision capable", "Function calling", "1M context"],
+            "best_for": "Demanding reasoning and agentic work on the first Claude 5 Opus. Newer Opus versions are listed.",
             "supports_vision": True,
             "supports_function_calling": True,
             "supports_json_mode": True,
@@ -42,10 +41,10 @@ class AnthropicPricingService(BasePricingProvider):
             "input": 0.0,
             "output": 0.0,
             "price_confirmed": False,
-            "context_window": 200000,
+            "context_window": 1000000,
             "use_cases": ["Production applications", "Coding", "Agentic workflows", "High-volume analysis"],
-            "strengths": ["Strong capability/cost balance", "Vision capable", "Function calling", "200K context"],
-            "best_for": "The default production workhorse. Pricing not yet confirmed.",
+            "strengths": ["Strong capability/cost balance", "Vision capable", "Function calling", "1M context"],
+            "best_for": "Everyday production work on the first Claude 5 Sonnet. Newer Sonnet versions are listed.",
             "supports_vision": True,
             "supports_function_calling": True,
             "supports_json_mode": True,
@@ -55,10 +54,10 @@ class AnthropicPricingService(BasePricingProvider):
             "input": 0.0,
             "output": 0.0,
             "price_confirmed": False,
-            "context_window": 200000,
-            "use_cases": ["Creative writing", "Long-form content", "Narrative generation"],
-            "strengths": ["Tuned for creative and narrative work", "200K context"],
-            "best_for": "Creative and long-form writing. Pricing not yet confirmed.",
+            "context_window": 1000000,
+            "use_cases": ["Hardest technical work", "Complex coding", "Research", "Long-running agents"],
+            "strengths": ["Frontier capability", "Vision capable", "Function calling", "1M context"],
+            "best_for": "The hardest technical work on the first Claude Fable. Newer Fable versions are listed.",
             "supports_vision": True,
             "supports_function_calling": True,
             "supports_json_mode": True,

@@ -328,12 +328,14 @@ class TestCurrentGenerationModelsArePriced:
 
     CURRENT = [
         "claude-opus-5", "claude-sonnet-5", "claude-fable-5",
+        "claude-fable-5-2", "claude-mythos-5-2", "claude-opus-5-6", "claude-sonnet-5-6",
         # gpt-5/gpt-5-mini/gpt-5-nano dropped: their provider deprecation date
         # (2026-12-11) has passed, so the oracle withholds them from serving.
         # gpt-5.4/gpt-5.5 are the current OpenAI line.
         "gpt-5.4", "gpt-5.5",
         "gemini-3-pro-preview", "gemini-3-flash-preview",
         "gemini-3.5-flash", "gemini-3.6-flash", "gemini-helium",
+        "gemini-3.8-flash", "gemini-4-carbon", "gemini-4-hydrogen", "gemini-4-neon",
         # "grok-4"/"grok-4-fast-reasoning" dropped: xAI's registry lineup moved
         # to grok-4.20/4.3/4.5/4.6/4.7 naming, so neither name resolves via the
         # oracle anymore. STATIC_PRICING's own grok-4/grok-4-fast-reasoning

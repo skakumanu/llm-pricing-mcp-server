@@ -24,6 +24,8 @@ input or output price; non-chat artefacts by name (embeddings, TTS, ...);
 deprecation date already passed; deeper region/tier variants of a shallower
 same-provider key; fine-tune templates; dated snapshots beside an undated key;
 ``-latest`` aliases of an existing key; provider size-bucket pseudo-models;
+for a model maker's own list, names that are not a released general model
+(``MAKER_NAME_FILTERS``: moving aliases, superseded previews, specialist variants);
 keys the catalogue already covers (by name or via oracle matching); prices
 outside the plausibility band; names the oracle would not resolve back to the
 same registry key.
@@ -93,6 +95,23 @@ GUARD_TESTS = [
 # "NousResearch" is never mistaken for a non-chat artefact.
 DATED_TAIL_RE = re.compile(r"^(.+)-(\d{4}-\d{2}-\d{2}|\d{8}|\d{4})$")
 LATEST_TAIL_RE = re.compile(r"^(.+)-latest$")
+# Names a model maker's own registry list carries that are not a general model
+# customers would compare (v1.92.0, when Anthropic and Google joined the weekly
+# pickup). Matched against the catalogue name, first hit wins; the reason goes
+# into the PR's Skipped section. Host lists (DeepInfra, Novita, ...) need none.
+MAKER_NAME_FILTERS: Dict[str, List[Tuple["re.Pattern[str]", str]]] = {
+    "Anthropic": [
+        (re.compile(r"-preview$"), "preview of a model that has since been released"),
+    ],
+    "Google": [
+        (re.compile(r"/"), "another maker's model hosted on Vertex AI"),
+        (re.compile(r"-latest$"), "moving alias, not a fixed model"),
+        (re.compile(r"-exp-|-experimental"), "experimental model"),
+        (re.compile(r"-preview-\d|-customtools$"), "dated or special-purpose preview"),
+        (re.compile(r"-cyber\b"), "specialist security variant"),
+        (re.compile(r"gemma|robotics|genie|omni|lyria|learnlm"), "not a general text model"),
+    ],
+}
 SIZE_BUCKET_RE = re.compile(r"(?:^|-)up-to-\d+(?:\.\d+)?b$|-\d+(?:\.\d+)?b-\d+(?:\.\d+)?b$", re.IGNORECASE)
 
 
@@ -249,6 +268,14 @@ def latest_alias_of(key: str, same_provider_keys_lower: set) -> Optional[str]:
     return None
 
 
+def maker_name_exclusion(provider: str, name: str) -> Optional[str]:
+    """Why *name* is not a general model on this maker's own list, or None."""
+    for pattern, reason in MAKER_NAME_FILTERS.get(provider, ()):
+        if pattern.search(name.lower()):
+            return reason
+    return None
+
+
 def is_size_bucket(key: str) -> bool:
     return bool(SIZE_BUCKET_RE.search(_tail(key)))
 
@@ -283,6 +310,20 @@ def read_doc(path: str) -> Optional[Dict[str, Any]]:
 def render_doc(doc: Dict[str, Any]) -> bytes:
     """The shared on-disk encoding (see base_provider.render_registry_models_doc)."""
     return render_registry_models_doc(doc)
+
+
+def implausible_price(rec: Any) -> Optional[str]:
+    """Why a registry record's price is outside the plausibility band, or None."""
+    inp_1m = rec.input_per_1k * 1000
+    out_1m = rec.output_per_1k * 1000
+    if (PLAUSIBLE_MIN_INPUT_PER_1M <= inp_1m <= PLAUSIBLE_MAX_INPUT_PER_1M
+            and 0 <= out_1m <= PLAUSIBLE_MAX_OUTPUT_PER_1M):
+        return None
+    return f"outside plausibility band (input ${inp_1m:.4f}/1M, output ${out_1m:.4f}/1M)"
+
+
+def _same_model(rec: Any, name: str, aliases: Iterable[str]) -> bool:
+    return catalogue_name(rec.model_key, aliases).lower() == name.lower()
 
 
 def _round(x: float) -> float:
@@ -378,14 +419,15 @@ def plan_provider(
         if key.lower() in covered_keys:
             skip(key, f"already in catalogue as '{covered_keys[key.lower()]}'")
             continue
-        inp_1m = rec.input_per_1k * 1000
-        out_1m = rec.output_per_1k * 1000
-        in_band = (PLAUSIBLE_MIN_INPUT_PER_1M <= inp_1m <= PLAUSIBLE_MAX_INPUT_PER_1M
-                   and 0 <= out_1m <= PLAUSIBLE_MAX_OUTPUT_PER_1M)
-        if not in_band:
-            skip(key, f"outside plausibility band (input ${inp_1m:.4f}/1M, output ${out_1m:.4f}/1M)")
+        implausible = implausible_price(rec)
+        if implausible:
+            skip(key, implausible)
             continue
         name = catalogue_name(key, aliases)
+        excluded = maker_name_exclusion(provider, name)
+        if excluded:
+            skip(key, excluded)
+            continue
         if name.lower() in existing_names:
             skip(key, f"name already in catalogue ('{existing_names[name.lower()]}')")
             continue
@@ -400,6 +442,21 @@ def plan_provider(
             skip(other_key, f"duplicate catalogue name (kept {key})")
         name = catalogue_name(key, aliases)
         hit = oracle.lookup(name, provider, require_provider_match=True)
+        if hit is not None and hit.model_key.lower() != key.lower() and _same_model(hit, name, aliases):
+            # The same model under this provider's preferred price list: Google's
+            # own `gemini/` key was skipped above as "deeper" than the bare Vertex
+            # key, yet it is the one the oracle prices the catalogue from (see
+            # PROVIDER_PREFERENCE). Follow the oracle, unless that record is itself
+            # retired or implausibly priced.
+            if hit.deprecation_date and hit.deprecation_date <= date:
+                skip(key, f"deprecated on {hit.deprecation_date} per {hit.model_key}")
+                continue
+            implausible = implausible_price(hit)
+            if implausible:
+                skip(key, implausible)
+                continue
+            key, rec = hit.model_key, hit
+            skipped[:] = [s for s in skipped if s["registry_key"] != key]
         if hit is None or hit.model_key.lower() != key.lower():
             skip(key, f"oracle resolves '{name}' to {hit.model_key if hit else 'nothing'}, not this key")
             continue
@@ -460,6 +517,7 @@ def plan_provider(
         "rendered": rendered,
         "changed": rendered != before,
         "registry_chat_records": len(same_keys),
+        "catalogue_names": sorted(existing_names.values()),
         "catalogue_before": len(runtime),
         "catalogue_after": len(runtime) + len(added),
         "added": added,
@@ -663,7 +721,8 @@ def main() -> int:
 
     if args.json:
         slim = dict(report)
-        slim["providers"] = [{k: v for k, v in p.items() if k not in ("doc", "rendered")} for p in report["providers"]]
+        internal = ("doc", "rendered", "catalogue_names")
+        slim["providers"] = [{k: v for k, v in p.items() if k not in internal} for p in report["providers"]]
         print(json.dumps(slim, indent=1, default=str))
     elif args.markdown:
         print(markdown(report))

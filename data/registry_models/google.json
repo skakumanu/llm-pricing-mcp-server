@@ -1,0 +1,95 @@
+{
+ "generated_by": "scripts/pickup_registry_models.py",
+ "models": {
+  "gemini-3.1-flash-lite": {
+   "added_on": "2026-12-23",
+   "context_window": 1048576,
+   "input": 0.00025,
+   "output": 0.0015,
+   "price_as_of": "2026-12-23",
+   "price_source_kind": "registry",
+   "registry_key": "gemini/gemini-3.1-flash-lite",
+   "supports_function_calling": true,
+   "supports_vision": true
+  },
+  "gemini-3.1-pro-preview": {
+   "added_on": "2026-12-23",
+   "context_window": 1048576,
+   "input": 0.002,
+   "output": 0.012,
+   "price_as_of": "2026-12-23",
+   "price_source_kind": "registry",
+   "registry_key": "gemini/gemini-3.1-pro-preview",
+   "supports_function_calling": true,
+   "supports_vision": true
+  },
+  "gemini-3.5-flash-lite": {
+   "added_on": "2026-12-23",
+   "context_window": 1048576,
+   "input": 0.0003,
+   "output": 0.0025,
+   "price_as_of": "2026-12-23",
+   "price_source_kind": "registry",
+   "registry_key": "gemini/gemini-3.5-flash-lite",
+   "supports_function_calling": true,
+   "supports_vision": true
+  },
+  "gemini-3.7-flash": {
+   "added_on": "2026-12-23",
+   "context_window": 1048576,
+   "input": 0.00075,
+   "output": 0.00375,
+   "price_as_of": "2026-12-23",
+   "price_source_kind": "registry",
+   "registry_key": "gemini/gemini-3.7-flash",
+   "supports_function_calling": true,
+   "supports_vision": true
+  },
+  "gemini-3.8-flash": {
+   "added_on": "2026-12-23",
+   "context_window": 1048576,
+   "input": 0.00075,
+   "output": 0.00375,
+   "price_as_of": "2026-12-23",
+   "price_source_kind": "registry",
+   "registry_key": "gemini/gemini-3.8-flash",
+   "supports_function_calling": true,
+   "supports_vision": true
+  },
+  "gemini-4-carbon": {
+   "added_on": "2026-12-23",
+   "context_window": 1048576,
+   "input": 0.004,
+   "output": 0.02,
+   "price_as_of": "2026-12-23",
+   "price_source_kind": "registry",
+   "registry_key": "gemini/gemini-4-carbon",
+   "supports_function_calling": true,
+   "supports_vision": true
+  },
+  "gemini-4-hydrogen": {
+   "added_on": "2026-12-23",
+   "context_window": 1048576,
+   "input": 0.0015,
+   "output": 0.0075,
+   "price_as_of": "2026-12-23",
+   "price_source_kind": "registry",
+   "registry_key": "gemini/gemini-4-hydrogen",
+   "supports_function_calling": true,
+   "supports_vision": true
+  },
+  "gemini-4-neon": {
+   "added_on": "2026-12-23",
+   "context_window": 1048576,
+   "input": 0.003,
+   "output": 0.015,
+   "price_as_of": "2026-12-23",
+   "price_source_kind": "registry",
+   "registry_key": "gemini/gemini-4-neon",
+   "supports_function_calling": true,
+   "supports_vision": true
+  }
+ },
+ "provider": "Google",
+ "registry_provider": "gemini,vertex_ai,vertex_ai-language-models"
+}

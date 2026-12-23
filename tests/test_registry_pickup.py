@@ -222,6 +222,74 @@ class TestExclusions:
         assert pickup.latest_alias_of("acme/bar-latest", keys) is None
 
 
+class TestModelMakers:
+    """Anthropic and Google joined the weekly pickup in v1.92.0."""
+
+    @pytest.mark.parametrize("provider,name", [
+        ("Anthropic", "claude-mythos-preview"),
+        ("Google", "xai/grok-4.7"),
+        ("Google", "gemini-flash-latest"),
+        ("Google", "gemini-exp-1206"),
+        ("Google", "gemini-2.5-flash-preview-09-2025"),
+        ("Google", "gemini-3.1-pro-preview-customtools"),
+        ("Google", "gemini-4-neon-cyber-permissive"),
+        ("Google", "gemini-3.8-flash-cyber"),
+        ("Google", "gemini-robotics-er-2-streaming-preview"),
+        ("Google", "gemini-omni-1.2-flash"),
+        ("Google", "genie-4"),
+        ("Google", "gemini-gemma-2-9b-it"),
+    ])
+    def test_names_that_are_not_a_general_model_are_filtered(self, provider, name):
+        assert pickup.maker_name_exclusion(provider, name)
+
+    @pytest.mark.parametrize("provider,name", [
+        ("Anthropic", "claude-fable-5-2"), ("Anthropic", "claude-mythos-5-2"),
+        ("Google", "gemini-4-neon"), ("Google", "gemini-3.1-pro-preview"),
+        ("Google", "gemini-3.5-flash-lite"), ("Google", "gemini-helium"),
+        # a host's list is not filtered: "org/model" is how it names everything
+        ("DeepInfra", "xai/grok-4.7"),
+    ])
+    def test_released_general_models_are_kept(self, provider, name):
+        assert pickup.maker_name_exclusion(provider, name) is None
+
+    @staticmethod
+    def _google(raw, tmp_path):
+        class _Google(_StubProvider):
+            STATIC_PRICING = {}
+
+            def __init__(self):
+                BasePricingProvider.__init__(self, "Google")
+
+        return pickup.run(registry=_write_registry(tmp_path, raw), providers=["Google"],
+                          out_dir=str(tmp_path / "out"), date="2026-12-23", services=[_Google()])["providers"][0]
+
+    def test_follows_the_key_the_oracle_prices_from(self, tmp_path):
+        """The bare Vertex key is shallower, but Google's own price list wins.
+
+        Before v1.92.0 the pair cancelled out: `gemini/x` was skipped as deeper
+        than `x`, then `x` was skipped because the oracle resolves it to `gemini/x`.
+        """
+        plan = self._google({
+            "gemini-9-flash": _rec(inp=9e-07, litellm_provider="vertex_ai-language-models"),
+            "gemini/gemini-9-flash": _rec(inp=7e-07, litellm_provider="gemini"),
+        }, tmp_path)
+        assert [(a["model"], a["registry_key"]) for a in plan["added"]] == [("gemini-9-flash", "gemini/gemini-9-flash")]
+        assert plan["added"][0]["input_per_1k"] == pytest.approx(0.0007)
+        assert "gemini/gemini-9-flash" not in {s["registry_key"] for s in plan["skipped"]}
+
+    @pytest.mark.parametrize("own_list,reason", [
+        ({"deprecation_date": "2026-12-15"}, "deprecated on 2026-12-15"),
+        ({"inp": 0.0, "out": 0.0}, "outside plausibility band"),
+    ])
+    def test_does_not_follow_a_retired_or_unpriced_record(self, tmp_path, own_list, reason):
+        plan = self._google({
+            "gemini-9-flash": _rec(litellm_provider="vertex_ai-language-models"),
+            "gemini/gemini-9-flash": _rec(litellm_provider="gemini", **own_list),
+        }, tmp_path)
+        assert plan["added"] == []
+        assert any(reason in s["reason"] for s in plan["skipped"])
+
+
 # ---------------------------------------------------------------------------
 # Idempotency, price tracking, ageing (AC9, AC11, AC17)
 # ---------------------------------------------------------------------------
@@ -408,6 +476,13 @@ class TestReport:
         cmd = next(line for line in step.splitlines() if "scripts/pickup_registry_models.py" in line)
         assert "--snapshot-only" in cmd, cmd
         assert "--apply" in cmd and "--markdown" in cmd
+
+    def test_workflow_pickup_covers_every_required_maker(self):
+        """v1.92.0: the list held only hosts, so no new Claude or Gemini model was ever added."""
+        from check_newest_models import REQUIRED_MAKERS
+        text = (project_root / ".github" / "workflows" / "price-audit.yml").read_text(encoding="utf-8")
+        listed = text.split("--providers '", 1)[1].split("'", 1)[0].split(",")
+        assert set(REQUIRED_MAKERS) <= set(listed), listed
 
 
 class TestCommandLine:
