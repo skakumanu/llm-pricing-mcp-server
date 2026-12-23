@@ -9,6 +9,8 @@ from src.services.cost_calculator import MAX_COMPARE_MODELS
 # per-token rates often enough that a quarter-old number should not be trusted
 # silently for budgeting.
 PRICE_STALE_AFTER_DAYS = 90
+# Same limit for who-can-use-it entries (src/services/model_access.py), also read by hand.
+ACCESS_STALE_AFTER_DAYS = 90
 
 
 class TokenVolumePrice(BaseModel):
@@ -140,6 +142,30 @@ class ExchangeRatesResponse(BaseModel):
     zero_decimal: List[str] = Field(..., description="Currencies conventionally shown without minor units")
 
 
+class ModelAccess(BaseModel):
+    """Who can use a model and what its maker's safety checks block (v1.95.0)."""
+
+    status: Literal["open", "restricted"] = Field(
+        ..., description="'restricted' when only organizations the maker has approved can use the model"
+    )
+    note: str = Field(..., description="Who can use the model, in one sentence")
+    blocked_topics: List[str] = Field(
+        default_factory=list,
+        description=(
+            "Topics the maker says its safety checks can decline, including ordinary work close to them. "
+            "Empty means none are recorded, not that nothing is blocked"
+        ),
+    )
+    source: str = Field(..., description="The maker's page this was read from")
+    as_of: str = Field(..., description="ISO date (YYYY-MM-DD) the page was read")
+
+    @computed_field
+    @property
+    def is_stale(self) -> bool:
+        """True when the page was read more than 90 days ago."""
+        return (datetime.now(UTC).date() - date.fromisoformat(self.as_of)).days > ACCESS_STALE_AFTER_DAYS
+
+
 class PricingMetrics(BaseModel):
     """Metrics for a specific LLM model."""
 
@@ -248,6 +274,12 @@ class PricingMetrics(BaseModel):
     registry_key: Optional[str] = Field(
         None,
         description="The reference registry's key this price was taken from, when price_source_kind is 'registry'",
+    )
+    # v1.95.0 — omitted when nobody has recorded who can use the model.
+    access: Optional[ModelAccess] = Field(
+        None,
+        exclude_if=_omit_none,
+        description="Who can use this model and what is blocked; omitted when not recorded",
     )
     # v1.76.0 — present only when a non-default locale is active for the request.
     local_prices: Optional[LocalPrices] = Field(
@@ -512,6 +544,10 @@ class PerformanceMetrics(BaseModel):
     )
     value_score: Optional[float] = Field(None, description="Value score (context_window/cost ratio)")
     quality_score: Optional[float] = Field(None, description="Benchmark quality score 0-100")
+    access: Optional[ModelAccess] = Field(
+        None, exclude_if=_omit_none,
+        description="Who can use this model and what is blocked; omitted when not recorded",
+    )
 
 
 class PerformanceResponse(BaseModel):
@@ -861,6 +897,13 @@ class RouterRequest(BaseModel):
     exclude_reasoning_models: bool = Field(
         False,
         description="Exclude slow thinking/reasoning models (e.g. o1, o3, R1, claude-3-7-sonnet)",
+    )
+    include_restricted: bool = Field(
+        False,
+        description=(
+            "Also consider models that only organizations approved by the maker can use, "
+            "such as Claude Mythos. Set it when your organization has that approval"
+        ),
     )
     client: Optional[str] = Field(
         None,

@@ -488,7 +488,7 @@ class TestPublicPricing:
         eur = client.get("/pricing/public?currency=EUR").json()
         assert [m["model_name"] for m in eur["models"]] == [m["model_name"] for m in plain["models"]]
         assert set(plain["models"][0]) == {
-            "model_name", "provider", "input_per_1m_usd", "output_per_1m_usd", "context_window",
+            "model_name", "provider", "input_per_1m_usd", "output_per_1m_usd", "context_window", "access",
         }
         assert "currency_conversion" not in plain
         rate = eur["currency_conversion"]["rate"]

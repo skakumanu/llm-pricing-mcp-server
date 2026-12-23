@@ -66,9 +66,9 @@ echo '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | python mcp/server.py
 | `get_all_pricing` | — | `currency`, `country` | public |
 | `estimate_cost` | `model_name`, `input_tokens`, `output_tokens` | `currency`, `country` | public |
 | `compare_costs` | `model_names[]` (1–50), `input_tokens`, `output_tokens` | `client`, `currency`, `country` | public |
-| `predict_cost` | `prompt` | `task_type`, `top_n`, `cache_hit_ratio`, `require_vision` | public |
-| `optimize_workload` | `workloads[]` | `client`, `monthly_budget_usd`, `min_quality_score` | public |
-| `recommend_model` | `description` | `client`, `task_type`, `max_cost_per_1m_tokens`, `min_quality_score`, `monthly_budget_usd` | public |
+| `predict_cost` | `prompt` | `task_type`, `top_n`, `cache_hit_ratio`, `require_vision`, `include_restricted` | public |
+| `optimize_workload` | `workloads[]` | `client`, `monthly_budget_usd`, `min_quality_score`, `include_restricted` | public |
+| `recommend_model` | `description` | `client`, `task_type`, `max_cost_per_1m_tokens`, `min_quality_score`, `monthly_budget_usd`, `include_restricted` | public |
 | `check_price_drift` | — | `threshold_pct`, `provider`, `limit` | public |
 | `get_data_quality` | — | — | public |
 | `get_performance_metrics` | — | `provider`, `include_cost` | public |
@@ -101,6 +101,8 @@ echo '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | python mcp/server.py
 `estimate_cost` and `compare_costs` price a model at its cheapest provider for your token counts. When more than one provider sells it, `provider_options` lists each one's cost, cheapest first. With a recognised `client`, `compare_costs` uses the cheapest provider that client can run.
 
 ## Client-aware recommendations
+
+Models that only organizations approved by their maker can use, such as Claude Mythos, are left out of `recommend_model`, `optimize_workload` and `predict_cost`. Pass `include_restricted: true` if your organization has that approval.
 
 `recommend_model`, `optimize_workload` and `compare_costs` take a `client` argument naming the tool you run, so the answer only names models that tool can run.
 
