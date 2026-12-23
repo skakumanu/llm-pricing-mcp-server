@@ -328,6 +328,30 @@ class PricingAggregatorService:
 
         return None
 
+    async def find_model_offers(self, model_name: str) -> List[PricingMetrics]:
+        """
+        Every provider's entry for a model name, in catalogue order (v1.93.0).
+
+        Several providers can sell the same model at different prices, so cost
+        estimates and comparisons use this instead of the first match.
+
+        Args:
+            model_name: Name of the model (case-insensitive)
+
+        Returns:
+            One PricingMetrics per provider that lists the model; empty when none does
+        """
+        all_pricing, _ = await self.get_all_pricing_async()
+        return offers_by_name(all_pricing).get(model_name.lower(), [])
+
+
+def offers_by_name(all_pricing: List[PricingMetrics]) -> Dict[str, List[PricingMetrics]]:
+    """Group a catalogue by lowercased model name, keeping every provider's entry."""
+    grouped: Dict[str, List[PricingMetrics]] = {}
+    for pricing in all_pricing:
+        grouped.setdefault(pricing.model_name.lower(), []).append(pricing)
+    return grouped
+
 
 # ---------------------------------------------------------------------------
 # Process-wide singleton — mirrors src/services/router.py's init_router()/

@@ -106,7 +106,7 @@ The chat agent binds 27 of the 32 MCP tools (all except `ask_agent`, `support_ch
 - `WEBHOOK_ALLOW_PRIVATE_TARGETS` is for local development only; never set it in production.
 
 ### Cost estimation
-- `POST /cost-estimate` (one model) and `POST /cost-estimate/batch` (1–50 models). No key needed; requests are rate-limited.
+- `POST /cost-estimate` (one model) and `POST /cost-estimate/batch` (1–50 models). No key needed; requests are rate-limited. A model sold by several providers is priced at the cheapest, and `provider_options` lists them all.
 - `predict_cost` and `scripts/audit_repo.py` estimate the cost of a workload or a codebase's LLM call sites.
 
 ### Data quality
@@ -196,7 +196,7 @@ Full list: `src/config/settings.py`. Production settings: [docs/DEPLOYMENT.md](d
 pytest tests/ -q
 ```
 
-- 4154 passing tests, CI/CD on every PR (test → lint → bandit → OSV → gitleaks → deploy); CodeQL and Dependabot run as additional scanners
+- 4163 passing tests, CI/CD on every PR (test → lint → bandit → OSV → gitleaks → deploy); CodeQL and Dependabot run as additional scanners
 - Git Flow: `feature/*` → `develop` → `master`. See [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md).
 - Internals, services, data stores and CI: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 - Deploys to Fly.io from `master` when all CI gates pass: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).

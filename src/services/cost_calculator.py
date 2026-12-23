@@ -12,6 +12,7 @@ own rounding/formatting exactly as before, so no call site's output shape
 changes.
 """
 from dataclasses import dataclass
+from typing import Any, Iterable, List, Tuple
 
 # v1.82.0: cap on models per comparison (POST /cost-estimate/batch and the
 # compare_costs MCP tool). Both are public; without a cap one request could ask
@@ -50,3 +51,27 @@ def compute_token_cost(
     output_cost = cost_per_output_token * output_tokens
     total_cost = input_cost + output_cost
     return TokenCost(input_cost=input_cost, output_cost=output_cost, total_cost=total_cost)
+
+
+def rank_offers(offers: Iterable[Any], input_tokens: int, output_tokens: int) -> List[Tuple[Any, TokenCost]]:
+    """
+    Price the same model at every provider that sells it, cheapest first (v1.93.0).
+
+    A name such as "mixtral-8x7b" can be listed by several providers at different
+    rates. The ranking uses the caller's own token counts, because which provider is
+    cheapest can depend on the input/output mix. Equal totals keep catalogue order,
+    which puts a model's maker ahead of resellers.
+
+    Args:
+        offers: Pricing entries with cost_per_input_token and cost_per_output_token.
+        input_tokens: Number of input tokens.
+        output_tokens: Number of output tokens.
+
+    Returns:
+        (offer, TokenCost) pairs, cheapest first.
+    """
+    priced = [
+        (o, compute_token_cost(o.cost_per_input_token, o.cost_per_output_token, input_tokens, output_tokens))
+        for o in offers
+    ]
+    return sorted(priced, key=lambda pair: pair[1].total_cost)

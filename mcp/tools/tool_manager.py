@@ -198,7 +198,10 @@ class ToolManager:
             "estimate_cost": {
                 "instance": EstimateCostTool(aggregator=self.aggregator),
                 "name": "estimate_cost",
-                "description": "Estimate the cost of using a specific LLM model",
+                "description": (
+                    "Estimate the cost of using a specific LLM model. When several providers sell "
+                    "it, the estimate uses the cheapest and provider_options lists them all."
+                ),
                 "input_schema": {
                     "type": "object",
                     "properties": {
@@ -225,7 +228,8 @@ class ToolManager:
                 "instance": CompareCostsTool(aggregator=self.aggregator),
                 "name": "compare_costs",
                 "description": (
-                    "Compare costs for multiple LLM models. Every named model is priced; pass "
+                    "Compare costs for multiple LLM models. Every named model is priced, at its "
+                    "cheapest provider when several sell it (provider_options lists them all); pass "
                     "client (e.g. 'claude_code') to also flag each model runnable_in_client "
                     "(it never filters here). Recognised clients: "
                     + ", ".join(recognised_client_ids()) + "."
