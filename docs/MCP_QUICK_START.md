@@ -96,6 +96,10 @@ echo '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | python mcp/server.py
 | `list_conversations` | — | `limit` | operator |
 | `delete_conversation` | `conversation_id` | — | operator |
 
+## Models sold by several providers
+
+`estimate_cost` and `compare_costs` price a model at its cheapest provider for your token counts. When more than one provider sells it, `provider_options` lists each one's cost, cheapest first. With a recognised `client`, `compare_costs` uses the cheapest provider that client can run.
+
 ## Client-aware recommendations
 
 `recommend_model`, `optimize_workload` and `compare_costs` take a `client` argument naming the tool you run, so the answer only names models that tool can run.
