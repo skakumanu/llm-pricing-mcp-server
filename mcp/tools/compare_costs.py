@@ -4,10 +4,11 @@ from typing import Any, Dict, List, Optional
 
 from mcp.tools._client import client_response_fields, resolve_tool_client
 from mcp.tools._locale import resolve_tool_locale
+from mcp.tools._providers import provider_options
 from src.services.client_models import is_runnable
-from src.services.cost_calculator import MAX_COMPARE_MODELS, compute_token_cost
+from src.services.cost_calculator import MAX_COMPARE_MODELS, rank_offers
 from src.services.currency import conversion_metadata, convert, localize_cost
-from src.services.pricing_aggregator import PricingAggregatorService
+from src.services.pricing_aggregator import PricingAggregatorService, offers_by_name
 
 MAX_CANDIDATES = 8
 
@@ -70,7 +71,10 @@ class CompareCostsTool:
         Returns:
             Dictionary with cost comparison results. cheapest/most_expensive and
             cost_range are always USD; with a currency/country each available
-            model also carries local_cost and the result local_cost_range.
+            model also carries local_cost and the result local_cost_range. A model
+            sold by several providers is priced at the cheapest one (the cheapest
+            the client can run, when a client is known), and its provider_options
+            lists every provider's cost, cheapest first.
         """
         try:
             model_names = arguments.get("model_names")
@@ -111,19 +115,17 @@ class CompareCostsTool:
             # Fetch all pricing to find models
             all_pricing, _ = await self.service.get_all_pricing_async()
 
-            # Create a map for easy lookup
-            pricing_map = {
-                p.model_name.lower(): p for p in all_pricing
-            }
+            # Every provider's entry per name: the same model can be sold by several
+            offers_map = offers_by_name(all_pricing)
 
             # Estimate costs for each model
             comparisons = []
             costs = []
 
             for model_name in model_names:
-                pricing = pricing_map.get(model_name.lower())
+                offers = offers_map.get(model_name.lower())
 
-                if not pricing:
+                if not offers:
                     comparisons.append({
                         "model_name": model_name,
                         "is_available": False,
@@ -134,9 +136,13 @@ class CompareCostsTool:
 
                 # Calculate costs. cost_per_input_token / cost_per_output_token are
                 # dollars-per-single-token, so multiply directly by the token count.
-                token_cost = compute_token_cost(
-                    pricing.cost_per_input_token, pricing.cost_per_output_token, input_tokens, output_tokens
+                ranked = rank_offers(offers, input_tokens, output_tokens)
+                # With a known client, price the model where that client can run it.
+                runnable = (
+                    [pair for pair in ranked if is_runnable(client_res.entry, pair[0])]
+                    if client_res.entry is not None else []
                 )
+                pricing, token_cost = (runnable or ranked)[0]
                 input_cost = token_cost.input_cost
                 output_cost = token_cost.output_cost
                 total_cost = token_cost.total_cost
@@ -155,8 +161,11 @@ class CompareCostsTool:
                     "cost_per_1m_tokens": round(cost_per_1m, 2) if cost_per_1m else 0,
                     "is_available": True,
                 }
+                options = provider_options(ranked, locale)
+                if options:
+                    row["provider_options"] = options
                 if client_res.entry is not None:
-                    row["runnable_in_client"] = is_runnable(client_res.entry, pricing)
+                    row["runnable_in_client"] = bool(runnable)
                 if locale.active:
                     row["local_cost"] = localize_cost(
                         input_cost, output_cost, total_cost, locale, cost_per_1m

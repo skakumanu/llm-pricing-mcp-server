@@ -366,6 +366,18 @@ class CostEstimateRequest(BaseModel):
     output_tokens: int = Field(..., ge=0, description="Number of output tokens")
 
 
+class ProviderCostOption(BaseModel):
+    """One provider's cost for a model that several providers sell (v1.93.0)."""
+
+    provider: str = Field(..., description="Provider name")
+    input_cost: float = Field(..., description="Cost for input tokens in USD")
+    output_cost: float = Field(..., description="Cost for output tokens in USD")
+    total_cost: float = Field(..., description="Total cost in USD")
+    local_cost: Optional[LocalCost] = Field(
+        None, exclude_if=_omit_none, description="The same costs in the requested/detected currency"
+    )
+
+
 class CostEstimateResponse(BaseModel):
     """Response model for cost estimation endpoint."""
 
@@ -383,6 +395,10 @@ class CostEstimateResponse(BaseModel):
     )
     currency_conversion: Optional[CurrencyConversion] = Field(
         None, exclude_if=_omit_none, description="Present when local_cost is populated"
+    )
+    provider_options: Optional[List[ProviderCostOption]] = Field(
+        None, exclude_if=_omit_none,
+        description="Every provider's cost for this model, cheapest first; present when several providers sell it",
     )
 
 
@@ -410,6 +426,10 @@ class ModelCostComparison(BaseModel):
     error_message: Optional[str] = Field(None, description="Error message if model not found")
     local_cost: Optional[LocalCost] = Field(
         None, exclude_if=_omit_none, description="The same costs in the requested/detected currency"
+    )
+    provider_options: Optional[List[ProviderCostOption]] = Field(
+        None, exclude_if=_omit_none,
+        description="Every provider's cost for this model, cheapest first; present when several providers sell it",
     )
 
 
