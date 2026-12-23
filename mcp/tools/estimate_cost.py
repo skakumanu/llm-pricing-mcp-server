@@ -2,7 +2,8 @@
 from typing import Any, Dict, Optional
 
 from mcp.tools._locale import resolve_tool_locale
-from src.services.cost_calculator import compute_token_cost
+from mcp.tools._providers import provider_options
+from src.services.cost_calculator import rank_offers
 from src.services.currency import conversion_metadata, localize_cost
 from src.services.pricing_aggregator import PricingAggregatorService
 
@@ -35,7 +36,9 @@ class EstimateCostTool:
 
         Returns:
             Dictionary with cost estimation results (USD, plus local_cost and
-            currency_conversion when a currency/country was given)
+            currency_conversion when a currency/country was given). When several
+            providers sell the model, the figures are the cheapest provider's and
+            provider_options lists every provider's cost, cheapest first.
         """
         try:
             model_name = arguments.get("model_name")
@@ -65,10 +68,10 @@ class EstimateCostTool:
                     "error": "input_tokens and output_tokens must be non-negative",
                 }
 
-            # Find pricing for the model
-            pricing = await self.service.find_model_pricing(model_name)
+            # Find every provider's price for the model
+            offers = await self.service.find_model_offers(model_name)
 
-            if not pricing:
+            if not offers:
                 return {
                     "success": False,
                     "error": f"Model '{model_name}' not found",
@@ -77,9 +80,8 @@ class EstimateCostTool:
 
             # Calculate costs. cost_per_input_token / cost_per_output_token are
             # dollars-per-single-token, so multiply directly by the token count.
-            token_cost = compute_token_cost(
-                pricing.cost_per_input_token, pricing.cost_per_output_token, input_tokens, output_tokens
-            )
+            ranked = rank_offers(offers, input_tokens, output_tokens)
+            pricing, token_cost = ranked[0]
             input_cost = token_cost.input_cost
             output_cost = token_cost.output_cost
             total_cost = token_cost.total_cost
@@ -99,6 +101,9 @@ class EstimateCostTool:
                     "cost_per_output_token": pricing.cost_per_output_token,
                 },
             }
+            options = provider_options(ranked, locale)
+            if options:
+                result["provider_options"] = options
             if locale.active:
                 result["local_cost"] = localize_cost(input_cost, output_cost, total_cost, locale).model_dump()
                 result["currency_conversion"] = conversion_metadata(locale)

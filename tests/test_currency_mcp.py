@@ -48,9 +48,7 @@ def _mock_service():
     svc = MagicMock()
     svc.get_all_pricing_async = AsyncMock(return_value=(MODELS, []))
     svc.get_pricing_by_provider_async = AsyncMock(return_value=([m for m in MODELS if m.provider == "OpenAI"], []))
-    svc.find_model_pricing = AsyncMock(
-        side_effect=lambda name: next((m for m in MODELS if m.model_name == name), None)
-    )
+    svc.find_model_offers = AsyncMock(side_effect=lambda name: [m for m in MODELS if m.model_name == name])
     return svc
 
 
@@ -202,7 +200,7 @@ class TestEstimateCost:
     @pytest.mark.asyncio
     async def test_unsupported_checked_before_model_lookup(self, estimate_tool):
         _assert_unsupported(await estimate_tool.execute({**ESTIMATE, "currency": "XYZ"}))
-        estimate_tool.service.find_model_pricing.assert_not_called()
+        estimate_tool.service.find_model_offers.assert_not_called()
 
     @pytest.mark.asyncio
     async def test_jpy_zero_tokens(self, estimate_tool):

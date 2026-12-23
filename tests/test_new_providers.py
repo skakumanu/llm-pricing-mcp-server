@@ -289,7 +289,7 @@ class TestProvenanceContract:
         target = next(m for m in default_output if m.provider == "Nebius" and m.price_source_kind == "registry")
         tool = EstimateCostTool()
         tool.service = AsyncMock()
-        tool.service.find_model_pricing = AsyncMock(return_value=target)
+        tool.service.find_model_offers = AsyncMock(return_value=[target])
         r = await tool.execute(
             {"model_name": target.model_name, "input_tokens": 1_000_000, "output_tokens": 1_000_000}
         )

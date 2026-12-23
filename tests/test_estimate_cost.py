@@ -29,7 +29,7 @@ SAMPLE_MODEL = _make_model("cheap-model", "ProviderA", 0.000003, 0.000015)  # $3
 def tool():
     t = EstimateCostTool()
     mock_svc = MagicMock()
-    mock_svc.find_model_pricing = AsyncMock(return_value=SAMPLE_MODEL)
+    mock_svc.find_model_offers = AsyncMock(return_value=[SAMPLE_MODEL])
     t.service = mock_svc
     return t
 
@@ -80,7 +80,7 @@ async def test_estimate_cost_zero_tokens(tool):
 
 @pytest.mark.asyncio
 async def test_estimate_cost_model_not_found(tool):
-    tool.service.find_model_pricing = AsyncMock(return_value=None)
+    tool.service.find_model_offers = AsyncMock(return_value=[])
     result = await tool.execute({
         "model_name": "nonexistent-model-xyz",
         "input_tokens": 100,

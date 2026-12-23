@@ -30,7 +30,7 @@ from src import __version__  # noqa: E402
 from src.config.settings import settings  # noqa: E402
 from src.models.pricing import (  # noqa: E402
     PricingResponse, ServerInfo, EndpointInfo, CostEstimateRequest, CostEstimateResponse,
-    BatchCostEstimateRequest, BatchCostEstimateResponse, ModelCostComparison,
+    BatchCostEstimateRequest, BatchCostEstimateResponse, ModelCostComparison, ProviderCostOption,
     PerformanceResponse, PerformanceMetrics, ModelUseCase, UseCaseResponse, TelemetryResponse,
     EndpointMetricResponse, ProviderAdoptionResponse, FeatureUsageResponse, TelemetryOverallStats,
     ClientLocationStats, BrowserStats,
@@ -118,9 +118,9 @@ from src.models.deployment import (  # noqa: E402
 )
 from pydantic import BaseModel, Field  # noqa: E402
 from src.services.pricing_aggregator import (  # noqa: E402
-    PROVIDER_COUNT, PricingAggregatorService, get_pricing_aggregator,
+    PROVIDER_COUNT, PricingAggregatorService, get_pricing_aggregator, offers_by_name,
 )
-from src.services.cost_calculator import compute_token_cost  # noqa: E402
+from src.services.cost_calculator import compute_token_cost, rank_offers  # noqa: E402
 from src.services.base_provider import registry_models_inventory  # noqa: E402
 from src.services.price_oracle import get_price_oracle  # noqa: E402
 from src.services.data_quality import compute_data_quality_report  # noqa: E402
@@ -1901,6 +1901,22 @@ async def get_api_versions():
     )
 
 
+def _provider_options(ranked, locale: LocaleContext) -> Optional[List[ProviderCostOption]]:
+    """Every provider's cost for one model, cheapest first; None when only one sells it (v1.93.0)."""
+    if len(ranked) < 2:
+        return None
+    return [
+        ProviderCostOption(
+            provider=offer.provider,
+            input_cost=cost.input_cost,
+            output_cost=cost.output_cost,
+            total_cost=cost.total_cost,
+            local_cost=localize_cost(cost.input_cost, cost.output_cost, cost.total_cost, locale),
+        )
+        for offer, cost in ranked
+    ]
+
+
 @app.post("/cost-estimate", response_model=CostEstimateResponse, tags=["Cost Estimation"])
 @_locale_documented
 async def estimate_cost(
@@ -1913,7 +1929,9 @@ async def estimate_cost(
 
     This endpoint calculates the total cost for using a specific LLM model
     given the number of input and output tokens. It fetches the latest pricing
-    data for the model and computes the costs.
+    data for the model and computes the costs. When several providers sell the
+    model, the figures are the cheapest provider's and `provider_options` lists
+    every provider's cost, cheapest first.
 
     Args:
         request: CostEstimateRequest containing model name and token counts
@@ -1927,21 +1945,17 @@ async def estimate_cost(
     """
     # Find the model pricing
     aggregator = await get_pricing_aggregator()
-    model_pricing = await aggregator.find_model_pricing(request.model_name)
+    offers = await aggregator.find_model_offers(request.model_name)
 
-    if not model_pricing:
+    if not offers:
         raise HTTPException(
             status_code=404,
             detail=f"Model '{request.model_name}' not found. Please check the /pricing endpoint for available models."
         )
 
-    # Calculate costs
-    token_cost = compute_token_cost(
-        model_pricing.cost_per_input_token,
-        model_pricing.cost_per_output_token,
-        request.input_tokens,
-        request.output_tokens,
-    )
+    # Calculate costs at every provider; the cheapest is the headline figure
+    ranked = rank_offers(offers, request.input_tokens, request.output_tokens)
+    model_pricing, token_cost = ranked[0]
     input_cost = token_cost.input_cost
     output_cost = token_cost.output_cost
     total_cost = token_cost.total_cost
@@ -1961,6 +1975,7 @@ async def estimate_cost(
         output_cost=output_cost,
         total_cost=total_cost,
         currency=model_pricing.currency,
+        provider_options=_provider_options(ranked, locale),
         local_cost=localize_cost(input_cost, output_cost, total_cost, locale),
         currency_conversion=build_conversion(locale),
     )
@@ -1985,18 +2000,22 @@ async def estimate_cost_batch(
 
     Returns:
         BatchCostEstimateResponse: Cost comparison across all requested models.
+        A model sold by several providers is priced at the cheapest one and its
+        `provider_options` lists every provider's cost, cheapest first.
         `cheapest_model`, `most_expensive_model` and `cost_range` are always
         computed from USD; with a locale active each available model also
         carries `local_cost` and the response `local_cost_range` + `currency_conversion`.
     """
     comparisons = []
     aggregator = await get_pricing_aggregator()
+    all_pricing, _ = await aggregator.get_all_pricing_async()
+    offers_map = offers_by_name(all_pricing)
 
     # Calculate cost for each model
     for model_name in request.model_names:
-        model_pricing = await aggregator.find_model_pricing(model_name)
+        offers = offers_map.get(model_name.lower())
 
-        if not model_pricing:
+        if not offers:
             comparisons.append(ModelCostComparison(
                 model_name=model_name,
                 provider="unknown",
@@ -2009,13 +2028,9 @@ async def estimate_cost_batch(
             ))
             continue
 
-        # Calculate costs
-        token_cost = compute_token_cost(
-            model_pricing.cost_per_input_token,
-            model_pricing.cost_per_output_token,
-            request.input_tokens,
-            request.output_tokens,
-        )
+        # Calculate costs at every provider; the cheapest is the headline figure
+        ranked = rank_offers(offers, request.input_tokens, request.output_tokens)
+        model_pricing, token_cost = ranked[0]
         input_cost = token_cost.input_cost
         output_cost = token_cost.output_cost
         total_cost = token_cost.total_cost
@@ -2035,6 +2050,7 @@ async def estimate_cost_batch(
             total_cost=total_cost,
             cost_per_1m_tokens=cost_per_1m,
             is_available=True,
+            provider_options=_provider_options(ranked, locale),
             local_cost=localize_cost(input_cost, output_cost, total_cost, locale, cost_per_1m),
         ))
 
