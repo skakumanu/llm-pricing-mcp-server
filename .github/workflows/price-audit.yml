@@ -15,7 +15,9 @@ name: Weekly price audit
 # and v1.75.0 a third: pickup, which adds every chat model the registry prices
 # under a registry-backed catalogue provider that the catalogue lacks, as a
 # registry-sourced entry in data/registry_models/<slug>.json. Rollout is staged
-# via --providers (the five v1.75.0 providers first; widen in later weeks).
+# via --providers (the five v1.75.0 providers first; Anthropic and Google since
+# v1.92.0). The read-only newest-models job then fails the run when either
+# maker's newest model is still missing.
 #
 # v1.76.0 adds a fourth: refresh-exchange-rates, which rewrites the vendored
 # USD exchange-rate table data/exchange_rates.json (the server converts prices
@@ -411,9 +413,11 @@ jobs:
   # refresh-snapshot PR above (validated, human-merged); the pickup picks it up
   # on the next weekly run after that merges.
   #
-  # OWNER DECISION — staged rollout: the first runs cover ONLY the five
-  # providers added in v1.75.0. Widen --providers in later weeks to let the
-  # existing registry-backed providers pick up too.
+  # Staged rollout: the five hosts added in v1.75.0, plus (v1.92.0, owner
+  # decision 2026-12-22) the model makers Anthropic and Google. A maker's own
+  # registry list also holds aliases, previews and specialist variants, which
+  # MAKER_NAME_FILTERS in the script leaves out; add filters there before
+  # widening --providers to another maker.
   pickup:
     runs-on: ubuntu-latest
     needs: audit
@@ -431,7 +435,7 @@ jobs:
       - name: Pick up new registry models as registry-sourced entries
         run: |
           python scripts/pickup_registry_models.py --apply --markdown --snapshot-only \
-            --providers 'DeepInfra,Novita,Vercel AI Gateway,Nebius,Databricks' | tee /tmp/pickup.md
+            --providers 'DeepInfra,Novita,Vercel AI Gateway,Nebius,Databricks,Anthropic,Google' | tee /tmp/pickup.md
       - name: Prove the catalogue still passes its guards
         run: |
           python -m pytest tests/test_price_oracle.py tests/test_price_provenance.py \
@@ -464,13 +468,39 @@ jobs:
             --head "$BRANCH" \
             || echo "gh pr create blocked — branch '$BRANCH' was pushed; open the PR manually."
 
+  # v1.92.0 — fail the week's run when a main maker's newest model is missing from
+  # the catalogue. Reads the LIVE registry on purpose (the pickup reads the vendored
+  # snapshot), so a model released since the last snapshot merge shows up here first.
+  # Writes nothing; a red job here means "merge the snapshot PR, re-run the pickup".
+  newest-models:
+    runs-on: ubuntu-latest
+    needs: pickup
+    if: always()
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: develop  # the catalogue the weekly PRs target
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+      - name: Check that each main maker's newest models are listed
+        run: |
+          set -o pipefail
+          python scripts/check_newest_models.py --markdown | tee -a "$GITHUB_STEP_SUMMARY"
+
   # v1.83.0 — report this week's run to the orchestrator core as one schedule event
   # (dedup key = the ISO week, so a manual re-run attaches to the same run). The service
   # records a weekly_price_audit run; any failed job parks it for the owner. Additive and
   # read-only: it posts job results and nothing else, and exits 0 without the intake key.
   report-run:
     runs-on: ubuntu-latest
-    needs: [audit, refresh-snapshot, refresh-exchange-rates, reconfirm, retire, pickup]
+    needs: [audit, refresh-snapshot, refresh-exchange-rates, reconfirm, retire, pickup, newest-models]
     if: always()
     permissions:
       contents: read
@@ -486,6 +516,7 @@ jobs:
           R_RECONFIRM: ${{ needs.reconfirm.result }}
           R_RETIRE: ${{ needs.retire.result }}
           R_PICKUP: ${{ needs.pickup.result }}
+          R_NEWEST: ${{ needs.newest-models.result }}
         run: |
           if [ -z "$ORCHESTRATOR_INTAKE_KEY" ]; then
             echo "ORCHESTRATOR_INTAKE_KEY is not set; weekly audit not reported to the orchestrator." >> "$GITHUB_STEP_SUMMARY"
@@ -495,11 +526,12 @@ jobs:
           jq -n --arg week "$WEEK" --arg run_url "$RUN_URL" \
             --arg audit "$R_AUDIT" --arg snapshot "$R_SNAPSHOT" --arg rates "$R_RATES" \
             --arg reconfirm "$R_RECONFIRM" --arg retire "$R_RETIRE" --arg pickup "$R_PICKUP" \
+            --arg newest "$R_NEWEST" \
             '{trigger_class: "schedule", event_type: "price-audit.completed",
               dedup_key: ("schedule:price-audit:" + $week), actor: "schedule", actor_is_owner: false,
               delivery_ref: $run_url, source: {kind: "actions", ref: $run_url},
               data: {jobs: {audit: $audit, "refresh-snapshot": $snapshot, "refresh-exchange-rates": $rates,
-                            reconfirm: $reconfirm, retire: $retire, pickup: $pickup}}}' > event.json
+                            reconfirm: $reconfirm, retire: $retire, pickup: $pickup, "newest-models": $newest}}}' > event.json
           curl -sS --max-time 30 -X POST "$ORCHESTRATOR_BASE_URL/orchestrator/events" \
             -H "x-api-key: $ORCHESTRATOR_INTAKE_KEY" -H "Content-Type: application/json" \
             --data-binary @event.json | jq '{run_id, duplicate, outcome, status}' \

@@ -94,6 +94,7 @@ Pipeline details: [LIVE_DATA_FETCHING.md](LIVE_DATA_FETCHING.md#weekly-price-aud
 | Reconfirm | `ci/reconfirm-prices-*` | `price_as_of` dates only | Check no price value moved, merge |
 | Retire | `ci/retire-models-*` | removes entries retired >30 days | Check each has a same-provider deprecation date, merge |
 | Pickup | `ci/pickup-registry-models-*` | `data/registry_models/*.json` | Check only registry files changed, merge |
+| `newest-models` job fails | red job, no PR | nothing | Anthropic or Google released a model we do not list: merge the snapshot refresh, then re-run the workflow and merge its pickup PR |
 
 - **These PRs arrive with no CI run** (opened with `GITHUB_TOKEN`). Each job validates its own
   output before opening the PR; merge only if the body shows that step passed.

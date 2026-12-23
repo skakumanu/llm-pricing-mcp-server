@@ -156,8 +156,33 @@
   </div>
 
   <!-- v1.90.4 -->
-  <!-- v1.91.0 -->
+  <!-- v1.92.0 -->
   <div class="release latest">
+    <div class="release-dot"></div>
+    <div class="release-header">
+      <span class="version-badge">v1.92.0</span>
+      <span class="release-date">Dec 23, 2026</span>
+      <span class="release-tag tag-feature">Feature</span>
+    </div>
+    <div class="release-body">
+      <div class="release-title">The newest Claude and Gemini models, and a weekly check that keeps them current</div>
+      <div class="section-label">Added</div>
+      <ul class="change-list">
+        <li><strong>Four Claude models under Anthropic</strong>, each with a 1M-token context: Fable 5.2 and Mythos 5.2 at $8 per 1M input and $40 per 1M output tokens, Opus 5.6 at $4 / $20 and Sonnet 5.6 at $2 / $10. Mythos 5.2 is open only to organizations Anthropic has vetted</li>
+        <li><strong>Eight Gemini models under Google</strong>: Gemini 4 Carbon ($4 / $20), Gemini 4 Neon ($3 / $15), Gemini 4 Hydrogen ($1.50 / $7.50), Gemini 3.8 Flash and 3.7 Flash ($0.75 / $3.75), Gemini 3.5 Flash-Lite ($0.30 / $2.50), Gemini 3.1 Flash-Lite ($0.25 / $1.50) and Gemini 3.1 Pro Preview ($2 / $12 for prompts up to 200K tokens)</li>
+        <li><strong>Three models under Databricks</strong>: Claude Opus 5.6, Claude Sonnet 5.6 and Gemini Helium</li>
+        <li><strong>A weekly check for missing models</strong>: the Monday price audit now fails when Anthropic's or Google's newest model is not in the catalogue</li>
+      </ul>
+      <div class="section-label">Changed</div>
+      <ul class="change-list">
+        <li>The weekly model pickup now covers Anthropic and Google as well as the five hosts it started with. The new entries are registry-sourced: usable in estimates and comparisons, and labelled as not confirmed by the provider</li>
+        <li>Claude Opus 5, Sonnet 5 and Fable 5 now show their 1M-token context (it read 200K) and up-to-date descriptions. The reference price list was refreshed. No endpoint, MCP tool or UI changed</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- v1.91.0 -->
+  <div class="release">
     <div class="release-dot"></div>
     <div class="release-header">
       <span class="version-badge">v1.91.0</span>
