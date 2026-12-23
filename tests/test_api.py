@@ -656,11 +656,11 @@ def test_google_provider_filter():
     # All models should be from Google
     assert all(model["provider"] == "Google" for model in data["models"])
 
-    # Should have current Gemini models (1.5 was shut down by Google in
-    # Sept 2025 and removed from the catalogue in v1.74.0).
-    model_names = [model["model_name"] for model in data["models"]]
-    assert "gemini-2.5-pro" in model_names
-    assert "gemini-2.5-flash" in model_names
+    # Current Gemini models, each with a price. Google shut down 2.5 on
+    # Dec 1, 2026, so it is withheld here as in the full list (v1.95.1).
+    prices = {model["model_name"]: model["cost_per_input_token"] for model in data["models"]}
+    assert prices["gemini-3.5-flash"] > 0 and prices["gemini-helium"] > 0
+    assert "gemini-2.5-pro" not in prices
 
 
 def test_cohere_provider_filter():

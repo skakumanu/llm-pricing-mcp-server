@@ -10,7 +10,7 @@
 | 2 | Registry-sourced models | `data/registry_models/<provider>.json` | Adds models the tables lack |
 | 3 | Live model sync | `base_provider.py` (needs API key) | Drops dead models, surfaces new ones |
 | 4 | Price oracle | `src/services/price_oracle.py` | Gap-fill, drift withholding, retirement |
-| 5 | Confirmed-only filter | aggregator | Drops `price_confirmed=False` unless `include_unconfirmed=True` |
+| 5 | Confirmed-only filter | aggregator | Drops `price_confirmed=False` unless `include_unconfirmed=True`; the full list and a single provider's list run the same steps (v1.95.1) |
 
 ## 1. Curated tables
 
