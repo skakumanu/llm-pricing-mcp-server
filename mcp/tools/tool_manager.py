@@ -95,6 +95,19 @@ def _number(description: str, **limits) -> Dict[str, Any]:
     return {"type": "number", "description": description, **limits}
 
 
+# v1.95.0 — shared by the tools that pick a model for the caller.
+_INCLUDE_RESTRICTED = {
+    "include_restricted": {
+        "type": "boolean",
+        "description": (
+            "Also consider models only organizations approved by the maker can use, such as "
+            "Claude Mythos (default: false)"
+        ),
+        "default": False,
+    },
+}
+
+
 # v1.80.0 — the `dispatch` policy object, hand-written inline (no $ref) so every MCP client
 # renders it. Mirrors DispatchPolicy / FailoverPolicy / ShadowPolicy field for field
 # (tests/test_mcp_dispatch.py pins the property sets); the same pydantic models validate it.
@@ -119,6 +132,9 @@ _DISPATCH_POLICY_SCHEMA: Dict[str, Any] = {
                                "description": "Provider that gets the router's preference boost"},
         "exclude_reasoning_models": {"type": "boolean", "default": False,
                                      "description": "Drop reasoning/thinking models"},
+        "include_restricted": {"type": "boolean", "default": False,
+                               "description": "Also consider models only organizations approved by the maker can "
+                                              "use; naming one in pinned_model or allow does the same for it"},
         "allow": {"type": "array", "maxItems": 100, "items": {"type": "string", "maxLength": 200},
                   "description": "Only these models or 'provider:<name>' entries may be dispatched"},
         "deny": {"type": "array", "maxItems": 100, "items": {"type": "string", "maxLength": 200},
@@ -680,6 +696,7 @@ class ToolManager:
                             "description": "Minimum context window size required in tokens (optional)",
                             "minimum": 1,
                         },
+                        **_INCLUDE_RESTRICTED,
                     },
                     "required": ["prompt"],
                 },
@@ -781,6 +798,7 @@ class ToolManager:
                             "minimum": 0,
                             "maximum": 100,
                         },
+                        **_INCLUDE_RESTRICTED,
                         **_CLIENT_PROPERTIES,
                     },
                     "required": ["workloads"],
@@ -861,6 +879,7 @@ class ToolManager:
                             "description": "Exclude slow thinking/reasoning models (default: false)",
                             "default": False,
                         },
+                        **_INCLUDE_RESTRICTED,
                         **_CLIENT_PROPERTIES,
                         "ide_context": {
                             "type": "string",

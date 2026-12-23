@@ -13,6 +13,9 @@ not cover yet (``REPORTED_MAKERS``) are listed as warnings only: the live
 service also learns their models from the maker's own model list when an API key
 is set, which this repository-side check cannot see.
 
+It also warns when an entry in ``src/services/model_access.py`` (who can use a
+model) was read from the maker's page more than 90 days ago.
+
     python scripts/check_newest_models.py                    # live registry
     python scripts/check_newest_models.py --snapshot-only    # vendored snapshot, no network
     python scripts/check_newest_models.py --markdown         # GitHub step summary
@@ -32,6 +35,7 @@ sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
 
 import pickup_registry_models as pickup  # noqa: E402
+from src.services.model_access import stale_entries  # noqa: E402
 
 REQUIRED_MAKERS = ("Anthropic", "Google")
 REPORTED_MAKERS = ("OpenAI", "xAI")
@@ -105,6 +109,10 @@ def run(
         "registry_source": report["registry_source"],
         "missing": {m: missing.get(m, []) for m in required},
         "warnings": {m: missing.get(m, []) for m in reported},
+        "stale_access": [
+            {"models": list(e.models), "as_of": e.as_of, "source": e.source}
+            for e in stale_entries(datetime.fromisoformat(date).date())
+        ],
     }
 
 
@@ -116,6 +124,9 @@ def render(result: Dict[str, Any], markdown: bool = False) -> str:
     for maker, names in result["warnings"].items():
         if names:
             lines.append(f"- {maker} (warning only, not in the weekly pickup): " + ", ".join(map(code, names)))
+    for entry in result["stale_access"]:
+        lines.append(f"- Who can use {', '.join(map(code, entry['models']))}: last read {entry['as_of']}, "
+                     f"re-check {entry['source']} (warning only)")
     if any(result["missing"].values()):
         lines += ["", "To fix: merge this week's snapshot-refresh PR, then re-run the pickup job "
                       "(or run `scripts/pickup_registry_models.py --apply --snapshot-only`)."]

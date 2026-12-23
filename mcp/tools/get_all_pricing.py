@@ -60,6 +60,8 @@ class GetAllPricingTool:
     def _serialize_pricing(pricing) -> Dict[str, Any]:
         """Convert PricingMetrics to JSON-serializable dict."""
         return {
+            # Who can use the model and what its maker blocks; absent when not recorded
+            **({"access": pricing.access.model_dump()} if pricing.access else {}),
             "model_name": pricing.model_name,
             "provider": pricing.provider,
             "cost_per_input_token": pricing.cost_per_input_token,

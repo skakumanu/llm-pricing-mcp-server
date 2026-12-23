@@ -156,8 +156,32 @@
   </div>
 
   <!-- v1.90.4 -->
-  <!-- v1.94.1 -->
+  <!-- v1.95.0 -->
   <div class="release latest">
+    <div class="release-dot"></div>
+    <div class="release-header">
+      <span class="version-badge">v1.95.0</span>
+      <span class="release-date">Dec 23, 2026</span>
+      <span class="release-tag tag-feature">Feature</span>
+    </div>
+    <div class="release-body">
+      <div class="release-title">Who can use each model, and what its maker blocks</div>
+      <div class="section-label">Added</div>
+      <ul class="change-list">
+        <li><strong><code>access</code> on models</strong>: whether a model is open or limited to approved organizations, which topics the maker says it can decline, the maker's page and the date it was read. It covers Claude Mythos, Claude Fable 5.1 and 5.2, Opus 5.5 and 5.6, Sonnet 5.5 and 5.6, Haiku 5.5, and OpenAI's cyber models. A model without it is not recorded yet. The Compare page shows it too</li>
+        <li><strong><code>include_restricted</code></strong> on <code>recommend_model</code>, <code>optimize_workload</code>, <code>predict_cost</code>, <code>POST /router/recommend</code> and the <code>dispatch</code> policy, for organizations that have the approval</li>
+      </ul>
+      <div class="section-label">Changed</div>
+      <ul class="change-list">
+        <li>Models only approved organizations can use are no longer recommended unless you ask. For a dispatch, naming one in <code>pinned_model</code> or <code>allow</code> counts as asking</li>
+        <li>Claude Mythos 5, 5.1 and 5.2 are now listed with their prices and marked as restricted. They were hidden because this server's own Anthropic account has no access to them</li>
+        <li>Entries older than 90 days are marked as stale, and the weekly check says which to read again</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- v1.94.1 -->
+  <div class="release">
     <div class="release-dot"></div>
     <div class="release-header">
       <span class="version-badge">v1.94.1</span>

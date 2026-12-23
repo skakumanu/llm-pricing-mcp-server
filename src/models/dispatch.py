@@ -72,6 +72,13 @@ class DispatchPolicy(BaseModel):
         None, max_length=100, description="Provider that gets the router's preference boost"
     )
     exclude_reasoning_models: bool = Field(False, description="Drop reasoning/thinking models")
+    include_restricted: bool = Field(
+        False,
+        description=(
+            "Also consider models that only organizations approved by the maker can use. "
+            "Naming one in pinned_model or allow does the same for that model"
+        ),
+    )
 
     # Allow / deny lists: model names or 'provider:<name>' entries, case-insensitive. Bounded because
     # they are persisted per receipt row.

@@ -3,6 +3,7 @@ from typing import Any, Dict, Optional
 
 from src.services.benchmark_service import enrich_models
 from src.services.cost_calculator import compute_token_cost
+from src.services.model_access import is_restricted
 from src.services.pricing_aggregator import PricingAggregatorService
 from src.services.task_profiles import (
     estimate_output_tokens,
@@ -34,6 +35,7 @@ class PredictCostTool:
             cache_hit_ratio = max(0.0, min(1.0, cache_hit_ratio))
             require_fn_calling: bool = bool(arguments.get("require_function_calling", False))
             require_vision: bool = bool(arguments.get("require_vision", False))
+            include_restricted: bool = bool(arguments.get("include_restricted", False))
             min_context: Optional[int] = arguments.get("min_context_tokens")
 
             # Validate task_type if provided
@@ -60,6 +62,7 @@ class PredictCostTool:
                 m for m in all_pricing
                 if m.pricing_model == "per_token"
                 and m.price_confirmed  # never rank a model whose price we don't know
+                and (include_restricted or not is_restricted(m))
                 and (not require_fn_calling or m.supports_function_calling)
                 and (not require_vision or m.supports_vision)
                 and (min_context is None or (m.context_window or 0) >= min_context)

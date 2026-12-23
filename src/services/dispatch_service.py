@@ -82,6 +82,7 @@ REASON_TEXT: Dict[str, str] = {
     "context_window_too_small": "context window too small",
     "task_type_mismatch": "task type mismatch",
     "reasoning_model_excluded": "reasoning model excluded",
+    "restricted_access": "only organizations approved by the maker can use it",
     "over_monthly_budget": "over monthly budget",
     "over_request_cost_cap": "exceeds per-request cost cap",
 }
@@ -99,6 +100,7 @@ REASON_TO_CONSTRAINT: Dict[str, str] = {
     "context_window_too_small": "min_context_window",
     "task_type_mismatch": "task_type",
     "reasoning_model_excluded": "exclude_reasoning_models",
+    "restricted_access": "include_restricted",
     "over_monthly_budget": "monthly_budget_usd",
     "over_request_cost_cap": "max_request_cost_usd",
 }
@@ -360,6 +362,11 @@ class DispatchService:
             task_type=task_type,
             prefer_low_latency=policy.objective == "lowest_latency",
             exclude_reasoning_models=policy.exclude_reasoning_models,
+            include_restricted=policy.include_restricted,
+            # Pinning or allow-listing a model by name is asking for it.
+            named_models=tuple(
+                n.strip().lower() for n in [policy.pinned_model, *(policy.allow or [])] if n
+            ),
         )
 
     def _filter(
@@ -1381,6 +1388,7 @@ class DispatchService:
             "task_type": policy.task_type,
             "preferred_provider": policy.preferred_provider,
             "exclude_reasoning_models": policy.exclude_reasoning_models,
+            "include_restricted": policy.include_restricted,
             "allow": policy.allow,
             "deny": policy.deny,
             "max_request_cost_usd": policy.max_request_cost_usd,
