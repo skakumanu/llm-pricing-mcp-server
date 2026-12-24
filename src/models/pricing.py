@@ -176,6 +176,17 @@ class QualitySource(BaseModel):
     as_of: str = Field(..., description="ISO date (YYYY-MM-DD) of the published data")
 
 
+class SpeedMeasurement(BaseModel):
+    """The timed requests behind a measured speed (v1.97.0).
+
+    latency_ms is then the wait for the first word of the answer, and throughput is billed output
+    tokens per second over the whole answer, waiting included. Both are medians.
+    """
+
+    measured_on: str = Field(..., description="ISO date (YYYY-MM-DD) of the tests")
+    tests: int = Field(..., description="How many requests were timed")
+
+
 class PricingMetrics(BaseModel):
     """Metrics for a specific LLM model."""
 
@@ -191,9 +202,9 @@ class PricingMetrics(BaseModel):
     latency_ms: Optional[float] = Field(
         None, description="Latency in milliseconds; an estimate unless speed_source_kind is 'measured'"
     )
-    # v1.94.0 — where throughput / latency_ms came from. Today every figure is a
-    # per-provider preset or the timing of one web request, so the default is
-    # 'estimate'. Anything that ranks or picks a model must read
+    # v1.94.0 — where throughput / latency_ms came from. A provider service only knows
+    # presets, so the default is 'estimate'; speed_measurements.attach_speeds sets
+    # 'measured' (v1.97.0). Anything that ranks or picks a model must read
     # measured_latency_ms / measured_throughput below, never the raw fields.
     speed_source_kind: Literal["estimate", "measured"] = Field(
         "estimate",
@@ -201,6 +212,9 @@ class PricingMetrics(BaseModel):
             "'measured' when throughput and latency_ms come from timed requests to this model; "
             "'estimate' when they are presets. Estimates are shown but never rank or pick a model."
         ),
+    )
+    speed_measurement: Optional[SpeedMeasurement] = Field(
+        None, exclude_if=_omit_none, description="When and how often the speed was tested; omitted for an estimate",
     )
     context_window: Optional[int] = Field(None, description="Maximum context window size")
     # v1.94.0 — this model's own price for reused (cached) input.
@@ -550,6 +564,9 @@ class PerformanceMetrics(BaseModel):
     )
     speed_source_kind: Literal["estimate", "measured"] = Field(
         "estimate", description="Where throughput and latency_ms came from; estimates never rank a model"
+    )
+    speed_measurement: Optional[SpeedMeasurement] = Field(
+        None, exclude_if=_omit_none, description="When and how often the speed was tested; omitted for an estimate",
     )
     context_window: Optional[int] = Field(None, description="Maximum context window size")
     cost_per_input_token: float = Field(..., description="Cost per input token in USD")
