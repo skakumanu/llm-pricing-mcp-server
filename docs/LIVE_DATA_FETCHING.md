@@ -72,6 +72,7 @@ All caches are in-memory and per process. The aggregator is a singleton, so REST
 | `price-drift` issue | `check_price_drift` tool | Rolling issue listing withheld models |
 | Snapshot refresh PR | inline rebuild + `validate_price_snapshot.py` | `data/model_prices_snapshot.json` |
 | Exchange-rate PR | `refresh_exchange_rates.py` | `data/exchange_rates.json` (stale after 7 days) |
+| Quality-score PR | `refresh_quality_scores.py` | `data/quality_scores.json`, only when a score changed |
 | Reconfirm PR | `reconfirm_stale_prices.py` | `price_as_of` dates only |
 | Retire PR | `retire_models.py --grace-days 30` | Removes entries retired >30 days |
 | Pickup PR | `pickup_registry_models.py` | `data/registry_models/*.json` |

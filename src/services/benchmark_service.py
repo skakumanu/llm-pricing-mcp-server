@@ -1,246 +1,160 @@
-"""Benchmark quality scores for LLM models.
+"""Quality scores for LLM models, every one from a named source (v1.96.0).
 
-Provides quality_score (0-100, benchmark-derived) for known models via a
-curated static mapping, supplemented by the HuggingFace Open LLM Leaderboard
-for open-source models (graceful fallback).
+``quality_score`` (0-100) is half a model's Epoch Capabilities Index: one number Epoch AI fits
+from more than 50 public benchmarks, where Claude 3.5 Sonnet is 130 and GPT-5 is 150. Halving it
+keeps the 0-100 scale callers already use for ``min_quality_score`` and leaves room above today's
+best model. A model the index does not cover has no score, which is better than a guess: until
+v1.96.0 the scores were set by hand, and most GPT-5, GPT-6, Gemini 3 and Gemini 4 models had none.
 
-The leaderboard is one dataset, so it is downloaded once and cached (24 h on
-success, one hour on failure) and every model is matched against the cached
-rows in memory; misses are cached per model for the same period. Before
-v1.75.0 each unknown model issued its own identical HTTP request and a miss
-was never cached, so a catalogue of 600 models cost hundreds of sequential
-requests on every /performance, router or predict_cost call.
+The scores live in ``data/quality_scores.json``, written by ``scripts/refresh_quality_scores.py``
+and re-checked weekly. Nothing is fetched while serving a request.
+
+Data: Epoch AI, "Capabilities & benchmarking", https://epoch.ai/benchmarks, CC BY 4.0.
 """
+import json
 import logging
-import time
-from typing import Dict, List, Optional, TYPE_CHECKING
+import re
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Tuple
 
-from src.services.model_names import names_same_model, strip_host
-
-if TYPE_CHECKING:
-    from src.models.pricing import PricingMetrics
+from src.models.pricing import PricingMetrics, QualitySource
+from src.services.model_names import strip_host
 
 logger = logging.getLogger(__name__)
 
-# Static quality scores (0–100, benchmark-derived from public leaderboards)
-STATIC_SCORES: Dict[str, float] = {
-    # OpenAI
-    "gpt-4o": 87,
-    "gpt-4o-mini": 72,
-    "gpt-4-turbo": 85,
-    "gpt-4": 83,
-    "gpt-4-32k": 83,
-    "gpt-3.5-turbo": 65,
-    "gpt-3.5-turbo-16k": 65,
-    "o1": 92,
-    "o1-mini": 80,
-    "o3-mini": 85,
-    "o1-preview": 91,
-    # Anthropic
-    # Claude 5.x (v1.89.1): tier-relative scores placed from the public launch figures
-    # (SWE-bench Pro: Opus 5.5 89.9 vs Sonnet 5.5 81.3; Humanity's Last Exam: Fable 5.1
-    # 60.9 vs Opus 5 56.6; Haiku 5.5 beats the previous Opus/Sonnet on APEX-SWE), so each
-    # 5.x model ranks above its 4.x predecessor and the family order is preserved. Until
-    # these were listed, every 5.x model had quality_score=None and the router ranked the
-    # ten-times-dearer claude-haiku-4-5 above claude-haiku-5-5.
-    "claude-mythos-5-1": 96,
-    "claude-fable-5-1": 95,
-    "claude-opus-5-5": 92,
-    "claude-sonnet-5-5": 86,
-    "claude-haiku-5-5": 76,
-    "claude-opus-4-6": 90,
-    "claude-sonnet-4-6": 82,
-    "claude-haiku-4-5-20251001": 72,
-    "claude-haiku-4-5": 72,  # registry key without the date suffix never partial-matched the line above
-    "claude-3-opus-20240229": 88,
-    "claude-3-sonnet-20240229": 79,
-    "claude-3-haiku-20240307": 68,
-    "claude-3-5-sonnet-20241022": 84,
-    "claude-3-5-haiku-20241022": 73,
-    # Google
-    "gemini-1.5-pro": 80,
-    "gemini-1.5-flash": 70,
-    "gemini-2.0-flash": 75,
-    "gemini-2.0-flash-lite": 65,
-    "gemini-1.0-pro": 72,
-    "gemini-pro": 72,
-    # Mistral
-    "mistral-large-latest": 78,
-    "mistral-medium-latest": 70,
-    "mistral-small-latest": 62,
-    "mistral-7b-instruct": 58,
-    "mixtral-8x7b-instruct": 72,
-    "mixtral-8x22b-instruct": 78,
-    "codestral-latest": 76,
-    # Cohere
-    "command-r-plus": 77,
-    "command-r": 68,
-    "command": 60,
-    "command-light": 52,
-    # Meta / open-source (via Groq, Together, etc.)
-    "llama-3.3-70b-versatile": 76,
-    "llama-3.1-70b-instruct": 75,
-    "llama-3.1-8b-instant": 60,
-    "llama-3-70b-instruct": 74,
-    "llama-3-8b-instruct": 58,
-    "llama-2-70b-chat": 65,
-    "gemma2-9b-it": 62,
-    "gemma-7b-it": 58,
-    "mixtral-8x7b-32768": 72,
+DEFAULT_SCORES_PATH = Path(__file__).resolve().parents[2] / "data" / "quality_scores.json"
+
+# Where a host's name for a model differs from Epoch's. None means "never score this name": it
+# would otherwise match a different model. Names here have no host in front (see strip_host).
+ALIASES: Dict[str, Optional[str]] = {
+    # The undated name serves this snapshot.
+    "gpt-4o": "GPT-4o (Aug 2024)",
+    "gpt-4o-2024-05-13": "GPT-4o (May 2024)",
+    "gpt-4o-2024-11-20": "GPT-4o (Nov 2024)",
+    "gpt-4-turbo": "GPT-4 Turbo (Apr 2024)",
+    "gpt-3.5-turbo": "GPT-3.5 Turbo (Jan 2024)",
+    "gpt-35-turbo": "GPT-3.5 Turbo (Jan 2024)",
+    "gpt-3.5-turbo-instruct": None,
+    "claude-4-opus": "Claude Opus 4",
+    "claude-4-sonnet": "Claude Sonnet 4",
+    "claude-3-7-sonnet-latest": "Claude 3.7 Sonnet",
+    "claude-3-5-sonnet-20241022": "Claude 3.5 Sonnet (October 2024)",
+    "gemini-2.5-pro": "Gemini 2.5 Pro (Jun 2025)",
+    "gemini-2.5-flash": "Gemini 2.5 Flash (Jun 2025)",
+    "gemini-2.5-flash-lite": "Gemini 2.5 Flash-Lite (Jun 2025)",
+    "grok-2": "Grok-2 (Dec 2024)",
+    "kimi-k2": "Kimi K2 (Jul 2025)",
+    "kimi-k2-0905": None,
+    "deepseek-v3-0324": "DeepSeek-V3 (Mar 2025)",
+    "deepseek-r1-0528": "DeepSeek-R1 (May 2025)",
+    "qwen3-235b-a22b-instruct-2507": "Qwen3-235B-A22B-Instruct (Jul 2025)",
+    "qwen3-235b-a22b-thinking-2507": "Qwen3-235B-A22B-Thinking (Jul 2025)",
+    "qwen3-30b-a3b-instruct-2507": "Qwen3-30B-A3B-Instruct (Jul 2025)",
+    "llama-4-maverick-17b-128e": "Llama 4 Maverick",
+    "llama-4-scout-17b-16e": "Llama 4 Scout",
+    "llama-3.2-90b-vision": "Llama 3.2 90B",
+    "llama-2-70b-chat": "Llama 2-70B",
+    "llama-v3p3-70b": "Llama 3.3 70B",
+    "llama-v3p2-90b-vision": "Llama 3.2 90B",
+    "llama-v3p1-405b": "Llama 3.1-405B",
+    "llama-v3p1-70b": "Llama 3.1-70B",
+    "qwen2p5-72b": "Qwen2.5-72B",
+    "mistral-large-2407": "Mistral Large 2 (Jul 2024)",
+    "mistral-medium-latest": "Mistral Medium 3.5",  # docs.mistral.ai/models/overview, read 2026-12-23
+    "mistral-large": None,  # which version a host means by the bare name is not stated
+    "nemotron-3-ultra-550b-a55b": "Nemotron 3 Ultra",
+    "nvidia-nemotron-3-ultra-550b-a55b": "Nemotron 3 Ultra",
+    "seed-2.0-pro": "Doubao-Seed-2.0 Pro",
+    "seed-1.8": "Doubao Seed 1.8",
+    "glm-5-turbo": None,  # a separate model, not GLM-5 served faster
 }
 
-# Normalised lookup (lowercase keys), plus the same entries longest-first for
-# partial matching so the sort is not repeated on every lookup.
-_NORMALIZED: Dict[str, float] = {k.lower(): v for k, v in STATIC_SCORES.items()}
-_NORMALIZED_LONGEST_FIRST = sorted(_NORMALIZED.items(), key=lambda x: len(x[0]), reverse=True)
-
-# In-memory HF cache: model_name -> (score or None, cached_at_unix). A None
-# score is a cached miss, so an unknown model is matched once per TTL.
-_hf_cache: Dict[str, tuple] = {}
-_cache_ttl_seconds: int = 24 * 3600  # default; overridden by set_cache_ttl()
-
-# The leaderboard rows themselves: (rows, fetched_at_unix, ttl_seconds). One
-# download serves every model; a failed download is remembered for an hour so
-# an outage costs one request per hour, not one per model per call.
-_leaderboard_cache: Optional[tuple] = None
-_FAILURE_TTL_SECONDS = 3600
-
-_LEADERBOARD_ROWS_URL = "https://datasets-server.huggingface.co/rows"
-_LEADERBOARD_ROWS_PARAMS = {
-    "dataset": "open-llm-leaderboard/results",
-    "config": "default",
-    "split": "train",
-    "offset": 0,
-    "limit": 5,
-}
-
-_HF_LEADERBOARD_URL = (
-    "https://huggingface.co/spaces/open-llm-leaderboard/open_llm_leaderboard"
-    "/raw/main/src/backend/envs.py"
+# One trailing part that does not change which model it is: a date, a revision, or how a host
+# serves it. "latest" is not here: that name moves to a new model without notice.
+_SUFFIX = re.compile(
+    r"[-@:](?:\d{4}-\d{2}-\d{2}|\d{2}-\d{4}|\d{3,8}|v\d+(?:[.:]\d+)*|instruct|turbo|preview|it|fp8)$"
 )
 
 
-def set_cache_ttl(hours: int) -> None:
-    """Override the default 24-hour HF cache TTL."""
-    global _cache_ttl_seconds
-    _cache_ttl_seconds = hours * 3600
+def _key(name: str) -> Tuple[str, ...]:
+    """Runs of letters and of digits, so "Qwen 3.8 Max", "qwen3.8-max" and "qwen3-8-max" agree."""
+    return tuple(re.findall(r"[a-z]+|\d+", name.lower()))
 
 
-def _lookup_static(model_name: str) -> Optional[float]:
-    """Return the score listed for this model, whatever host or revision the name carries.
+_ALIASES_BY_KEY = {_key(name): epoch_name for name, epoch_name in ALIASES.items()}
 
-    Before v1.94.1 a listed name matched anywhere inside the model's name, so models by
-    Sao10K were given o1's score for the "o1" in their maker's name, and GPT-4.1 was given
-    GPT-4's. A model that isn't listed has no score, which is better than another model's.
-    """
-    key = model_name.lower()
-    if key in _NORMALIZED:
-        return _NORMALIZED[key]
-    name = strip_host(key)
-    for k, v in _NORMALIZED_LONGEST_FIRST:
-        if names_same_model(name, k):
-            return v
-    return None
+# path -> (mtime_ns, document, index of Epoch's names by _key)
+_cache: Dict[str, Tuple[int, Dict[str, Any], Dict[Tuple[str, ...], str]]] = {}
 
 
-def _reset_caches() -> None:
-    """Forget cached leaderboard rows and per-model scores (tests)."""
-    global _leaderboard_cache
-    _hf_cache.clear()
-    _leaderboard_cache = None
-
-
-async def _download_leaderboard_rows() -> Optional[List[dict]]:
-    """One HTTP request for the leaderboard rows; None on any failure."""
-    import httpx
-    async with httpx.AsyncClient(timeout=8.0) as client:
-        resp = await client.get(_LEADERBOARD_ROWS_URL, params=_LEADERBOARD_ROWS_PARAMS)
-        if resp.status_code != 200:
-            return None
-        rows = resp.json().get("rows", [])
-        return rows if isinstance(rows, list) else []
-
-
-async def _leaderboard_rows() -> List[dict]:
-    """The cached leaderboard rows, downloading at most once per TTL.
-
-    A failed or non-200 download is cached as an empty list for
-    ``_FAILURE_TTL_SECONDS`` so every model does not retry it.
-    """
-    global _leaderboard_cache
-    now = time.time()
-    if _leaderboard_cache is not None:
-        rows, fetched_at, ttl = _leaderboard_cache
-        if now - fetched_at < ttl:
-            return rows
-
-    rows: List[dict] = []
-    ttl = _FAILURE_TTL_SECONDS
+def scores_path() -> Path:
+    """The score file to read. On Fly the volume hides ``data/``, so settings point at the image copy."""
     try:
-        fetched = await _download_leaderboard_rows()
-        if fetched is not None:
-            rows, ttl = fetched, _cache_ttl_seconds
-    except Exception as exc:
-        logger.debug("HF leaderboard fetch failed: %s", exc)
-    _leaderboard_cache = (rows, now, ttl)
-    return rows
+        from src.config.settings import settings
+        if settings.quality_scores_path:
+            return Path(settings.quality_scores_path)
+    except Exception as exc:  # scripts can run without a usable settings environment
+        logger.debug("settings unavailable, using the default score file: %s", exc)
+    return DEFAULT_SCORES_PATH
 
 
-async def _fetch_hf_score(model_name: str) -> Optional[float]:
-    """
-    Try to retrieve a quality score from the HuggingFace Open LLM Leaderboard.
+def _load() -> Tuple[Dict[str, Any], Dict[Tuple[str, ...], str]]:
+    path = scores_path()
+    try:
+        mtime = path.stat().st_mtime_ns
+        cached = _cache.get(str(path))
+        if cached is None or cached[0] != mtime:
+            doc = json.loads(path.read_text(encoding="utf-8"))
+            cached = (mtime, doc, {_key(name): name for name in doc["scores"]})
+            _cache[str(path)] = cached
+        return cached[1], cached[2]
+    except (OSError, ValueError, KeyError) as exc:
+        logger.warning("Quality scores unavailable (%s): %s", path, exc)
+        return {"scores": {}}, {}
 
-    Returns None on any failure (network, parse, not found) so that callers
-    always fall back gracefully to STATIC_SCORES or a default. Both hits and
-    misses are cached per model, and all models share one download of the
-    leaderboard rows.
-    """
-    cached = _hf_cache.get(model_name)
-    if cached is not None:
-        score, cached_at = cached
-        if time.time() - cached_at < _cache_ttl_seconds:
-            return score
 
-    score = None
+def find_epoch_name(model_name: str, epoch_names: Dict[Tuple[str, ...], str]) -> Optional[str]:
+    """Epoch's name for this model, or None. The whole name must agree, never just part of it."""
     name = strip_host(model_name)
-    for row in await _leaderboard_rows():
-        row_data = row.get("row", {}) if isinstance(row, dict) else {}
-        full_name = str(row_data.get("model_name_for_query", "")).lower()
-        if full_name and strip_host(full_name) == name:
-            avg_score = row_data.get("Average ⬆️")
-            if avg_score is not None:
-                try:
-                    score = float(avg_score)
-                except (TypeError, ValueError):
-                    continue
-                break
-    _hf_cache[model_name] = (score, time.time())
-    return score
+    while True:
+        key = _key(name)
+        if key in _ALIASES_BY_KEY:
+            return _ALIASES_BY_KEY[key]
+        if key in epoch_names:
+            return epoch_names[key]
+        shorter = _SUFFIX.sub("", name)
+        if shorter == name:
+            return None
+        name = shorter
+
+
+def to_quality_score(index_value: float) -> float:
+    """Half the index, kept within 0-100."""
+    return round(min(max(index_value / 2, 0.0), 100.0), 1)
+
+
+def quality_source(model_name: str) -> Optional[QualitySource]:
+    """The published result behind this model's score, or None when there isn't one."""
+    doc, epoch_names = _load()
+    epoch_name = find_epoch_name(model_name, epoch_names)
+    value = doc["scores"].get(epoch_name) if epoch_name else None
+    if value is None:
+        return None
+    return QualitySource(name=doc["source"], model=epoch_name, value=value, url=doc["url"], as_of=doc["as_of"])
 
 
 async def get_quality_score(model_name: str) -> Optional[float]:
-    """
-    Return a quality score (0–100) for a model.
-
-    Priority:
-    1. STATIC_SCORES (exact or partial match)
-    2. HuggingFace Leaderboard API (24 h cached)
-    3. None (caller should treat as unknown)
-    """
-    score = _lookup_static(model_name)
-    if score is not None:
-        return score
-    return await _fetch_hf_score(model_name)
+    """Quality score (0-100) for a model, or None when no source covers it."""
+    source = quality_source(model_name)
+    return to_quality_score(source.value) if source else None
 
 
-async def enrich_models(models: List["PricingMetrics"]) -> List["PricingMetrics"]:
-    """
-    Attach quality_score to each PricingMetrics in the list.
-
-    Returns the same list with quality_score populated where available.
-    """
+async def enrich_models(models: List[PricingMetrics]) -> List[PricingMetrics]:
+    """Attach ``quality_score`` and its ``quality_source`` to each model that has one."""
     for model in models:
         if getattr(model, "quality_score", None) is None:
-            score = await get_quality_score(model.model_name)
-            model.quality_score = score
+            source = quality_source(model.model_name)
+            if source is not None:
+                model.quality_score = to_quality_score(source.value)
+                model.quality_source = source
     return models

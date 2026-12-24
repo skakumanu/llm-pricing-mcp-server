@@ -122,7 +122,7 @@ _DISPATCH_POLICY_SCHEMA: Dict[str, Any] = {
             "type": "string", "enum": _OBJECTIVES, "default": "balanced",
             "description": "Objective preset used to order eligible candidates ('pinned' needs pinned_model)",
         },
-        "min_quality_score": _number("Quality floor 0-100 (hard guarantee, incl. failover)", minimum=0, maximum=100),
+        "min_quality_score": _number("Quality floor 0-100, where GPT-5 is 75 (hard guarantee, incl. failover)", minimum=0, maximum=100),
         "max_cost_per_1m_tokens": _number("Blended $/1M-token ceiling", exclusiveMinimum=0),
         "min_context_window": {"type": "integer", "exclusiveMinimum": 0,
                                "description": "Minimum context window in tokens"},
@@ -757,7 +757,7 @@ class ToolManager:
                                     },
                                     "min_quality_score": {
                                         "type": "number",
-                                        "description": "Quality floor (0-100) for this task specifically",
+                                        "description": "Quality floor (0-100, where GPT-5 is 75) for this task specifically",
                                         "minimum": 0,
                                         "maximum": 100,
                                     },
@@ -794,7 +794,7 @@ class ToolManager:
                         },
                         "min_quality_score": {
                             "type": "number",
-                            "description": "Global quality floor (0-100) applied to every workload",
+                            "description": "Global quality floor (0-100, where GPT-5 is 75) applied to every workload",
                             "minimum": 0,
                             "maximum": 100,
                         },
@@ -853,7 +853,7 @@ class ToolManager:
                         },
                         "min_quality_score": {
                             "type": "number",
-                            "description": "Minimum required quality score (0-100)",
+                            "description": "Minimum quality score (0-100, half the Epoch Capabilities Index; GPT-5 is 75)",
                             "minimum": 0,
                             "maximum": 100,
                         },

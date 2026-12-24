@@ -75,6 +75,8 @@ def _model_summary(m, locale: Optional[LocaleContext] = None) -> Dict[str, Any]:
         "pricing_model": m.pricing_model,
         "subscription_monthly_usd": m.subscription_monthly_usd,
     }
+    if m.quality_source is not None:
+        summary["quality_source"] = m.quality_source.model_dump()
     if m.access is not None:
         summary["access"] = m.access.model_dump()
     if locale is not None and locale.active:
