@@ -11,7 +11,7 @@ answers account, billing, key, rate-limit, FAQ and how-to questions for this ser
   request with that caller baked in (``agent/support_tools.py``), so no argument can name
   another customer.
 - **Safe with untrusted text**: input is NFKC-sanitised (``PricingAgent._sanitize_input``),
-  secret-shaped tokens are redacted *before* the LLM sees the message, in stored turns and
+  secret-shaped tokens and labelled passwords are redacted *before* the LLM sees the message, in stored turns and
   in the reply (``redact_support_text``); emails stay in the operator-only store (owner
   decision 2) but never reach action records or escalation artifacts. ``is_instruction_like``
   is recorded as an advisory flag only.
@@ -38,6 +38,7 @@ from agent.support_tools import SupportTurnContext, build_support_tools
 from mcp.caller import ANONYMOUS, McpCaller
 from rag.pipeline import RAGPipeline
 from src.services import orchestrator_workflows as wfdef
+from src.services.secret_text import redact_secrets
 from src.services.support_budget import (
     ANONYMOUS_TIER, SupportBudget, caller_key, estimate_turn_cost, get_support_budget,
     next_utc_midnight_iso, support_action, tier_label,
@@ -239,7 +240,7 @@ class SupportAgent:
         target = f"conv:{conv_id}"
 
         message = PricingAgent._sanitize_input(message)
-        redacted = redact_support_text(message)
+        redacted = redact_support_text(redact_secrets(message))
         instruction_like = wfdef.is_instruction_like(message)
         if instruction_like:
             logger.warning("support: instruction-like content in %s (logged as data, routing unaffected)", target)

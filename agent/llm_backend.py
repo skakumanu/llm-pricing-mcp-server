@@ -6,7 +6,7 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from typing import Any, AsyncIterator, Dict, List, Optional
 
-from src.services.pricing_alerts import redact_alert_tokens
+from src.services.secret_text import redact_for_storage
 
 logger = logging.getLogger(__name__)
 
@@ -257,7 +257,7 @@ class OpenAIBackend(LLMBackend):
                     logger.warning(
                         "OpenAI returned malformed JSON for tool '%s' args: %r",
                         tc.function.name,
-                        redact_alert_tokens(tc.function.arguments),  # v1.81.0
+                        redact_for_storage(tc.function.arguments),  # v1.81.0
                     )
                     args = {}
                 tool_calls.append({
@@ -352,7 +352,7 @@ class OpenAIBackend(LLMBackend):
             except json.JSONDecodeError:
                 logger.warning(
                     "OpenAI streaming: malformed tool args for '%s': %r",
-                    tc["name"], redact_alert_tokens(tc["args"]),  # v1.81.0
+                    tc["name"], redact_for_storage(tc["args"]),  # v1.81.0
                 )
                 args = {}
             tool_calls.append({"id": tc["id"], "tool": tc["name"], "args": args})

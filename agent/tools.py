@@ -3,6 +3,14 @@ from dataclasses import dataclass
 from typing import Any, Awaitable, Callable, Dict, List
 
 from mcp.caller import OPERATOR_ONLY_NOTE
+from src.services.secret_text import REDACTED
+
+# A web address whose key was taken out of the chat message would be stored broken, so it is refused.
+ADDRESS_WITH_SECRET = (
+    "This web address holds a key, which the chat takes out of messages, so the alert was not created. "
+    "Tell the user to register it directly instead: POST /pricing/alerts for a price alert, "
+    "POST /usage/alerts for a budget alert."
+)
 
 
 @dataclass
@@ -395,6 +403,20 @@ def build_agent_tools(tool_manager, rag_pipeline) -> List[AgentTool]:
                 description=COMPACT_PRICING_DESCRIPTION,
                 input_schema=compact_pricing_schema(tool_meta["input_schema"]),
                 execute=_make_compact_executor(tool_name),
+            ))
+            continue
+
+        if tool_name in ("register_price_alert", "register_budget_alert"):
+            def _make_alert_executor(name: str) -> Callable[[Dict[str, Any]], Awaitable[Dict[str, Any]]]:
+                async def _executor(arguments: Dict[str, Any]) -> Dict[str, Any]:
+                    if any(REDACTED in str(v) for v in arguments.values()):
+                        return {"success": False, "error": ADDRESS_WITH_SECRET}
+                    return await tool_manager.execute_tool(name, arguments)
+                return _executor
+
+            tools.append(AgentTool(
+                name=tool_name, description=description, input_schema=tool_meta["input_schema"],
+                execute=_make_alert_executor(tool_name),
             ))
             continue
 
