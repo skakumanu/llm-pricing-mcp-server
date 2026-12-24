@@ -503,13 +503,16 @@ class TestPublicToolParity:
         env.billing.get_customer_by_api_key.assert_not_awaited()
 
     def test_org_tool_property_sets_unchanged(self, env):
-        """FR13: only description strings changed on the 7 tools; names and property sets are pinned."""
+        """FR13: only description strings changed on the 7 tools; names and property sets are pinned.
+
+        v1.99.0 added the optional task fields: cached_input_tokens, effort and task_finished.
+        """
         expected = {
             "record_usage": {"model_name", "input_tokens", "output_tokens", "org_id", "occurred_at",
-                             "request_id", "session_id"},
+                             "request_id", "session_id", "cached_input_tokens", "effort", "task_finished"},
             "get_usage_summary": {"org_id", "days"},
             "analyze_session_usage": {"session_id", "org_id"},
-            "import_session_usage": {"session_id", "org_id", "entries"},
+            "import_session_usage": {"session_id", "org_id", "entries", "effort", "task_finished"},
             "register_budget_alert": {"url", "threshold_usd", "org_id", "period_days"},
             "list_budget_alerts": set(),
             "delete_budget_alert": {"alert_id"},
