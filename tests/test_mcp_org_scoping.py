@@ -455,7 +455,9 @@ class TestPublicToolParity:
         """Each public tool's execute() sees exactly the arguments, never a caller, with or without a key."""
         tm = env.tm
         public = [n for n in tm.tools if tm.caller_access(n) == PUBLIC]
-        assert len(public) == 19 and not set(public) & RESTRICTED_TOOLS
+        # 19 are open without a key; ask_agent and register_price_alert also see whose key was sent
+        # (v1.99.5, tests/test_account_links.py), so 17 never see a caller.
+        assert len(public) == 17 and not set(public) & RESTRICTED_TOOLS
         seen = {}
 
         def _recorder(name):

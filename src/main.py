@@ -3431,7 +3431,8 @@ async def billing_account_export(request: Request):
 
     Customer key only (anonymous and operator-key-only requests are 401). One JSON document:
     account record, stored provider-key metadata (never key material), usage events, dispatch
-    receipts, budget alerts, routing savings and feedback, and support conversations. Never the
+    receipts, budget and price alerts, routing savings and feedback, and support and pricing
+    conversations. Alerts and chats count when your key was sent with them. Never the
     service key and never another org's rows. Each table is capped; `truncated` says if one was.
     """
     customer = getattr(request.state, "customer", None)
@@ -3607,8 +3608,17 @@ async def get_telemetry():
 # ------------------------------------------------------------------
 
 
+async def _customer_kwargs(request: Request) -> Dict[str, McpCaller]:
+    """``{"caller": ...}`` when the request carries a customer's service key, else nothing (v1.99.5).
+
+    An unknown key counts as no key, as on /support/chat.
+    """
+    caller = await _resolve_mcp_caller(request)
+    return {"caller": caller} if caller.is_customer and caller.org_id else {}
+
+
 @app.post("/agent/chat", response_model=AgentChatResponse, tags=["Agent"])
-async def agent_chat(request: AgentChatRequest):
+async def agent_chat(request: AgentChatRequest, http_request: Request):
     """
     Natural language interface to the LLM Pricing Agent.
 
@@ -3617,20 +3627,24 @@ async def agent_chat(request: AgentChatRequest):
 
     - Set `autonomous: true` to run a multi-step autonomous workflow (no history).
     - Provide `conversation_id` from a previous response to continue a conversation.
+    - No key is needed. With your service key in `x-api-key` the conversation, and any price alert you
+      set up in it, is linked to your account: your account export and deletion cover it, and it can
+      only be continued with your key.
     """
     try:
         agent = await get_pricing_agent()
     except (ValueError, RuntimeError) as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
+    who = await _customer_kwargs(http_request)
 
     try:
         if request.autonomous:
             response = await asyncio.wait_for(
-                agent.run_task(request.message), timeout=120.0
+                agent.run_task(request.message, **who), timeout=120.0
             )
         else:
             response = await asyncio.wait_for(
-                agent.chat(request.message, request.conversation_id), timeout=120.0
+                agent.chat(request.message, request.conversation_id, **who), timeout=120.0
             )
     except asyncio.TimeoutError:
         logger.warning("Agent request timed out after 120s")
@@ -3745,8 +3759,10 @@ async def support_escalation_status(body: EscalationStatusRequest, request: Requ
 
 
 @app.post("/agent/chat/stream", tags=["Agent"])
-async def agent_chat_stream(request: AgentChatRequest):
-    """SSE streaming version of /agent/chat. Emits progress events as the ReAct loop runs."""
+async def agent_chat_stream(request: AgentChatRequest, http_request: Request):
+    """SSE streaming version of /agent/chat, with the same optional key. Emits progress events as the ReAct loop runs."""
+    who = await _customer_kwargs(http_request)
+
     async def generate():
         try:
             agent = await get_pricing_agent()
@@ -3756,7 +3772,7 @@ async def agent_chat_stream(request: AgentChatRequest):
 
         try:
             async with asyncio.timeout(120.0):
-                async for event in agent.chat_stream(request.message, request.conversation_id):
+                async for event in agent.chat_stream(request.message, request.conversation_id, **who):
                     yield f"data: {json.dumps(event, default=str)}\n\n"
                 yield f"data: {json.dumps({'type': 'done'})}\n\n"
         except asyncio.TimeoutError:
@@ -3928,7 +3944,7 @@ async def pricing_history_export(
     "/pricing/alerts", response_model=PricingAlertRegistration, status_code=201, tags=["Pricing Alerts"],
     responses=_INVALID_WEBHOOK_URL_RESPONSE,
 )
-async def create_pricing_alert(request: PricingAlertRequest):
+async def create_pricing_alert(request: PricingAlertRequest, http_request: Request):
     """
     Register a webhook alert for price changes.
 
@@ -3943,14 +3959,19 @@ async def create_pricing_alert(request: PricingAlertRequest):
     v1.81.0: the response adds a one-time ``alert_token`` (and ``alert_token_notice``).
     Save it: it is shown only once, stored only as a hash, and is the only way to view
     or delete this alert yourself, via POST /pricing/alerts/self/view or /self/delete.
+
+    v1.99.5: no key is needed. With your service key in `x-api-key` the alert is linked to your account,
+    so your account export and deletion cover it.
     """
     svc = get_pricing_alert_service()
+    caller = (await _customer_kwargs(http_request)).get("caller")
     try:
         record = await svc.register(
             url=request.url,
             threshold_pct=request.threshold_pct,
             provider=request.provider,
             model_name=request.model_name,
+            **({"org_id": caller.org_id} if caller else {}),
         )
     except WebhookURLRejected as exc:
         return _invalid_webhook_url_response(exc)

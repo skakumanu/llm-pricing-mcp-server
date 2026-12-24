@@ -99,6 +99,8 @@ class AccountExportResponse(BaseModel):
     routing_savings: List[Dict[str, Any]]
     routing_feedback: List[Dict[str, Any]]
     support_conversations: List[Dict[str, Any]]
+    pricing_conversations: List[Dict[str, Any]] = []   # v1.99.5
+    price_alerts: List[Dict[str, Any]] = []            # v1.99.5; never the alert_token or its hash
     counts: Dict[str, int]
     truncated: bool = False
 
