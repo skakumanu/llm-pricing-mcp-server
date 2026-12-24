@@ -53,10 +53,12 @@ from src.services.currency import (  # noqa: E402
 )
 from src.services.pricing_history import init_pricing_history_service, get_pricing_history_service  # noqa: E402
 from src.services.pricing_alerts import (  # noqa: E402
-    ALERT_TOKEN_REFUSAL_MESSAGE, get_pricing_alert_service, init_pricing_alert_service, redact_alert_tokens,
+    ALERT_TOKEN_REFUSAL_MESSAGE, get_pricing_alert_service, init_pricing_alert_service,
 )
 from src.services.router import init_router, get_router  # noqa: E402
 from src.services.recommendation_cache import RecommendationCache, get_cache_stats  # noqa: E402
+from src.services.log_privacy import caller_tag, configure_log_privacy  # noqa: E402
+from src.services.secret_text import redact_for_storage  # noqa: E402
 from src.services.savings_tracker import init_savings_tracker, get_savings_tracker  # noqa: E402
 from src.services.usage_tracker import init_usage_tracker, get_usage_tracker  # noqa: E402
 from src.services.session_recommendation import compute_session_recommendation  # noqa: E402
@@ -141,6 +143,7 @@ logging.basicConfig(
     level=logging.DEBUG if settings.debug else logging.INFO,
     format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
 )
+configure_log_privacy()
 logger = logging.getLogger(__name__)
 logger.info("Starting application initialization...")
 logger.info("Imports completed successfully")
@@ -707,9 +710,9 @@ async def security_middleware(request: Request, call_next):
                 or "unknown"
             )
             logger.warning(
-                "Authentication failed for path %s from client IP %s",
+                "Authentication failed for path %s from caller %s",
                 path,
-                client_ip,
+                caller_tag(client_ip),
             )
             return JSONResponse(status_code=401, content={"detail": "Unauthorized"})
     elif path not in _unauthenticated_paths and path not in _anonymous_rate_limited_paths:
@@ -737,9 +740,9 @@ async def security_middleware(request: Request, call_next):
                     or "unknown"
                 )
                 logger.warning(
-                    "Authentication failed for path %s from client IP %s",
+                    "Authentication failed for path %s from caller %s",
                     path,
-                    client_ip,
+                    caller_tag(client_ip),
                 )
                 return JSONResponse(status_code=401, content={"detail": "Unauthorized"})
         elif not settings.mcp_api_key and not customer and not _auth_warning_logged:
@@ -828,7 +831,7 @@ async def telemetry_middleware(request: Request, call_next):
         country = geo_info.get("country") if geo_info else None
         country_code = geo_info.get("country_code") if geo_info else None
     except Exception as e:
-        logger.debug("Failed to get geolocation: %s", e)
+        logger.debug("Failed to get geolocation: %s", type(e).__name__)
         country = None
         country_code = None
 
@@ -3638,7 +3641,7 @@ async def agent_chat(request: AgentChatRequest):
     except Exception as exc:
         # v1.81.0: no traceback — provider/tool text can quote a user's alert_token,
         # and exc_info would log str(exc) unredacted. Matches /agent/chat/stream.
-        logger.error("PricingAgent error (%s): %s", type(exc).__name__, redact_alert_tokens(str(exc)))
+        logger.error("PricingAgent error (%s): %s", type(exc).__name__, redact_for_storage(str(exc)))
         raise HTTPException(
             status_code=500,
             detail="The agent encountered an internal error. Check server logs for details.",
@@ -3760,7 +3763,7 @@ async def agent_chat_stream(request: AgentChatRequest):
             yield f"data: {json.dumps({'type': 'error', 'detail': 'Request timed out after 120s'})}\n\n"
         except Exception as exc:
             # v1.81.0: provider/tool text can quote a user's alert_token; redact it.
-            logger.error("Stream error (%s): %s", type(exc).__name__, redact_alert_tokens(str(exc)))
+            logger.error("Stream error (%s): %s", type(exc).__name__, redact_for_storage(str(exc)))
             exc_type = type(exc).__name__
             if any(k in exc_type for k in ("ConnectionError", "ConnectError", "TimeoutError")):
                 detail = "Could not reach the AI provider — please try again"
@@ -3774,7 +3777,7 @@ async def agent_chat_stream(request: AgentChatRequest):
                     detail = "AI provider account has insufficient credits — please contact the server administrator"
                 else:
                     # Include the Anthropic message for other 400 errors (useful for debugging)
-                    detail = f"Bad request to AI provider: {redact_alert_tokens(exc_str)[:300]}"
+                    detail = f"Bad request to AI provider: {redact_for_storage(exc_str)[:300]}"
             else:
                 detail = f"Internal server error ({exc_type})"
             yield f"data: {json.dumps({'type': 'error', 'detail': detail})}\n\n"

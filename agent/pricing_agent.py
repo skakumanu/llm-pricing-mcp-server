@@ -13,7 +13,7 @@ from agent.conversation import (
 )
 from agent.react_loop import ReActLoop
 from rag.pipeline import RAGPipeline
-from src.services.pricing_alerts import redact_alert_tokens
+from src.services.secret_text import redact_for_model, redact_for_storage
 
 logger = logging.getLogger(__name__)
 
@@ -121,15 +121,15 @@ class PricingAgent:
         return sanitized
 
     @staticmethod
-    def _messages_for_turn(history, raw_message: str) -> List[Dict[str, Any]]:
-        """History for the LLM, with this turn's user message unredacted.
+    def _messages_for_turn(history, message: str) -> List[Dict[str, Any]]:
+        """History for the LLM, ending with this turn's message as ``redact_for_model`` leaves it.
 
         v1.81.0 (Q6): history stores the user turn with alert_tokens redacted, but the
         model must see the real token for this turn only (e.g. "delete my alert, token ...").
         """
         messages = history.to_messages()
         if messages and messages[-1].get("role") == "user":
-            messages[-1] = {"role": "user", "content": raw_message}
+            messages[-1] = {"role": "user", "content": redact_for_model(message)}
         return messages
 
     @staticmethod
@@ -160,7 +160,7 @@ class PricingAgent:
 
         message = self._sanitize_input(message)
         conv_id, history = await self._open_conversation(conversation_id)
-        history.add("user", redact_alert_tokens(message))
+        history.add("user", redact_for_storage(message))
 
         from src.config.settings import settings
         loop = ReActLoop(
@@ -171,7 +171,7 @@ class PricingAgent:
         result = await loop.run(self._messages_for_turn(history, message))
 
         # v1.81.0 (Q6): the live reply keeps any alert_token; the stored turn never does.
-        history.add("assistant", redact_alert_tokens(result.final_answer))
+        history.add("assistant", redact_for_storage(result.final_answer))
         await self._conversation_store.save(conv_id, history)
 
         return AgentResponse(
@@ -189,7 +189,7 @@ class PricingAgent:
 
         message = self._sanitize_input(message)
         conv_id, history = await self._open_conversation(conversation_id)
-        history.add("user", redact_alert_tokens(message))
+        history.add("user", redact_for_storage(message))
 
         from src.config.settings import settings
         loop = ReActLoop(
@@ -214,7 +214,7 @@ class PricingAgent:
 
         if final_answer:
             # v1.81.0 (Q6): streamed events keep any alert_token; the stored turn never does.
-            history.add("assistant", redact_alert_tokens(final_answer))
+            history.add("assistant", redact_for_storage(final_answer))
             await self._conversation_store.save(conv_id, history)
 
     async def run_task(self, task: str) -> AgentResponse:
@@ -228,7 +228,7 @@ class PricingAgent:
             tools=self._tools,
             max_iterations=settings.agent_max_iterations,
         )
-        result = await loop.run([{"role": "user", "content": task}])
+        result = await loop.run([{"role": "user", "content": redact_for_model(task)}])
 
         return AgentResponse(
             reply=result.final_answer,
@@ -251,7 +251,9 @@ class PricingAgent:
         if conversation_id:
             if conversation_id.startswith(SUPPORT_ID_PREFIX) or await store.owner_of(conversation_id):
                 conversation_id = None
-        return await store.get_or_create(conversation_id)
+        conv_id, history = await store.get_or_create(conversation_id)
+        history.rewrite(redact_for_storage)  # turns kept by an earlier version follow today's rules too
+        return conv_id, history
 
     async def _ensure_initialized(self) -> None:
         if not self._initialized:

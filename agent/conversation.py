@@ -3,7 +3,7 @@ import json
 import time
 import uuid
 from dataclasses import dataclass
-from typing import Any, Dict, List, Optional, Tuple, Union
+from typing import Any, Callable, Dict, List, Optional, Tuple, Union
 
 # Ids of support conversations start with this; the pricing chat's own ids never do.
 SUPPORT_ID_PREFIX = "sup-"
@@ -33,6 +33,10 @@ class ConversationHistory:
     def to_messages(self) -> List[Dict[str, Any]]:
         """Convert history to a list of role/content dicts for LLM APIs."""
         return [{"role": t.role, "content": t.content} for t in self._turns]
+
+    def rewrite(self, change: Callable[[str], str]) -> None:
+        """Apply ``change`` to the text of every turn."""
+        self._turns = [Turn(role=t.role, content=change(t.content)) for t in self._turns]
 
     def clear(self) -> None:
         self._turns.clear()
