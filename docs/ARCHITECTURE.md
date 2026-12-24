@@ -1,6 +1,6 @@
 # Architecture — LLM Pricing MCP Server
 
-**Version**: v1.99.6 | **Last updated**: 2026-12-24
+**Version**: v1.99.7 | **Last updated**: 2026-12-24
 
 Canonical internals reference. Release history lives in `static/whats-new/`, not here.
 
