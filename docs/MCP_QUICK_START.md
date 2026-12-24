@@ -66,7 +66,7 @@ echo '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | python mcp/server.py
 | `get_all_pricing` | — | `currency`, `country` | public |
 | `estimate_cost` | `model_name`, `input_tokens`, `output_tokens` | `currency`, `country` | public |
 | `compare_costs` | `model_names[]` (1–50), `input_tokens`, `output_tokens` | `client`, `currency`, `country` | public |
-| `predict_cost` | `prompt` | `task_type`, `top_n`, `cache_hit_ratio`, `require_vision`, `include_restricted` | public |
+| `predict_cost` | `prompt` | `task_type`, `top_n`, `cache_hit_ratio`, `effort`, `require_vision`, `include_restricted` | public |
 | `optimize_workload` | `workloads[]` | `client`, `monthly_budget_usd`, `min_quality_score`, `include_restricted` | public |
 | `recommend_model` | `description` | `client`, `task_type`, `max_cost_per_1m_tokens`, `min_quality_score`, `monthly_budget_usd`, `include_restricted` | public |
 | `check_price_drift` | — | `threshold_pct`, `provider`, `limit` | public |

@@ -187,6 +187,27 @@ class SpeedMeasurement(BaseModel):
     tests: int = Field(..., description="How many requests were timed")
 
 
+class TaskCostLevel(BaseModel):
+    """One model's published result at one effort level."""
+
+    effort: Literal["low", "medium", "high", "xhigh", "max"] = Field(..., description="Effort level, the maker's name")
+    cost_usd: float = Field(..., description="Average cost of one attempt at a task, finished or not")
+    score: float = Field(..., description="The test's score at this level")
+
+
+class TaskCosts(BaseModel):
+    """What one attempt at a task cost in a published test (v1.98.0). Compare only within the same test."""
+
+    test: str = Field(..., description="The test and its version")
+    measures: str = Field(..., description="What the tasks are")
+    cost_basis: str = Field(..., description="What the cost counts")
+    score_meaning: str = Field(..., description="What the score means")
+    credit: str = Field(..., description="Who ran and who published the test")
+    url: str = Field(..., description="Where the result is published")
+    published_on: str = Field(..., description="ISO date (YYYY-MM-DD) of publication")
+    levels: List[TaskCostLevel] = Field(..., description="Results from the lowest effort to the highest")
+
+
 class PricingMetrics(BaseModel):
     """Metrics for a specific LLM model."""
 
@@ -309,6 +330,10 @@ class PricingMetrics(BaseModel):
         None,
         exclude_if=_omit_none,
         description="Who can use this model and what is blocked; omitted when not recorded",
+    )
+    task_costs: Optional[List[TaskCosts]] = Field(
+        None, exclude_if=_omit_none,
+        description="Published cost of one attempt at a task by effort level; omitted when none is published",
     )
     # v1.76.0 — present only when a non-default locale is active for the request.
     local_prices: Optional[LocalPrices] = Field(
@@ -584,6 +609,10 @@ class PerformanceMetrics(BaseModel):
     access: Optional[ModelAccess] = Field(
         None, exclude_if=_omit_none,
         description="Who can use this model and what is blocked; omitted when not recorded",
+    )
+    task_costs: Optional[List[TaskCosts]] = Field(
+        None, exclude_if=_omit_none,
+        description="Published cost of one attempt at a task by effort level; omitted when none is published",
     )
 
 

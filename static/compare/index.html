@@ -926,6 +926,8 @@ function renderResults(models) {
 
       ${renderAccessSection(perf.access)}
 
+      ${renderTaskCostSection(perf.task_costs)}
+
       ${renderUseCaseSection(uc)}
     `;
     grid.appendChild(card);
@@ -966,6 +968,19 @@ function renderAccessSection(access) {
           <a href="${access.source}" target="_blank" rel="noopener">Maker's page</a>, read ${access.as_of}${access.is_stale ? " (may be out of date)" : ""}
         </span></div>
       </div>`;
+}
+
+const EFFORT_NAMES = { low: "Low", medium: "Medium", high: "High", xhigh: "Extra high", max: "Maximum" };
+
+function renderTaskCostSection(taskCosts) {
+  return (taskCosts || []).map(t => `
+      <div class="card-section">
+        <div class="section-title">One attempt at a task, by effort</div>
+        ${t.levels.map(l => `<div class="cost-row"><span class="cost-label">${EFFORT_NAMES[l.effort]}</span><span class="cost-value">${fmtCost(l.cost_usd)} · score ${l.score.toFixed(1)}</span></div>`).join("")}
+        <div class="cost-row"><span class="cost-label">
+          <a href="${t.url}" target="_blank" rel="noopener">${t.test}</a>, ${t.measures}. ${t.credit}, ${t.published_on}. Compare only within this test.
+        </span></div>
+      </div>`).join("");
 }
 
 function renderUseCaseSection(uc) {
