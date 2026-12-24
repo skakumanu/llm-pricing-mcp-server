@@ -1,6 +1,6 @@
 # Architecture — LLM Pricing MCP Server
 
-**Version**: v1.97.0 | **Last updated**: 2026-12-23
+**Version**: v1.98.0 | **Last updated**: 2026-12-23
 
 Canonical internals reference. Release history lives in `static/whats-new/`, not here.
 
@@ -85,6 +85,7 @@ src/
     model_names.py          matches a maker's model name through host prefixes, dates and revisions
     recommendation_cache.py ~5 min decision cache + hit/miss stats
     speed_measurements.py   measured speeds from data/speed_measurements.json; older than 35 days counts as an estimate again
+    task_costs.py           published cost of one attempt at a task by effort level, from data/task_costs.json; shown, never ranks
     benchmark_service.py    quality scores from data/quality_scores.json (Epoch Capabilities Index / 2), each with its source
     task_profiles.py, portfolio_optimizer.py, token_counter.py, session_recommendation.py, quality_tradeoff_caveat.py
     pricing_history.py      snapshots + routing feedback tables
@@ -138,6 +139,7 @@ data/
   exchange_rates.json         vendored USD rate table (weekly refresh PR)
   quality_scores.json         Epoch Capabilities Index per model, CC BY 4.0 (weekly refresh PR)
   speed_measurements.json     speeds from our own test, empty until it is switched on (speed-test.yml PR)
+  task_costs.json             published test results, entered by hand from the page they cite
   registry_models/<slug>.json registry-sourced models per provider (written only by pickup script)
 scripts/                    weekly audit scripts, validate_price_snapshot.py, sync_nav.py, sync_faq.py,
                             sync_legal.py (docs/legal → legal pages, --check, --placeholders),
@@ -358,7 +360,7 @@ Pages: `/` (landing), `/chat` (Pricing | Support toggle; the optional service ke
 - All `.db` files are gitignored and live on the Fly volume (`/app/data`). `billing.db`, `pricing_history.db`, `orchestrator.db` and `conversations.db` are replicated continuously to S3-compatible storage by Litestream (v1.86.0; `litestream.yml`, restore in `docs/DEPLOYMENT.md`); `scripts/check_replication.py` fails the build if a new `*_db_path` database is not on the volume and in `litestream.yml`. The mount hides the image's
   `data/` tree, so the registry snapshot, registry-sourced model files and exchange-rate table are read
   from the Dockerfile's copy under `/app/vendored` (`PRICE_SNAPSHOT_PATH`, `REGISTRY_MODELS_DIR`,
-  `EXCHANGE_RATES_PATH`, `QUALITY_SCORES_PATH`, `SPEED_MEASUREMENTS_PATH`; startup logs the registry-sourced model count, v1.84.1).
+  `EXCHANGE_RATES_PATH`, `QUALITY_SCORES_PATH`, `SPEED_MEASUREMENTS_PATH`, `TASK_COSTS_PATH`; startup logs the registry-sourced model count, v1.84.1).
 - Never stored anywhere: prompts/completions, provider keys in plaintext, IPs, request headers.
 
 ---

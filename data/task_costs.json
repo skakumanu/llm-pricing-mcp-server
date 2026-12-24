@@ -1,0 +1,123 @@
+{
+ "note": "Published costs of one attempt at a task, by effort level. Never compare a figure from one test with another test. price_per_1m is the maker's input and output price when we read the result: when it changes, the published cost no longer applies and is not shown.",
+ "tests": [
+  {
+   "test": "FrontierCode 2.0",
+   "measures": "agentic coding tasks in real open-source projects",
+   "cost_basis": "cost of one attempt at a task (the chart calls it a rollout), whether or not it succeeded",
+   "score_meaning": "percent, how well the attempts met each task's requirements",
+   "credit": "Test by Cognition, results published by Anthropic",
+   "url": "https://www.anthropic.com/claude-opus-5-6-and-sonnet-5-6",
+   "published_on": "2026-12-21",
+   "read_on": "2026-12-23",
+   "results": [
+    {
+     "provider": "Anthropic",
+     "model_name": "claude-opus-5-6",
+     "price_per_1m": [4, 20],
+     "levels": {
+      "low": {"cost_usd": 1.28, "score": 56.2},
+      "medium": {"cost_usd": 1.35, "score": 56.0},
+      "high": {"cost_usd": 1.82, "score": 55.7},
+      "xhigh": {"cost_usd": 3.12, "score": 57.6},
+      "max": {"cost_usd": 12.68, "score": 56.0}
+     }
+    },
+    {
+     "provider": "Anthropic",
+     "model_name": "claude-sonnet-5-6",
+     "price_per_1m": [2, 10],
+     "levels": {
+      "low": {"cost_usd": 0.48, "score": 42.1},
+      "medium": {"cost_usd": 0.59, "score": 46.6},
+      "high": {"cost_usd": 0.96, "score": 49.5},
+      "xhigh": {"cost_usd": 1.61, "score": 52.1},
+      "max": {"cost_usd": 3.79, "score": 52.0}
+     }
+    },
+    {
+     "provider": "Anthropic",
+     "model_name": "claude-opus-5-5",
+     "price_per_1m": [4, 20],
+     "levels": {
+      "low": {"cost_usd": 0.75, "score": 14.8},
+      "medium": {"cost_usd": 1.7, "score": 31.4},
+      "high": {"cost_usd": 2.42, "score": 36.3},
+      "xhigh": {"cost_usd": 5.18, "score": 44.7},
+      "max": {"cost_usd": 12.87, "score": 47.3}
+     }
+    },
+    {
+     "provider": "Anthropic",
+     "model_name": "claude-sonnet-5-5",
+     "price_per_1m": [2, 10],
+     "levels": {
+      "low": {"cost_usd": 0.28, "score": 9.7},
+      "medium": {"cost_usd": 0.37, "score": 15.0},
+      "high": {"cost_usd": 0.78, "score": 22.9},
+      "xhigh": {"cost_usd": 2.31, "score": 36.5},
+      "max": {"cost_usd": 14.51, "score": 42.2}
+     }
+    },
+    {
+     "provider": "Anthropic",
+     "model_name": "claude-fable-5-2",
+     "price_per_1m": [8, 40],
+     "levels": {
+      "low": {"cost_usd": 2.1, "score": 35.3},
+      "medium": {"cost_usd": 2.48, "score": 38.8},
+      "high": {"cost_usd": 6.72, "score": 46.2},
+      "xhigh": {"cost_usd": 14.19, "score": 50.2},
+      "max": {"cost_usd": 44.7, "score": 48.2}
+     }
+    },
+    {
+     "provider": "OpenAI",
+     "model_name": "gpt-6.3-astra",
+     "price_per_1m": [8, 40],
+     "levels": {
+      "low": {"cost_usd": 0.74, "score": 18.3},
+      "medium": {"cost_usd": 1.34, "score": 35.3},
+      "high": {"cost_usd": 2.22, "score": 39.3},
+      "xhigh": {"cost_usd": 2.89, "score": 43.9},
+      "max": {"cost_usd": 4.56, "score": 44.1}
+     }
+    },
+    {
+     "provider": "OpenAI",
+     "model_name": "gpt-6.2-sol",
+     "price_per_1m": [2, 10],
+     "levels": {
+      "low": {"cost_usd": 0.4, "score": 33.1},
+      "medium": {"cost_usd": 0.69, "score": 38.3},
+      "high": {"cost_usd": 0.88, "score": 39.7},
+      "xhigh": {"cost_usd": 0.98, "score": 39.8},
+      "max": {"cost_usd": 1.29, "score": 43.8}
+     }
+    },
+    {
+     "provider": "Google",
+     "model_name": "gemini-4-neon",
+     "price_per_1m": [3, 15],
+     "levels": {
+      "low": {"cost_usd": 0.96, "score": 27.4},
+      "medium": {"cost_usd": 2.17, "score": 38.2},
+      "high": {"cost_usd": 4.38, "score": 46.2},
+      "xhigh": {"cost_usd": 7.67, "score": 44.8}
+     }
+    },
+    {
+     "provider": "Google",
+     "model_name": "gemini-helium",
+     "price_per_1m": [1.5, 7.5],
+     "levels": {
+      "low": {"cost_usd": 0.27, "score": 7.9},
+      "medium": {"cost_usd": 0.63, "score": 22.3},
+      "high": {"cost_usd": 1.11, "score": 32.9},
+      "xhigh": {"cost_usd": 1.24, "score": 37.0}
+     }
+    }
+   ]
+  }
+ ]
+}
