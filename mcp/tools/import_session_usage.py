@@ -6,9 +6,10 @@ from typing import Any, Dict, List, Optional, Tuple
 from mcp.caller import ORG_SCOPED, McpCaller, authorize, effective_org_id
 from src.config.settings import settings
 from src.services.budget_alerts import get_budget_alert_service
+from src.services.cost_calculator import compute_usage_cost
 from src.services.pricing_aggregator import PricingAggregatorService
 from src.services.token_counter import count_tokens
-from src.services.usage_tracker import get_usage_tracker
+from src.services.usage_tracker import get_usage_tracker, usage_marks_error
 
 # Matches UsageBatchRequest's existing cap on POST /usage/batch.
 MAX_ENTRIES = 500
@@ -65,6 +66,12 @@ class ImportSessionUsageTool:
         if len(entries) > MAX_ENTRIES:
             return {"success": False, "error": f"entries exceeds the maximum batch size of {MAX_ENTRIES}"}
 
+        # One task is one session, so both apply to every entry in the batch.
+        marks = {"effort": arguments.get("effort"), "task_finished": arguments.get("task_finished")}
+        error = usage_marks_error(None, session_id=session_id, **marks)
+        if error:
+            return {"success": False, "error": error}
+
         org_id = effective_org_id(caller, arguments)
 
         try:
@@ -80,7 +87,7 @@ class ImportSessionUsageTool:
 
         any_recorded = False
         for index, entry in enumerate(entries):
-            outcome = await self._process_entry(tracker, session_id, org_id, index, entry)
+            outcome = await self._process_entry(tracker, session_id, org_id, index, entry, marks)
             results.append(outcome)
             if not outcome["success"]:
                 failed += 1
@@ -124,6 +131,7 @@ class ImportSessionUsageTool:
         org_id: Optional[str],
         index: int,
         entry: Any,
+        marks: Dict[str, Any],
     ) -> Dict[str, Any]:
         if not isinstance(entry, dict):
             return {"index": index, "success": False, "error": "entry must be an object"}
@@ -144,6 +152,11 @@ class ImportSessionUsageTool:
         if output_error:
             return {"index": index, "success": False, "error": f"output_tokens/output_text: {output_error}"}
 
+        cached_input_tokens = entry.get("cached_input_tokens") or 0
+        cached_error = usage_marks_error(input_tokens, cached_input_tokens)
+        if cached_error:
+            return {"index": index, "success": False, "error": cached_error}
+
         pricing = await self.service.find_model_pricing(model_name)
         if not pricing:
             return {
@@ -153,10 +166,7 @@ class ImportSessionUsageTool:
                 "available_models_hint": "Use get_all_pricing tool to see available models",
             }
 
-        cost_usd = (
-            input_tokens * pricing.cost_per_input_token
-            + output_tokens * pricing.cost_per_output_token
-        )
+        cost_usd = compute_usage_cost(pricing, input_tokens, output_tokens, cached_input_tokens)
         is_estimated = input_estimated or output_estimated
 
         raw_occurred_at = entry.get("occurred_at")
@@ -191,6 +201,8 @@ class ImportSessionUsageTool:
                 request_id=request_id,
                 session_id=session_id,
                 is_estimated=is_estimated,
+                cached_input_tokens=cached_input_tokens,
+                **marks,
             )
         except Exception as exc:
             return {

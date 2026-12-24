@@ -53,6 +53,20 @@ def compute_token_cost(
     return TokenCost(input_cost=input_cost, output_cost=output_cost, total_cost=total_cost)
 
 
+def compute_usage_cost(pricing: Any, input_tokens: int, output_tokens: int, cached_input_tokens: int = 0) -> float:
+    """
+    What a completed call cost (v1.99.0): ``cached_input_tokens`` of the input at the model's reused-input price.
+
+    A model with no published price for reused input is charged its full input price, never a guessed discount.
+    """
+    total = compute_token_cost(
+        pricing.cost_per_input_token, pricing.cost_per_output_token, input_tokens, output_tokens
+    ).total_cost
+    if cached_input_tokens and pricing.cost_per_cached_input_token is not None:
+        total -= cached_input_tokens * max(0.0, pricing.cost_per_input_token - pricing.cost_per_cached_input_token)
+    return total
+
+
 def rank_offers(offers: Iterable[Any], input_tokens: int, output_tokens: int) -> List[Tuple[Any, TokenCost]]:
     """
     Price the same model at every provider that sells it, cheapest first (v1.93.0).
