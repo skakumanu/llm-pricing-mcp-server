@@ -1,6 +1,6 @@
 # LLM Pricing MCP Server
 
-[![CI/CD Pipeline](https://github.com/skakumanu/llm-pricing-mcp-server/workflows/CI%2FCD%20Pipeline/badge.svg)](https://github.com/skakumanu/llm-pricing-mcp-server/actions)
+[![CI/CD Pipeline](https://github.com/skakumanu/llm-pricing-mcp-server/actions/workflows/ci-cd.yml/badge.svg?branch=master)](https://github.com/skakumanu/llm-pricing-mcp-server/actions/workflows/ci-cd.yml?query=branch%3Amaster)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
 **See what a finished AI task costs, not only what a token costs.** Compare models and effort levels on your own work, failed attempts included.
