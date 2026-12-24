@@ -1126,6 +1126,25 @@ class ConversationListResponse(BaseModel):
     total: int = Field(..., description="Total number of stored conversations")
 
 
+class StoredChatsRequest(BaseModel):
+    """Request body for POST /admin/chats/rewrite (v1.100.0)."""
+
+    confirm: Optional[str] = Field(None, max_length=20, description="Must be `REWRITE`; anything else changes nothing")
+
+
+class StoredChatsResponse(BaseModel):
+    """Counts for GET and POST /admin/chats/rewrite (v1.100.0). No ids and no chat text."""
+
+    applied: bool = Field(..., description="False for the count, True after a rewrite")
+    chats: int = Field(..., description="Stored pricing chats looked at")
+    messages: int = Field(..., description="Messages in them")
+    chats_to_change: int = Field(..., description="Chats with at least one message the rule changes")
+    messages_to_change: int = Field(..., description="Messages the rule changes")
+    chats_changed: int = Field(..., description="Chats rewritten (0 for the count)")
+    messages_changed: int = Field(..., description="Messages rewritten (0 for the count)")
+    unreadable: int = Field(..., description="Rows that are not valid chat data, left as they are")
+
+
 class TelemetryResponse(BaseModel):
     """Complete telemetry data response."""
 
