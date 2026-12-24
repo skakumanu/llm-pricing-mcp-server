@@ -77,7 +77,7 @@ SELECT
     COUNT(CASE WHEN rf.was_used = 1 THEN 1 END) * 1.0 / NULLIF(COUNT(rf.id), 0) AS acceptance_rate
 FROM routing_savings rs
 LEFT JOIN routing_feedback rf ON rs.routing_id = rf.routing_id
-WHERE rs.requested_at >= ?
+WHERE rs.requested_at >= ? {where_extra}
 GROUP BY ide_context
 ORDER BY total_decisions DESC
 """
@@ -252,13 +252,16 @@ class SavingsTrackerService:
             return None
         return round(float(row[0]), 4)
 
-    async def get_ide_breakdown(self, days: int = 30) -> List[Dict[str, Any]]:
+    async def get_ide_breakdown(self, days: int = 30, org_id: Optional[str] = None) -> List[Dict[str, Any]]:
         """Return routing decision counts, savings, and acceptance rate grouped by ide_context."""
         import aiosqlite
-        cutoff = time.time() - days * 86400
+        params: List[Any] = [time.time() - days * 86400]
+        if org_id:
+            params.append(org_id)
+        sql = _IDE_BREAKDOWN_QUERY.format(where_extra="AND rs.org_id = ?" if org_id else "")
         async with aiosqlite.connect(self._db_path) as db:
             db.row_factory = aiosqlite.Row
-            async with db.execute(_IDE_BREAKDOWN_QUERY, (cutoff,)) as cur:
+            async with db.execute(sql, params) as cur:
                 rows = await cur.fetchall()
         return [
             {

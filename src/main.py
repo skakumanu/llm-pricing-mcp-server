@@ -22,7 +22,7 @@ from io import StringIO  # noqa: E402
 from fastapi.responses import JSONResponse, Response, StreamingResponse, FileResponse, HTMLResponse  # noqa: E402
 from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
 from fastapi.staticfiles import StaticFiles  # noqa: E402
-from typing import Any, Literal, Optional, Dict, List  # noqa: E402
+from typing import Any, Literal, Optional, Dict, List, Tuple  # noqa: E402
 import asyncio  # noqa: E402
 import time  # noqa: E402
 import uuid  # noqa: E402
@@ -2465,9 +2465,7 @@ async def router_recommend(
 
     # Record routing decision for telemetry/savings
     try:
-        org_id = (
-            getattr(request.state, "customer", None) and request.state.customer.org_id
-        ) or request.headers.get("X-Organization-Id")
+        org_id = _resolve_org_id(request)
         api_key_tier = request.headers.get("X-Api-Key-Tier")
         recommended_cost_1m = (
             result.recommended.cost_per_input_token + result.recommended.cost_per_output_token
@@ -2518,8 +2516,26 @@ async def router_recommend(
     )
 
 
+def _report_org(request: Request, org_id: Optional[str]) -> Tuple[Optional[str], Optional[JSONResponse]]:
+    """The org a report covers, or the refusal to send instead (v1.99.1).
+
+    A customer key covers its own org and can't name another; the operator key covers any org, or
+    all of them when none is named. Every report that takes an ``org_id`` goes through here.
+    """
+    customer = getattr(request.state, "customer", None)
+    if customer is None:
+        return org_id, None
+    if org_id and org_id != customer.org_id:
+        return None, JSONResponse(status_code=403, content={
+            "error": "org_mismatch",
+            "message": "A customer key can only read its own org's reports.",
+        })
+    return customer.org_id, None
+
+
 @app.get("/telemetry/savings", response_model=SavingsResponse, tags=["Telemetry"])
 async def telemetry_savings(
+    request: Request,
     org_id: Optional[str] = Query(None, description="Filter by organisation ID"),
     days: int = Query(30, ge=1, le=365, description="Look-back window in days"),
     limit: int = Query(100, ge=1, le=1000, description="Max rows to return"),
@@ -2531,7 +2547,12 @@ async def telemetry_savings(
     `/router/recommend` to enable per-org tracking.  This endpoint aggregates
     those records and computes the total savings vs. the most expensive
     alternative considered at the time of each routing decision.
+
+    A customer key reads its own organisation's report.
     """
+    org_id, refusal = _report_org(request, org_id)
+    if refusal is not None:
+        return refusal
     tracker = get_savings_tracker()
     result = await tracker.get_savings(org_id=org_id, days=days, limit=limit)
     records = [SavingsRecord(**r) for r in result["records"]]
@@ -2547,11 +2568,20 @@ async def telemetry_savings(
 
 @app.get("/telemetry/ide-savings", tags=["Telemetry"])
 async def ide_savings_breakdown(
+    request: Request,
+    org_id: Optional[str] = Query(None, description="Filter by organisation ID"),
     days: int = Query(30, ge=1, le=365, description="Look-back window in days"),
 ):
-    """Return routing decision counts, total savings, and acceptance rate broken down by IDE context."""
+    """
+    Return routing decision counts, total savings, and acceptance rate broken down by IDE context.
+
+    A customer key reads its own organisation's report.
+    """
+    org_id, refusal = _report_org(request, org_id)
+    if refusal is not None:
+        return refusal
     tracker = get_savings_tracker()
-    breakdown = await tracker.get_ide_breakdown(days=days)
+    breakdown = await tracker.get_ide_breakdown(days=days, org_id=org_id)
     return IDEBreakdownResponse(
         breakdown=[IDEBreakdownRecord(**r) for r in breakdown],
         days=days,
@@ -2561,9 +2591,8 @@ async def ide_savings_breakdown(
 def _resolve_org_id(request: Request) -> Optional[str]:
     """Attribute a request to an org: authenticated customer first, else the caller-supplied header.
 
-    Same trust model as /router/recommend's org attribution — the header is
-    self-reported, not access-controlled, matching how /telemetry/savings' org_id
-    filter already works for this codebase.
+    Same trust model as /router/recommend's org attribution: the header is self-reported
+    and only counts for a caller without a customer key, which means the operator.
     """
     customer = getattr(request.state, "customer", None)
     if customer is not None:
@@ -2709,14 +2738,9 @@ async def usage_summary(
     `tasks` is the cost per finished task: one task is one `session_id`, marked with
     `task_finished` on POST /usage. Sessions nobody marked are counted, not costed.
     """
-    customer = getattr(request.state, "customer", None)
-    if customer is not None:
-        if org_id and org_id != customer.org_id:
-            return JSONResponse(status_code=403, content={
-                "error": "org_mismatch",
-                "message": "A customer key can only read its own org's usage.",
-            })
-        org_id = customer.org_id
+    org_id, refusal = _report_org(request, org_id)
+    if refusal is not None:
+        return refusal
     tracker = get_usage_tracker()
     result = await tracker.get_summary(org_id=org_id, days=days)
     return UsageSummaryResponse(**result)
@@ -2977,7 +3001,7 @@ async def router_recommend_stream(req: RouterRequest, request: Request):
 
             # Fire-and-forget: persist routing decision
             try:
-                org_id = request.headers.get("X-Organization-Id")
+                org_id = _resolve_org_id(request)
                 api_key_tier = request.headers.get("X-Api-Key-Tier")
                 baseline_model = alternatives[0].model_name if alternatives else None
                 baseline_cost_1m = (
