@@ -1,6 +1,6 @@
 # Architecture — LLM Pricing MCP Server
 
-**Version**: v1.99.1 | **Last updated**: 2026-12-23
+**Version**: v1.99.2 | **Last updated**: 2026-12-23
 
 Canonical internals reference. Release history lives in `static/whats-new/`, not here.
 
@@ -220,7 +220,7 @@ Checked in this order:
 message → react_loop (think → tool → observe; system_prompt per agent) → llm_backend (Anthropic | OpenAI, AGENT_LLM_PROVIDER;
         LLMResponse.usage summed into LoopResult.usage) → conversation store (SQLite if CONVERSATION_DB_PATH, else memory)
 ```
-- **PricingAgent** (`/agent/chat*`, `ask_agent`): anonymous, pricing-scoped, SSE streaming. `agent/tools.py` binds 27 of the 32 MCP tools; excludes `ask_agent`, `support_chat`, `get_telemetry`, `get_cache_stats`, `dispatch`. Org-scoped and operator-only tools refuse at runtime. Stored turns pass through `redact_alert_tokens()`.
+- **PricingAgent** (`/agent/chat*`, `ask_agent`): anonymous, pricing-scoped, SSE streaming. `agent/tools.py` binds 27 of the 32 MCP tools; excludes `ask_agent`, `support_chat`, `get_telemetry`, `get_cache_stats`, `dispatch`. Org-scoped and operator-only tools refuse at runtime. Stored turns pass through `redact_alert_tokens()`. Pricing and support conversations are separate; `sup-` ids belong to the support chat (v1.99.2).
 - **SupportAgent** (v1.84.0, `agent/support_agent.py`; `POST /support/chat`, `support_chat`): sibling sharing the LLM backend and conversation store, own `SUPPORT_SYSTEM_PROMPT`, RAG over `SUPPORT_DOCS` (`FAQ.md`, `MCP_QUICK_START.md`, `CLAUDE_INTEGRATION.md`) only. Turn pipeline: server-minted `sup-<uuid4>` conversation id (400 if malformed) → `_sanitize_input` → `redact_support_text` (keys, Stripe ids, alert tokens, 32+ char tokens → `[redacted]`; emails kept in the operator-only store) → `is_instruction_like` flag (advisory) → `support_enabled` → orchestrator store present (else fallback `ledger_unavailable`) → per-caller daily cap (`support_budget.py`) + `OrchestratorService.budget_gate('support_triage')` (else fallback `spend_cap`) → ReAct with per-request tools (`agent/support_tools.py`: `faq_search`, `get_plan_catalog`, public `get_all_pricing` / `estimate_cost` / `get_data_quality`, `get_my_account`, `escalate_to_owner`, `check_escalation`; the caller is baked in, no tool takes an org/customer/email argument) → cost from usage × catalogue price → `record_agent_spend` → redacted reply stored → `support.answer` action record. The deterministic fallback still escalates an explicit "talk to a human" / security report.
 - Identity: HTTP `_resolve_mcp_caller(request)`; MCP via ToolManager; the agent never reads `request.state`.
 

@@ -1064,7 +1064,7 @@ class AgentChatRequest(BaseModel):
     )
     conversation_id: Optional[str] = Field(
         None, max_length=128,
-        description="UUID of an existing conversation to continue (optional)"
+        description="Id of an earlier pricing conversation to continue (optional)"
     )
     autonomous: bool = Field(False, description="Run as autonomous multi-step task (no history)")
 
