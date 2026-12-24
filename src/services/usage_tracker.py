@@ -15,6 +15,8 @@ from typing import Any, Dict, List, Optional
 
 import aiosqlite
 
+from src.services.task_costs import EFFORT_LEVELS
+
 logger = logging.getLogger(__name__)
 
 
@@ -65,8 +67,8 @@ ON usage_events (org_id, request_id)
 _INSERT = """
 INSERT OR IGNORE INTO usage_events
     (org_id, recorded_at, occurred_at, provider, model_name, input_tokens, output_tokens,
-     cost_usd, request_id, session_id, is_estimated)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     cost_usd, request_id, session_id, is_estimated, cached_input_tokens, effort, task_finished)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 """
 
 _SUMMARY_TOTALS_QUERY = """
@@ -136,6 +138,97 @@ GROUP BY model_name, provider
 ORDER BY cost_usd DESC
 """
 
+# v1.99.0: one task is one session_id. A session counts when it was active in the window, and then
+# with everything it ever cost, so a task that started before the window is not reported too cheap.
+_TASK_SPEND_QUERY = """
+SELECT org_id, session_id, model_name, effort,
+       SUM(cost_usd) AS cost_usd, MAX(is_estimated) AS is_estimated
+FROM usage_events
+WHERE session_id IN (SELECT session_id FROM usage_events WHERE occurred_at >= ? {where_extra})
+AND input_tokens + output_tokens > 0
+{where_extra}
+GROUP BY org_id, session_id, model_name, effort
+"""
+
+_TASK_MARKS_QUERY = """
+SELECT org_id, session_id, task_finished
+FROM usage_events
+WHERE session_id IN (SELECT session_id FROM usage_events WHERE occurred_at >= ? {where_extra})
+AND task_finished IS NOT NULL
+{where_extra}
+ORDER BY id
+"""
+
+_ADDED_COLUMNS = (
+    "cached_input_tokens INTEGER NOT NULL DEFAULT 0",
+    "effort TEXT",
+    "task_finished INTEGER",   # NULL: nobody said whether the task finished
+)
+
+
+def usage_marks_error(
+    input_tokens: Optional[int], cached_input_tokens: Any = 0, effort: Any = None,
+    task_finished: Any = None, session_id: Any = None,
+) -> Optional[str]:
+    """Why these optional fields of a usage event can't be recorded, or None when they can."""
+    if isinstance(cached_input_tokens, bool) or not isinstance(cached_input_tokens, int) or cached_input_tokens < 0:
+        return "cached_input_tokens must be a non-negative integer"
+    if input_tokens is not None and cached_input_tokens > input_tokens:
+        return "cached_input_tokens is part of input_tokens, so it can't be larger"
+    if effort is not None and effort not in EFFORT_LEVELS:
+        return f"Unknown effort. Valid options: {list(EFFORT_LEVELS)}"
+    if task_finished is not None and not isinstance(task_finished, bool):
+        return "task_finished must be true or false"
+    if task_finished is not None and not session_id:
+        return "task_finished needs a session_id, which says which calls belong to the task"
+    return None
+
+
+def summarize_tasks(spend: List[Dict[str, Any]], marks: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """Cost per finished task, by the models and effort level the task used.
+
+    Failed attempts cost money too, so their spend counts towards the tasks that did finish. Tasks
+    nobody marked are only counted: guessing that they finished would make every model look cheaper.
+    """
+    finished = {(m["org_id"], m["session_id"]): bool(m["task_finished"]) for m in marks}   # the last mark wins
+    tasks: Dict[Any, Dict[str, Any]] = {}
+    for row in spend:
+        task = tasks.setdefault((row["org_id"], row["session_id"]),
+                                {"models": set(), "efforts": set(), "cost": 0.0, "estimated": False})
+        task["models"].add(row["model_name"])
+        if row["effort"]:
+            task["efforts"].add(row["effort"])
+        task["cost"] += row["cost_usd"]
+        task["estimated"] = task["estimated"] or bool(row["is_estimated"])
+
+    groups: Dict[Any, Dict[str, Any]] = {}
+    for key, task in tasks.items():
+        if key not in finished:
+            continue
+        efforts = task["efforts"]
+        effort = "mixed" if len(efforts) > 1 else next(iter(efforts), None)
+        models = tuple(sorted(task["models"]))
+        group = groups.setdefault((models, effort), {
+            "models": list(models), "effort": effort, "finished_tasks": 0, "unfinished_tasks": 0,
+            "total_cost_usd": 0.0, "has_estimated_usage": False,
+        })
+        group["finished_tasks" if finished[key] else "unfinished_tasks"] += 1
+        group["total_cost_usd"] += task["cost"]
+        group["has_estimated_usage"] = group["has_estimated_usage"] or task["estimated"]
+
+    rows = []
+    for group in groups.values():
+        done, total = group["finished_tasks"], group["total_cost_usd"]
+        rows.append({**group, "total_cost_usd": round(total, 6),
+                     "cost_per_finished_task_usd": round(total / done, 6) if done else None})
+    rows.sort(key=lambda r: (r["cost_per_finished_task_usd"] is None, r["cost_per_finished_task_usd"] or 0.0))
+    return {
+        "finished": sum(r["finished_tasks"] for r in rows),
+        "unfinished": sum(r["unfinished_tasks"] for r in rows),
+        "not_marked": sum(1 for key in tasks if key not in finished),
+        "by_model": rows,
+    }
+
 
 class UsageTrackerService:
     """Records caller-reported usage events to SQLite and reports per-org spend."""
@@ -166,6 +259,11 @@ class UsageTrackerService:
                 )
             except aiosqlite.OperationalError:
                 pass  # nosec B110 — column already exists, this is intentional
+            for column in _ADDED_COLUMNS:
+                try:
+                    await db.execute(f"ALTER TABLE usage_events ADD COLUMN {column}")
+                except aiosqlite.OperationalError:
+                    pass  # nosec B110 — column already exists, this is intentional
             await db.commit()
 
     async def list_events(self, org_id: str, limit: int = 100000) -> List[Dict[str, Any]]:
@@ -174,7 +272,8 @@ class UsageTrackerService:
             db.row_factory = aiosqlite.Row
             async with db.execute(
                 "SELECT id, org_id, recorded_at, occurred_at, provider, model_name, input_tokens, "
-                "output_tokens, cost_usd, request_id, session_id, is_estimated "
+                "output_tokens, cost_usd, request_id, session_id, is_estimated, cached_input_tokens, "
+                "effort, task_finished "
                 "FROM usage_events WHERE org_id = ? ORDER BY occurred_at, id LIMIT ?",
                 (org_id, limit),
             ) as cur:
@@ -200,6 +299,9 @@ class UsageTrackerService:
         request_id: Optional[str] = None,
         session_id: Optional[str] = None,
         is_estimated: bool = False,
+        cached_input_tokens: int = 0,
+        effort: Optional[str] = None,
+        task_finished: Optional[bool] = None,
     ) -> Dict[str, Any]:
         """Persist a usage event. Returns whether it was recorded or ignored as a duplicate.
 
@@ -222,6 +324,9 @@ class UsageTrackerService:
                 request_id,
                 session_id,
                 1 if is_estimated else 0,
+                cached_input_tokens,
+                effort,
+                None if task_finished is None else int(task_finished),
             ))
             await db.commit()
             duplicate = cursor.rowcount == 0 and request_id is not None
@@ -249,6 +354,11 @@ class UsageTrackerService:
                 by_model = [dict(r) for r in await cur.fetchall()]
             async with db.execute(_SUMMARY_BY_PROVIDER_QUERY.format(where_extra=where_extra), params) as cur:
                 by_provider = [dict(r) for r in await cur.fetchall()]
+            task_params = params + params[1:]   # the org filter appears twice
+            async with db.execute(_TASK_SPEND_QUERY.format(where_extra=where_extra), task_params) as cur:
+                spend = [dict(r) for r in await cur.fetchall()]
+            async with db.execute(_TASK_MARKS_QUERY.format(where_extra=where_extra), task_params) as cur:
+                marks = [dict(r) for r in await cur.fetchall()]
 
         estimated_request_count = totals["estimated_request_count"]
         return {
@@ -268,6 +378,7 @@ class UsageTrackerService:
                 {**row, "total_cost_usd": round(row["total_cost_usd"], 6)}
                 for row in by_provider
             ],
+            "tasks": summarize_tasks(spend, marks),
         }
 
     async def get_session_usage(
