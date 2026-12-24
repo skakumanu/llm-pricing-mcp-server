@@ -19,6 +19,7 @@ import time
 from datetime import datetime, timezone
 from typing import Any, Awaitable, Callable, Dict, List, Optional, Tuple
 
+from agent.conversation import SUPPORT_ID_PREFIX
 from src.services import billing_service as _billing
 from src.services import tiers as _tiers
 from src.services.support_budget import support_action
@@ -86,11 +87,14 @@ class AccountDataService:
         settings: Any,
         cancel_subscription: Optional[Callable[[str], Awaitable[Any]]] = None,
         orchestrator_getter: Optional[Callable[[], Any]] = None,
+        *,
+        price_alerts: Any,
     ) -> None:
         self.billing = billing
         self.usage = usage
         self.receipts = receipts
         self.budget_alerts = budget_alerts
+        self.price_alerts = price_alerts
         self.savings = savings
         self.provider_keys = provider_keys
         self.conversations = conversations
@@ -112,6 +116,7 @@ class AccountDataService:
         routing, t4 = _capped(await self.savings.list_routing(org, limit=cap + 1))
         feedback, t5 = _capped(await self.savings.list_feedback(org, limit=cap + 1))
         conversations, t6 = _capped(await self.conversations.list_for_org(org))
+        price_alerts, t7 = _capped(await self.price_alerts.list_for_org(org))
         provider_keys = await self.provider_keys.export_metadata(org)
         data = {
             "format_version": EXPORT_FORMAT_VERSION,
@@ -123,10 +128,12 @@ class AccountDataService:
             "budget_alerts": alerts,
             "routing_savings": routing,
             "routing_feedback": feedback,
-            "support_conversations": conversations,
+            "support_conversations": [c for c in conversations if c["id"].startswith(SUPPORT_ID_PREFIX)],
+            "pricing_conversations": [c for c in conversations if not c["id"].startswith(SUPPORT_ID_PREFIX)],
+            "price_alerts": price_alerts,
         }
         data["counts"] = {k: len(v) for k, v in data.items() if isinstance(v, list)}
-        data["truncated"] = any((t1, t2, t3, t4, t5, t6))
+        data["truncated"] = any((t1, t2, t3, t4, t5, t6, t7))
         await support_action(
             "billing.account_export", "exported", actor="customer", target=f"org:{org[:8]}",
             trigger="http:/billing/account/export", provenance=dict(data["counts"]),
@@ -188,7 +195,8 @@ class AccountDataService:
             ("dispatch_receipts", lambda: self.receipts.delete_org(org)),
             ("budget_alerts", lambda: self.budget_alerts.delete_org(org)),
             ("routing_savings", lambda: self.savings.delete_org(org)),
-            ("support_conversations", lambda: self.conversations.delete_for_org(org)),
+            ("price_alerts", lambda: self.price_alerts.delete_org(org)),
+            ("conversations", lambda: self.conversations.delete_for_org(org)),
             ("provider_keys", lambda: self.provider_keys.delete_all(org)),
         ]
         for name, step in steps:
@@ -224,7 +232,9 @@ class AccountDataService:
                         "escalations_scrubbed": escalations_scrubbed},
         )
         message = ("Your account and all of its data have been permanently deleted. This is irreversible. "
-                   "Your service key no longer works.")
+                   "Your service key no longer works. Price alerts and chats made without your key are not "
+                   "linked to the account: delete such an alert with its alert_token; such a chat is removed "
+                   "after its retention period.")
         if subscription_ended:
             message += " Your subscription has ended and no further charges will occur."
         if reference:
@@ -291,6 +301,7 @@ def build_account_data_service(settings: Any, cancel_subscription=None) -> Accou
     from src.services.billing_service import get_billing_service
     from src.services.budget_alerts import get_budget_alert_service
     from src.services.dispatch_receipts import get_dispatch_receipt_store
+    from src.services.pricing_alerts import get_pricing_alert_service
     from src.services.provider_key_store import get_provider_key_store
     from src.services.savings_tracker import get_savings_tracker
     from src.services.usage_tracker import get_usage_tracker
@@ -300,6 +311,7 @@ def build_account_data_service(settings: Any, cancel_subscription=None) -> Accou
             budget_alerts=get_budget_alert_service(), savings=get_savings_tracker(),
             provider_keys=get_provider_key_store(), conversations=get_conversation_store(),
             settings=settings, cancel_subscription=cancel_subscription,
+            price_alerts=get_pricing_alert_service(),
         )
     except RuntimeError as exc:
         raise AccountDataError(503, "service_unavailable", "Account data services are not ready") from exc

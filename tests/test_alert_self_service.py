@@ -38,7 +38,7 @@ from src.services.pricing_alerts import (  # noqa: E402
     PricingAlertService, redact_alert_tokens,
 )
 from src.services.telemetry import get_telemetry_service  # noqa: E402
-from mcp.caller import PUBLIC  # noqa: E402
+from mcp.caller import IDENTITY_AWARE, PUBLIC  # noqa: E402
 from mcp.tools.tool_manager import ToolManager  # noqa: E402
 
 client = TestClient(app)
@@ -820,7 +820,10 @@ class TestAC14ChatAgent:
 class TestAC16AC17DocsAndWording:
     def test_registry_has_31_with_19_public(self, env):
         assert len(env.tm.tools) == 32  # v1.84.0: + support_chat (identity-aware, not public)
-        assert len([n for n in env.tm.tools if env.tm.caller_access(n) == PUBLIC]) == 19
+        # v1.99.5: ask_agent and register_price_alert are open to everyone too, but see whose key was sent.
+        assert len([n for n in env.tm.tools if env.tm.caller_access(n) == PUBLIC]) == 17
+        assert {n for n in env.tm.tools if env.tm.caller_access(n) == IDENTITY_AWARE} == {
+            "support_chat", "ask_agent", "register_price_alert"}
 
     def test_mcp_descriptions(self, env):
         tools = {t["name"]: t for t in _rpc("tools/list").json()["result"]["tools"]}

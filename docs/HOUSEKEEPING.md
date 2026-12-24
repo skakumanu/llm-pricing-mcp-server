@@ -78,6 +78,7 @@ Additional to the five gates above; none of them is a deploy gate.
 |---|---|---|---|
 | `.github/workflows/codeql.yml` | PR to `develop`/`master`, weekly (Mondays 05:23 UTC), `workflow_dispatch` | CodeQL code scanning for Python; results in the Security tab | Triage alerts; fix or dismiss with a reason |
 | `.github/dependabot.yml` | Weekly | Version-update PRs for `pip` and `github-actions` against `develop`, minor and patch updates grouped into one PR per ecosystem; major bumps arrive as separate PRs | Review and merge like any PR (never auto-merged); keep `requirements.txt` and `pyproject.toml` in sync |
+| `.github/workflows/refresh-ip-countries.yml` | The 3rd of each month, `workflow_dispatch` | Rebuilds `data/ip_countries.bin.xz` and opens `ci/refresh-ip-countries-*` against `develop`; a failed check leaves the file alone | Read the share of changed addresses in the body, merge |
 | `.github/workflows/compliance-audit.yml` | Mondays 07:00 UTC (after price-audit), `workflow_dispatch` | Runs the repo-side checks (`scripts/compliance_repo_checks.py`: Dependabot, CodeQL, tracked files, replication check, checklist parser, version tests) and asks the service to run the weekly compliance audit with one `schedule` event; exits 0 without `ORCHESTRATOR_INTAKE_KEY` | Read the report on `/admin` (Compliance audit) or `GET /audit/reports/latest`; a failing check opens one approval in the queue |
 | GitHub secret-scanning push protection | On push | Blocks pushes containing secrets | A manual GitHub UI setting (launch checklist LC-17), not code |
 
@@ -164,7 +165,7 @@ Fixing a drift issue:
 | `mcp/` | MCP server, transport and `tools/` |
 | `agent/`, `rag/` | ReAct agent and its retrieval pipeline |
 | `static/` | Browser UI pages (incl. `whats-new/`, `api-docs/`, `mcp-setup/`) |
-| `data/` | Vendored price snapshot, `registry_models/`, `exchange_rates.json`, `quality_scores.json`, `speed_measurements.json`, `task_costs.json` |
+| `data/` | Vendored price snapshot, `registry_models/`, `exchange_rates.json`, `quality_scores.json`, `speed_measurements.json`, `task_costs.json`, `ip_countries.bin.xz` |
 | `scripts/` | Promotion, price-audit scripts, `sync_nav.py`, `sync_faq.py`, `sync_legal.py`, `check_replication.py`, `launch_checklist.py`, `quick_validate.py` (MCP STDIO smoke test) |
 | `npm/llm-pricing-mcp/` | npm wrapper, versioned separately |
 | `.claude/` | Phase agents, `/release-feature` skill, `release-feature.js` workflow |
