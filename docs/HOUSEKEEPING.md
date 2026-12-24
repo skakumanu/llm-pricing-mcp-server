@@ -81,6 +81,20 @@ Additional to the five gates above; none of them is a deploy gate.
 | `.github/workflows/compliance-audit.yml` | Mondays 07:00 UTC (after price-audit), `workflow_dispatch` | Runs the repo-side checks (`scripts/compliance_repo_checks.py`: Dependabot, CodeQL, tracked files, replication check, checklist parser, version tests) and asks the service to run the weekly compliance audit with one `schedule` event; exits 0 without `ORCHESTRATOR_INTAKE_KEY` | Read the report on `/admin` (Compliance audit) or `GET /audit/reports/latest`; a failing check opens one approval in the queue |
 | GitHub secret-scanning push protection | On push | Blocks pushes containing secrets | A manual GitHub UI setting (launch checklist LC-17), not code |
 
+## Weekly speed test
+
+`.github/workflows/speed-test.yml` runs Tuesdays 15:00 UTC (or `workflow_dispatch`) and is skipped until it is switched on. It spends money.
+
+1. Make a separate API key for this test with each provider to time, and set a spending limit there too.
+2. In the repository's Actions settings, add each key as a secret: `SPEED_TEST_ANTHROPIC_API_KEY`, `SPEED_TEST_OPENAI_API_KEY`, `SPEED_TEST_GOOGLE_API_KEY`, `SPEED_TEST_DEEPSEEK_API_KEY`, `SPEED_TEST_MISTRAL_API_KEY`, `SPEED_TEST_XAI_API_KEY`. A provider without one is skipped, and the server's own keys are never used.
+3. Add the variable `SPEED_TEST_MONTHLY_LIMIT_USD`, above 0 and at most 10.
+
+- `python scripts/measure_speeds.py` lists the models and the highest possible cost, and sends nothing.
+- Each run may spend a fifth of the limit, and a sixth run in a month is refused. The highest possible cost of a request is set aside before it is sent.
+- Merge its PR (`ci/speed-test-*`) after reading the speeds in the body: low-latency recommendations can change.
+- Add a new model to `MODELS` in the script by hand.
+- To switch it off, delete the variable. Speeds go back to estimates after 35 days.
+
 ## Weekly price-audit PRs
 
 `.github/workflows/price-audit.yml` runs Mondays 06:00 UTC (or `workflow_dispatch`).
@@ -150,7 +164,7 @@ Fixing a drift issue:
 | `mcp/` | MCP server, transport and `tools/` |
 | `agent/`, `rag/` | ReAct agent and its retrieval pipeline |
 | `static/` | Browser UI pages (incl. `whats-new/`, `api-docs/`, `mcp-setup/`) |
-| `data/` | Vendored price snapshot, `registry_models/`, `exchange_rates.json`, `quality_scores.json` |
+| `data/` | Vendored price snapshot, `registry_models/`, `exchange_rates.json`, `quality_scores.json`, `speed_measurements.json` |
 | `scripts/` | Promotion, price-audit scripts, `sync_nav.py`, `sync_faq.py`, `sync_legal.py`, `check_replication.py`, `launch_checklist.py`, `quick_validate.py` (MCP STDIO smoke test) |
 | `npm/llm-pricing-mcp/` | npm wrapper, versioned separately |
 | `.claude/` | Phase agents, `/release-feature` skill, `release-feature.js` workflow |

@@ -862,7 +862,8 @@ function renderResults(models) {
     const thr = perf.throughput;
     const lat = perf.latency_ms;
     const speedMeasured = perf.speed_source_kind === "measured";
-    const estLabel = speedMeasured ? "" : " (estimate)";
+    const estLabel = !speedMeasured ? " (estimate)"
+      : perf.speed_measurement ? ` (${perf.speed_measurement.tests} tests, ${perf.speed_measurement.measured_on})` : "";
 
     const card = document.createElement("div");
     card.className = "model-card" + (isCheapest ? " best-cost" : "");

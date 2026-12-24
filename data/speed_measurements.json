@@ -1,0 +1,4 @@
+{
+ "method": "Median of up to five short requests a week, one at a time, from a GitHub-hosted machine. latency_ms is the wait for the first word of the answer. throughput is billed output tokens per second over the whole answer, waiting included.",
+ "measurements": {}
+}

@@ -63,6 +63,14 @@ All caches are in-memory and per process. The aggregator is a singleton, so REST
 
 - Pricing history snapshots go to `pricing_history.db` every `PRICING_SNAPSHOT_INTERVAL_HOURS` (default 6).
 
+## Weekly speed test
+
+`.github/workflows/speed-test.yml`, Tuesdays 15:00 UTC, **off by default because it spends money**. `scripts/measure_speeds.py` sends five short requests to each model it lists and opens a PR with `data/speed_measurements.json`. Switching it on: [HOUSEKEEPING.md](HOUSEKEEPING.md#weekly-speed-test).
+
+- `latency_ms`: median wait for the first word of the answer. `throughput`: median billed output tokens per second over the whole answer, waiting included.
+- A model needs three good tests. A measurement is served as `measured` for 35 days, then the model goes back to its estimate.
+- The server only reads the file. It never times a model, whatever keys it has.
+
 ## Weekly price audit
 
 `.github/workflows/price-audit.yml`, Mondays 06:00 UTC. Each job opens a PR against `develop` only when something changed.
