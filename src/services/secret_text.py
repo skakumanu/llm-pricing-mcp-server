@@ -38,7 +38,7 @@ _KNOWN_SHAPES = (
 # https://name:password@host -> the password only.
 _ADDRESS_PASSWORD_RE = re.compile(r"(?P<head>[a-z][a-z0-9+.-]{1,20}://[^\s/:@]{0,200}:)[^\s/@]{1,200}(?=@)", re.IGNORECASE)
 
-_PASSWORD_LABEL = r"pass(?:word|wd|phrase|code)|pwd"
+_PHRASE_LABEL = r"pass(?:word|wd|phrase|code)|pwd"
 _KEY_LABEL = (r"(?:api|access|secret|private|service|account|auth|subscription|client)[ _-]?(?:access[ _-]?)?"
               r"(?:key|token|secret)s?|secret|credentials?")
 _QUOTE = r"[\"'`]?"
@@ -48,9 +48,9 @@ _VALUE = r"(?P<value>[^\s\"'`,;<>]{%d,})"
 _START = r"(?<![A-Za-z0-9])"  # DB_PASSWORD and x-api-key count: the label may follow _ or -
 
 # "password: x", "password = x" and "password is x", unless x is a word that only talks about the password.
-_PASSWORD_SET_RE = re.compile(rf"{_START}(?P<head>(?:{_PASSWORD_LABEL}){_SET})" + _VALUE % 3, re.IGNORECASE)
+_PASSWORD_SET_RE = re.compile(rf"{_START}(?P<head>(?:{_PHRASE_LABEL}){_SET})" + _VALUE % 3, re.IGNORECASE)
 _PASSWORD_IS_RE = re.compile(
-    rf"\b(?P<head>(?:{_PASSWORD_LABEL})\s{{1,5}}(?:is|was)\s{{0,5}}:?\s{{0,5}}{_QUOTE})" + _VALUE % 3, re.IGNORECASE)
+    rf"\b(?P<head>(?:{_PHRASE_LABEL})\s{{1,5}}(?:is|was)\s{{0,5}}:?\s{{0,5}}{_QUOTE})" + _VALUE % 3, re.IGNORECASE)
 _NOT_A_PASSWORD = frozenset(
     "a also always an and any at being can changed compromised correct different do does encrypted expired "
     "fine for forgotten good hashed hidden how i ignored in incorrect invalid it kept leaked long lost "
