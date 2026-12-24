@@ -5,6 +5,9 @@ import uuid
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Tuple, Union
 
+# Ids of support conversations start with this; the pricing chat's own ids never do.
+SUPPORT_ID_PREFIX = "sup-"
+
 
 @dataclass
 class Turn:
