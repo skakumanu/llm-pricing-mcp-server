@@ -8,9 +8,8 @@ and ``POST /router/recommend`` — ``ModelRouter.get_optimal_model()`` itself
 is untouched, so ``POST /router/recommend/stream`` and ``/v1/chat/completions``
 are unaffected.
 
-This follows the same TTL-cache shape as the two existing precedents in this
-codebase — ``DataFetcher.fetch_with_cache`` (src/services/data_fetcher.py)
-and ``benchmark_service._hf_cache`` — but applies it to the routing
+This follows the same TTL-cache shape as ``DataFetcher.fetch_with_cache``
+(src/services/data_fetcher.py), but applies it to the routing
 *decision* itself rather than an underlying data fetch. Each call site
 (the ``recommend_model`` tool, the ``/router/recommend`` endpoint) owns its
 own ``RecommendationCache`` instance, so a cache hit in one never leaks into

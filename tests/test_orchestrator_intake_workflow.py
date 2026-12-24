@@ -138,6 +138,6 @@ class TestPriceAuditReportRun:
         text = str(report["steps"])
         for job in others:
             assert f"needs.{job}.result" in text
-        # Six jobs that end in human-merged PRs or an issue, plus the read-only
+        # Seven jobs that end in human-merged PRs or an issue, plus the read-only
         # newest-models check (v1.92.0).
-        assert len(others) == 7 and "newest-models" in others
+        assert len(others) == 8 and {"newest-models", "refresh-quality-scores"} <= set(others)

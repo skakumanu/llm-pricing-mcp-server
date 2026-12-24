@@ -80,12 +80,14 @@ class TestDeploymentWiring:
         text = (project_root / "fly.toml").read_text(encoding="utf-8")
         assert 'PRICE_SNAPSHOT_PATH = "/app/vendored/data/model_prices_snapshot.json"' in text
         assert 'REGISTRY_MODELS_DIR = "/app/vendored/data/registry_models"' in text
+        assert 'QUALITY_SCORES_PATH = "/app/vendored/data/quality_scores.json"' in text
 
     def test_vendored_paths_match_the_repo_layout(self):
         # The fly.toml paths are /app/vendored/data/<relative repo path>; those relative paths must exist.
         assert (project_root / "data" / "model_prices_snapshot.json").is_file()
         assert (project_root / "data" / "registry_models").is_dir()
+        assert (project_root / "data" / "quality_scores.json").is_file()
 
     def test_settings_are_documented(self):
         env_example = (project_root / ".env.example").read_text(encoding="utf-8")
-        assert "PRICE_SNAPSHOT_PATH" in env_example and "REGISTRY_MODELS_DIR" in env_example
+        assert all(k in env_example for k in ("PRICE_SNAPSHOT_PATH", "REGISTRY_MODELS_DIR", "QUALITY_SCORES_PATH"))

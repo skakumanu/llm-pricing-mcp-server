@@ -1,6 +1,6 @@
 # Architecture — LLM Pricing MCP Server
 
-**Version**: v1.95.1 | **Last updated**: 2026-12-23
+**Version**: v1.96.0 | **Last updated**: 2026-12-23
 
 Canonical internals reference. Release history lives in `static/whats-new/`, not here.
 
@@ -52,7 +52,7 @@ FastAPI service that aggregates LLM pricing from 30 providers (600+ models) and 
 └───────┬──────────────────────────────────────────────────────────────┘
 ┌───────▼──────────────────────────────────────────────────────────────┐
 │ External: provider pricing/model APIs · reference price registry ·   │
-│ Stripe · Hugging Face (benchmarks) · agent LLM · 9 dispatch          │
+│ Stripe · agent LLM · 9 dispatch                                      │
 │ inference APIs (caller-keyed, httpx only)                            │
 └──────────────────────────────────────────────────────────────────────┘
 ```
@@ -84,7 +84,7 @@ src/
                             left out of every pick unless include_restricted or named (v1.95.0)
     model_names.py          matches a maker's model name through host prefixes, dates and revisions
     recommendation_cache.py ~5 min decision cache + hit/miss stats
-    benchmark_service.py    quality scores: static table + HF fallback
+    benchmark_service.py    quality scores from data/quality_scores.json (Epoch Capabilities Index / 2), each with its source
     task_profiles.py, portfolio_optimizer.py, token_counter.py, session_recommendation.py, quality_tradeoff_caveat.py
     pricing_history.py      snapshots + routing feedback tables
     savings_tracker.py, usage_tracker.py, budget_alerts.py   router savings, actual usage, spend alerts (+hard_stop)
@@ -135,6 +135,7 @@ static/                     21 UI pages (see Design System); landing/ is served 
 data/
   model_prices_snapshot.json  vendored registry snapshot (weekly refresh PR)
   exchange_rates.json         vendored USD rate table (weekly refresh PR)
+  quality_scores.json         Epoch Capabilities Index per model, CC BY 4.0 (weekly refresh PR)
   registry_models/<slug>.json registry-sourced models per provider (written only by pickup script)
 scripts/                    weekly audit scripts, validate_price_snapshot.py, sync_nav.py, sync_faq.py,
                             sync_legal.py (docs/legal → legal pages, --check, --placeholders),
@@ -355,7 +356,7 @@ Pages: `/` (landing), `/chat` (Pricing | Support toggle; the optional service ke
 - All `.db` files are gitignored and live on the Fly volume (`/app/data`). `billing.db`, `pricing_history.db`, `orchestrator.db` and `conversations.db` are replicated continuously to S3-compatible storage by Litestream (v1.86.0; `litestream.yml`, restore in `docs/DEPLOYMENT.md`); `scripts/check_replication.py` fails the build if a new `*_db_path` database is not on the volume and in `litestream.yml`. The mount hides the image's
   `data/` tree, so the registry snapshot, registry-sourced model files and exchange-rate table are read
   from the Dockerfile's copy under `/app/vendored` (`PRICE_SNAPSHOT_PATH`, `REGISTRY_MODELS_DIR`,
-  `EXCHANGE_RATES_PATH`; startup logs the registry-sourced model count, v1.84.1).
+  `EXCHANGE_RATES_PATH`, `QUALITY_SCORES_PATH`; startup logs the registry-sourced model count, v1.84.1).
 - Never stored anywhere: prompts/completions, provider keys in plaintext, IPs, request headers.
 
 ---
@@ -453,6 +454,7 @@ issues labeled · PR opened (same repo, develop) · push master · workflow_disp
 | `pickup_registry_models.py` | adds/re-syncs registry-sourced models (five hosts, Anthropic, Google); never edits `*_pricing.py` |
 | `check_newest_models.py` | read-only; fails the run when Anthropic's or Google's newest model is not listed, warns for OpenAI and xAI and for who-can-use-it entries older than 90 days |
 | `refresh_exchange_rates.py` | refreshes `exchange_rates.json`; any failed check leaves it untouched |
+| `refresh_quality_scores.py` | refreshes `quality_scores.json` from Epoch AI; any failed check leaves it untouched |
 
 ### npm publishing (`npm-publish.yml`)
 - Trusted Publishing via OIDC (`id-token: write`); no token secret exists.

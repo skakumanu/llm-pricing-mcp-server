@@ -10,6 +10,7 @@ from src import __version__
 # unknown .env key (a typo such as MCP_APIKEY) still fails loudly under extra="forbid".
 RETIRED_ENV_KEYS = frozenset({
     "anyscale_api_key",  # v1.81.2: provider retired
+    "benchmark_cache_ttl_hours",  # v1.96.0: quality scores are no longer fetched at run time
 })
 
 
@@ -131,9 +132,6 @@ class Settings(BaseSettings):
     pricing_history_db_path: str = "pricing_history.db"
     pricing_snapshot_interval_hours: int = 6     # how often to snapshot live prices
 
-    # Benchmark / quality scores
-    benchmark_cache_ttl_hours: int = 24     # how long to cache HF leaderboard scores
-
     # Agent / RAG
     agent_llm_provider: str = "anthropic"        # "anthropic" | "openai"
     agent_model: str = "claude-sonnet-4-6"       # model name for the chosen provider
@@ -148,6 +146,7 @@ class Settings(BaseSettings):
     currency_detection_enabled: bool = True     # False = never infer a country from the IP
     geo_lookup_timeout_seconds: float = 1.0     # request-path cap on the IP -> country lookup
     exchange_rates_path: Optional[str] = None   # override for data/exchange_rates.json
+    quality_scores_path: Optional[str] = None   # override for data/quality_scores.json
     # v1.84.1: on Fly the volume mount at /app/data shadows the image's data/ directory, so
     # the vendored registry snapshot and the registry-sourced model files are read from the
     # copy the Dockerfile places under /app/vendored (paths set in fly.toml). Unset = repo paths.
