@@ -1,0 +1,95 @@
+name: Speed test
+
+# v1.97.0 — times five short requests to each model listed in scripts/measure_speeds.py and opens a PR
+# with data/speed_measurements.json. THIS SPENDS MONEY, so it is off until the owner switches it on:
+#
+#   1. repository variable SPEED_TEST_MONTHLY_LIMIT_USD: the most to spend in a month, up to 10.
+#      Unset, the job is skipped.
+#   2. repository secrets SPEED_TEST_<PROVIDER>_API_KEY: one key made for this test per provider to
+#      time. Providers without one are skipped. No other key in this repository or on the server is used.
+#
+# To switch it off, delete the variable. The script gives each run a fifth of the limit and refuses a
+# sixth run in a month; a re-run of an earlier run is skipped, because it would not be counted.
+
+on:
+  schedule:
+    - cron: "0 15 * * 2"  # Tuesdays 15:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: speed-test
+  cancel-in-progress: false
+
+jobs:
+  measure:
+    if: vars.SPEED_TEST_MONTHLY_LIMIT_USD != '' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      actions: read         # count this month's runs
+      contents: write       # push the branch
+      pull-requests: write  # open the PR
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: develop  # PR targets develop; branch from it
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pytest
+      - name: Count this month's runs
+        id: runs
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          COUNT=$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/workflows/speed-test.yml/runs" \
+            -f created=">=$(date -u +%Y-%m-01)" -f per_page=100 \
+            --jq '[.workflow_runs[] | select(.conclusion != "skipped")] | length')
+          echo "count=$COUNT" >> "$GITHUB_OUTPUT"
+      - name: Time the models
+        env:
+          SPEED_TEST_MONTHLY_LIMIT_USD: ${{ vars.SPEED_TEST_MONTHLY_LIMIT_USD }}
+          SPEED_TEST_ANTHROPIC_API_KEY: ${{ secrets.SPEED_TEST_ANTHROPIC_API_KEY }}
+          SPEED_TEST_OPENAI_API_KEY: ${{ secrets.SPEED_TEST_OPENAI_API_KEY }}
+          SPEED_TEST_GOOGLE_API_KEY: ${{ secrets.SPEED_TEST_GOOGLE_API_KEY }}
+          SPEED_TEST_DEEPSEEK_API_KEY: ${{ secrets.SPEED_TEST_DEEPSEEK_API_KEY }}
+          SPEED_TEST_MISTRAL_API_KEY: ${{ secrets.SPEED_TEST_MISTRAL_API_KEY }}
+          SPEED_TEST_XAI_API_KEY: ${{ secrets.SPEED_TEST_XAI_API_KEY }}
+          RUNS: ${{ steps.runs.outputs.count }}
+        run: |
+          set -o pipefail
+          python scripts/measure_speeds.py --run --runs-this-month "$RUNS" | tee /tmp/speeds.txt
+          cat /tmp/speeds.txt >> "$GITHUB_STEP_SUMMARY"
+      - name: Prove the app still reads the new file
+        run: python -m pytest tests/test_speed_measurements.py -q
+      - name: Open a PR with the new speeds
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if git diff --quiet -- data/speed_measurements.json; then
+            echo "No new measurement, nothing to propose."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          BRANCH="ci/speed-test-$(date +%Y%m%d)-$GITHUB_RUN_ID"
+          git checkout -b "$BRANCH"
+          git add data/speed_measurements.json
+          git commit -m "chore(speed): weekly speed measurements"
+          git push origin "$BRANCH"
+          {
+            printf 'Measured by `scripts/measure_speeds.py`. Only `data/speed_measurements.json` changes. Low-latency recommendations can change with it.\n\n'
+            cat /tmp/speeds.txt
+          } > /tmp/pr_body.md
+          gh pr create \
+            --title "chore(speed): weekly speed measurements" \
+            --body-file /tmp/pr_body.md \
+            --base develop \
+            --head "$BRANCH" \
+            || echo "gh pr create blocked — branch '$BRANCH' was pushed; open the PR manually."
