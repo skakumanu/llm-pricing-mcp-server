@@ -1,6 +1,6 @@
 # Architecture — LLM Pricing MCP Server
 
-**Version**: v1.99.5 | **Last updated**: 2026-12-24
+**Version**: v1.99.6 | **Last updated**: 2026-12-24
 
 Canonical internals reference. Release history lives in `static/whats-new/`, not here.
 
@@ -123,6 +123,7 @@ src/
     secret_text.py          keys and passwords in chat text -> [redacted], for the model and for storage (v1.99.3)
     log_privacy.py          what the activity log holds: no lines from the HTTP client library, request lines without
                             the caller's address, caller_tag() for refused requests (v1.99.3)
+    ip_country.py           which country an address belongs to, from data/ip_countries.bin.xz; nothing is sent (v1.99.6)
     whats_new.py            What's New release-record parser (moved from scripts/release_notes_from_whats_new.py, which stays the CLI shim)
     launch_checklist.py     parser/validator for docs/LAUNCH_CHECKLIST.md (moved from scripts/ in v1.88.0: the image has no scripts/)
     ide_pricing.py, telemetry.py, geolocation.py, data_fetcher.py, data_sources.py, deployment.py
@@ -140,6 +141,7 @@ static/                     21 UI pages (see Design System); landing/ is served 
 data/
   model_prices_snapshot.json  vendored registry snapshot (weekly refresh PR)
   exchange_rates.json         vendored USD rate table (weekly refresh PR)
+  ip_countries.bin.xz         country of every address range, public domain (monthly refresh PR)
   quality_scores.json         Epoch Capabilities Index per model, CC BY 4.0 (weekly refresh PR)
   speed_measurements.json     speeds from our own test, empty until it is switched on (speed-test.yml PR)
   task_costs.json             published test results, entered by hand from the page they cite
@@ -253,13 +255,13 @@ message → react_loop (think → tool → observe; system_prompt per agent) →
 - Stored tiers change only through Stripe events; the support agent and the owner queue never write a tier.
 
 ### Local currency
-- One dependency, `resolve_request_locale`: currency query > `X-Currency` > country query > `X-Country` > platform geo header > IP lookup (1 s) > USD.
+- One dependency, `resolve_request_locale`: currency query > `X-Currency` > country query > `X-Country` > platform geo header > the country listed for the IP > USD.
 - Unsupported explicit currency → 400 `unsupported_currency`.
 - Conversion runs on per-request `model_copy()`s; `local_*` fields are omitted when nothing is stated or detected.
 - MCP tools take explicit `currency`/`country` only (no detection).
 - Responses send `Vary` on the locale headers; a detected locale is `Cache-Control: private`.
 - Rates: `data/exchange_rates.json`, read-only at request time, flagged stale after 7 days.
-- Privacy: the IP resolves a country transiently; never stored, logged or echoed.
+- Country table: `data/ip_countries.bin.xz`, read into memory at startup (about 5 MB per process). The IP is looked up there and goes nowhere else; never stored, logged or echoed (v1.99.6).
 
 ### Dispatch gateway
 ```
@@ -364,7 +366,7 @@ Pages: `/` (landing), `/chat` (Pricing | Support toggle; the optional service ke
 - All `.db` files are gitignored and live on the Fly volume (`/app/data`). `billing.db`, `pricing_history.db`, `orchestrator.db` and `conversations.db` are replicated continuously to S3-compatible storage by Litestream (v1.86.0; `litestream.yml`, restore in `docs/DEPLOYMENT.md`); `scripts/check_replication.py` fails the build if a new `*_db_path` database is not on the volume and in `litestream.yml`. The mount hides the image's
   `data/` tree, so the registry snapshot, registry-sourced model files and exchange-rate table are read
   from the Dockerfile's copy under `/app/vendored` (`PRICE_SNAPSHOT_PATH`, `REGISTRY_MODELS_DIR`,
-  `EXCHANGE_RATES_PATH`, `QUALITY_SCORES_PATH`, `SPEED_MEASUREMENTS_PATH`, `TASK_COSTS_PATH`; startup logs the registry-sourced model count, v1.84.1).
+  `EXCHANGE_RATES_PATH`, `QUALITY_SCORES_PATH`, `SPEED_MEASUREMENTS_PATH`, `TASK_COSTS_PATH`, `IP_COUNTRIES_PATH`; startup logs the registry-sourced model count, v1.84.1).
 - Never stored anywhere: prompts/completions, provider keys in plaintext, IPs, request headers.
 
 ---
@@ -446,6 +448,7 @@ push to master → sync-develop.yml opens a ci/sync-develop-* PR if develop lags
 push to master touching npm/llm-pricing-mcp/** → npm-publish.yml
 push to master touching server.json            → mcp-registry-publish.yml
 weekly → price-audit.yml (human-merged PRs) → report-run posts one schedule event to the orchestrator
+monthly (the 3rd) → refresh-ip-countries.yml (human-merged PR)
 weekly (Mon 07:00 UTC) → compliance-audit.yml: repo-checks job → report-run posts one `compliance-audit.requested` schedule event
 issues labeled · PR opened (same repo, develop) · push master · workflow_dispatch(run_id)
   → orchestrator-intake.yml: POST /orchestrator/events → GET …/actions?executor=github → comment upsert → POST …/result

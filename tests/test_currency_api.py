@@ -1,8 +1,8 @@
 """REST locale resolution (v1.76.0): the six in-scope endpoints, /locale, /currency/rates.
 
-Offline by construction: the only network-touching path (IP geolocation) is
-monkeypatched, and a request from the test client carries no public IP so no
-lookup is attempted unless a test supplies a forwarded address.
+The IP lookup is monkeypatched where a test needs a certain answer, and a request
+from the test client carries no public IP, so no country is detected unless a
+test supplies a forwarded address.
 """
 import json
 import logging
@@ -113,8 +113,8 @@ def geo(monkeypatch):
     """
     def install(result=None, raise_exc=None, raise_times=None):
         """``raise_times=N`` raises only for the first N PUBLIC_IP lookups, then returns ``result``."""
-        async def fake(ip_address, timeout=5.0):
-            fake.calls.append((ip_address, timeout))
+        async def fake(ip_address):
+            fake.calls.append(ip_address)
             if GeolocationService._is_private_ip(ip_address):
                 return {"country": "Private Network", "country_code": "PRIVATE"}
             if ip_address != PUBLIC_IP:
@@ -300,15 +300,18 @@ class TestDetection:
         r = client.post("/cost-estimate", json=ESTIMATE, headers={"Fly-Client-IP": PUBLIC_IP})
         assert r.json()["currency"] == "USD" and "currency_conversion" not in r.json()
 
-    def test_lookup_timeout_is_the_configured_one(self, client, geo, monkeypatch):
-        """The telemetry middleware looks up first (default timeout); when that fails the
-        request-path retry uses the short configured cap and still resolves the currency."""
+    def test_a_failed_lookup_is_tried_again_for_the_currency(self, client, geo):
+        """The telemetry middleware looks up first; when that fails the request-path lookup still
+        resolves the currency."""
         fake = geo(result={"country": "Germany", "country_code": "DE"},
-                   raise_exc=RuntimeError("flaky upstream"), raise_times=1)
-        monkeypatch.setattr(main_module.settings, "geo_lookup_timeout_seconds", 0.25)
+                   raise_exc=RuntimeError("no table"), raise_times=1)
         r = client.get("/locale", headers={"Fly-Client-IP": PUBLIC_IP})
         assert r.json()["currency"] == "EUR"
-        assert fake.calls == [(PUBLIC_IP, 5.0), (PUBLIC_IP, 0.25)]
+        assert fake.calls == [PUBLIC_IP, PUBLIC_IP]
+
+    def test_the_real_table_gives_the_currency(self, client):
+        r = client.get("/locale", headers={"Fly-Client-IP": "193.0.6.139"})  # Amsterdam, since the 1990s
+        assert (r.json()["country"], r.json()["currency"], r.json()["source"]) == ("NL", "EUR", "ip")
 
     def test_fly_client_ip_beats_a_client_prepended_forwarded_hop(self, client, geo):
         """Only the trusted address is ever geolocated: a spoofed X-Forwarded-For first hop
@@ -317,8 +320,8 @@ class TestDetection:
         r = client.get("/locale", headers={"X-Forwarded-For": f"{OTHER_PUBLIC_IP}, 10.0.0.1",
                                            "Fly-Client-IP": PUBLIC_IP})
         assert r.json()["country"] == "DE" and r.json()["source"] == "ip"
-        assert fake.calls == [(PUBLIC_IP, 5.0)]
-        assert all(ip != OTHER_PUBLIC_IP for ip, _ in fake.calls)
+        assert fake.calls == [PUBLIC_IP]
+        assert all(ip != OTHER_PUBLIC_IP for ip in fake.calls)
 
     def test_detected_country_sets_private_cache_and_echoes_only_the_code(self, client, geo, caplog):
         geo(result={"country": "Germany", "country_code": "DE", "city": "Berlin"})
@@ -360,9 +363,9 @@ class TestDetection:
         for addr in ("10.1.2.3", "192.168.0.9", "127.0.0.1", "unknown", "testclient", "::1", RESERVED_IP):
             r = client.get("/locale", headers={"Fly-Client-IP": addr, "X-Forwarded-For": addr})
             assert r.json()["currency"] == "USD", addr
-        # the telemetry middleware may still call the stub with the raw header (default
-        # timeout); the request-path resolver never passed such an address its short cap
-        assert all(timeout == 5.0 for _, timeout in fake.calls)
+        # the telemetry middleware may still call the stub with the raw header; the
+        # request-path resolver never looks such an address up a second time
+        assert len(fake.calls) <= 7
 
     def test_detection_can_be_disabled(self, client, geo, monkeypatch):
         geo(result={"country": "Germany", "country_code": "DE"})
@@ -375,7 +378,7 @@ class TestDetection:
         fake = geo(result={"country": "Japan", "country_code": "JP"})
         r = client.get("/locale", headers={"X-Forwarded-For": PUBLIC_IP})
         assert r.json()["currency"] == "JPY" and r.json()["source"] == "ip"
-        assert fake.calls == [(PUBLIC_IP, 5.0)]
+        assert fake.calls == [PUBLIC_IP]
 
 
 class TestPrecedence:

@@ -11,6 +11,7 @@ from src import __version__
 RETIRED_ENV_KEYS = frozenset({
     "anyscale_api_key",  # v1.81.2: provider retired
     "benchmark_cache_ttl_hours",  # v1.96.0: quality scores are no longer fetched at run time
+    "geo_lookup_timeout_seconds",  # v1.99.6: an address's country comes from a table on the server
 })
 
 
@@ -142,9 +143,9 @@ class Settings(BaseSettings):
     rag_use_embeddings: bool = False            # True = use OpenAI embeddings; False = TF-IDF
 
     # Local currency (v1.76.0). Detection is best-effort and only ever reads the
-    # request's IP transiently; the rate table is vendored (never fetched per request).
+    # request's IP transiently; the rate and country tables are vendored (nothing is fetched per request).
     currency_detection_enabled: bool = True     # False = never infer a country from the IP
-    geo_lookup_timeout_seconds: float = 1.0     # request-path cap on the IP -> country lookup
+    ip_countries_path: Optional[str] = None     # override for data/ip_countries.bin.xz
     exchange_rates_path: Optional[str] = None   # override for data/exchange_rates.json
     quality_scores_path: Optional[str] = None   # override for data/quality_scores.json
     speed_measurements_path: Optional[str] = None   # override for data/speed_measurements.json
