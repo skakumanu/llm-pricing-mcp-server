@@ -120,7 +120,7 @@ from pydantic import BaseModel, Field  # noqa: E402
 from src.services.pricing_aggregator import (  # noqa: E402
     PROVIDER_COUNT, PricingAggregatorService, get_pricing_aggregator, offers_by_name,
 )
-from src.services.cost_calculator import compute_token_cost, rank_offers  # noqa: E402
+from src.services.cost_calculator import compute_usage_cost, rank_offers  # noqa: E402
 from src.services.base_provider import registry_models_inventory  # noqa: E402
 from src.services.model_access import is_restricted  # noqa: E402
 from src.services.price_oracle import get_price_oracle  # noqa: E402
@@ -2589,12 +2589,7 @@ async def record_usage(req: UsageEventRequest, request: Request):
             detail=f"Model '{req.model_name}' not found. Please check the /pricing endpoint for available models."
         )
 
-    cost_usd = compute_token_cost(
-        model_pricing.cost_per_input_token,
-        model_pricing.cost_per_output_token,
-        req.input_tokens,
-        req.output_tokens,
-    ).total_cost
+    cost_usd = compute_usage_cost(model_pricing, req.input_tokens, req.output_tokens, req.cached_input_tokens)
     org_id = _resolve_org_id(request)
     tracker = get_usage_tracker()
     result = await tracker.record_event(
@@ -2607,6 +2602,9 @@ async def record_usage(req: UsageEventRequest, request: Request):
         occurred_at=req.occurred_at,
         request_id=req.request_id,
         session_id=req.session_id,
+        cached_input_tokens=req.cached_input_tokens,
+        effort=req.effort,
+        task_finished=req.task_finished,
     )
     get_telemetry_service().track_feature_usage("usage_ingestion")
 
@@ -2626,6 +2624,8 @@ async def record_usage(req: UsageEventRequest, request: Request):
         cost_usd=round(cost_usd, 6),
         org_id=org_id,
         session_id=req.session_id,
+        effort=req.effort,
+        task_finished=req.task_finished,
     )
 
 
@@ -2652,9 +2652,8 @@ async def record_usage_batch(req: UsageBatchRequest, request: Request):
             errors.append(f"Model '{event.model_name}' not found")
             continue
 
-        cost_usd = (
-            event.input_tokens * model_pricing.cost_per_input_token
-            + event.output_tokens * model_pricing.cost_per_output_token
+        cost_usd = compute_usage_cost(
+            model_pricing, event.input_tokens, event.output_tokens, event.cached_input_tokens
         )
         result = await tracker.record_event(
             provider=model_pricing.provider,
@@ -2666,6 +2665,9 @@ async def record_usage_batch(req: UsageBatchRequest, request: Request):
             occurred_at=event.occurred_at,
             request_id=event.request_id,
             session_id=event.session_id,
+            cached_input_tokens=event.cached_input_tokens,
+            effort=event.effort,
+            task_finished=event.task_finished,
         )
         if result["duplicate"]:
             duplicates += 1
@@ -2693,6 +2695,7 @@ async def record_usage_batch(req: UsageBatchRequest, request: Request):
 
 @app.get("/usage/summary", response_model=UsageSummaryResponse, tags=["Usage"])
 async def usage_summary(
+    request: Request,
     org_id: Optional[str] = Query(None, description="Filter by organisation ID"),
     days: int = Query(30, ge=1, le=365, description="Look-back window in days"),
 ):
@@ -2701,8 +2704,19 @@ async def usage_summary(
 
     Pass `X-Organization-Id` header (or `org_id` query param) when calling
     POST /usage to enable per-org tracking, the same way /router/recommend and
-    /telemetry/savings already work.
+    /telemetry/savings already work. A customer key only ever reads its own org.
+
+    `tasks` is the cost per finished task: one task is one `session_id`, marked with
+    `task_finished` on POST /usage. Sessions nobody marked are counted, not costed.
     """
+    customer = getattr(request.state, "customer", None)
+    if customer is not None:
+        if org_id and org_id != customer.org_id:
+            return JSONResponse(status_code=403, content={
+                "error": "org_mismatch",
+                "message": "A customer key can only read its own org's usage.",
+            })
+        org_id = customer.org_id
     tracker = get_usage_tracker()
     result = await tracker.get_summary(org_id=org_id, days=days)
     return UsageSummaryResponse(**result)

@@ -1,5 +1,5 @@
 """Pydantic models for pricing data validation."""
-from pydantic import BaseModel, Field, ConfigDict, computed_field
+from pydantic import BaseModel, Field, ConfigDict, computed_field, model_validator
 from typing import Literal, Optional, List
 from datetime import date, datetime, UTC
 
@@ -1180,6 +1180,27 @@ class UsageEventRequest(BaseModel):
             "like a coding-agent run or a chat session"
         ),
     )
+    cached_input_tokens: int = Field(
+        0, ge=0, description="How many of input_tokens were reused (cached) input, charged at the lower price"
+    )
+    effort: Optional[Literal["low", "medium", "high", "xhigh", "max"]] = Field(
+        None, description="Effort level the call ran at"
+    )
+    task_finished: Optional[bool] = Field(
+        None,
+        description=(
+            "Whether the task this session_id stands for is finished. Send it on the task's last call; "
+            "the last value sent wins. To mark a task later, send an event with zero tokens"
+        ),
+    )
+
+    @model_validator(mode="after")
+    def _marks_fit(self) -> "UsageEventRequest":
+        if self.cached_input_tokens > self.input_tokens:
+            raise ValueError("cached_input_tokens is part of input_tokens, so it can't be larger")
+        if self.task_finished is not None and not self.session_id:
+            raise ValueError("task_finished needs a session_id, which says which calls belong to the task")
+        return self
 
 
 class UsageEventResponse(BaseModel):
@@ -1194,6 +1215,8 @@ class UsageEventResponse(BaseModel):
     cost_usd: float = Field(..., description="Cost computed server-side from current pricing, in USD")
     org_id: Optional[str] = Field(None, description="Organisation this event was attributed to")
     session_id: Optional[str] = Field(None, description="Session this event was tagged with, if any")
+    effort: Optional[str] = Field(None, description="Effort level as submitted")
+    task_finished: Optional[bool] = Field(None, description="Whether the task finished, as submitted")
 
 
 class UsageBatchRequest(BaseModel):
@@ -1229,6 +1252,29 @@ class UsageProviderBreakdown(BaseModel):
     total_cost_usd: float = Field(..., description="Total cost in USD for this provider")
 
 
+class OwnTaskCost(BaseModel):
+    """What your own marked tasks cost with one set of models at one effort level."""
+
+    models: List[str] = Field(..., description="Every model the tasks used")
+    effort: Optional[str] = Field(None, description="Effort level; 'mixed' for several, null when not recorded")
+    finished_tasks: int = Field(..., description="Tasks marked as finished")
+    unfinished_tasks: int = Field(..., description="Tasks marked as not finished")
+    total_cost_usd: float = Field(..., description="Spend on all these tasks, finished or not")
+    cost_per_finished_task_usd: Optional[float] = Field(
+        None, description="total_cost_usd divided by finished_tasks; null when none finished"
+    )
+    has_estimated_usage: bool = Field(False, description="True if any call's tokens were estimated from text")
+
+
+class OwnTaskSpend(BaseModel):
+    """Cost per finished task from recorded usage (v1.99.0). One task is one session_id."""
+
+    finished: int = Field(0, description="Tasks marked as finished")
+    unfinished: int = Field(0, description="Tasks marked as not finished")
+    not_marked: int = Field(0, description="Sessions nobody marked; they are left out of the costs")
+    by_model: List[OwnTaskCost] = Field(default_factory=list, description="Cheapest finished task first")
+
+
 class UsageSummaryResponse(BaseModel):
     """Response for GET /usage/summary."""
 
@@ -1247,6 +1293,9 @@ class UsageSummaryResponse(BaseModel):
     )
     has_estimated_usage: bool = Field(
         False, description="True if any usage event in this window was recorded from an estimate, not exact counts"
+    )
+    tasks: OwnTaskSpend = Field(
+        default_factory=OwnTaskSpend, description="Cost per finished task, by models and effort level"
     )
 
 

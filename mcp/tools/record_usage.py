@@ -2,9 +2,9 @@
 from typing import Any, Dict, Optional
 
 from src.config.settings import settings
-from src.services.cost_calculator import compute_token_cost
+from src.services.cost_calculator import compute_usage_cost
 from src.services.pricing_aggregator import PricingAggregatorService
-from src.services.usage_tracker import get_usage_tracker
+from src.services.usage_tracker import get_usage_tracker, usage_marks_error
 from src.services.budget_alerts import get_budget_alert_service
 from mcp.caller import ORG_SCOPED, McpCaller, authorize, effective_org_id
 
@@ -36,6 +36,14 @@ class RecordUsageTool:
         if input_tokens < 0 or output_tokens < 0:
             return {"success": False, "error": "input_tokens and output_tokens must be non-negative"}
 
+        cached_input_tokens = arguments.get("cached_input_tokens") or 0
+        effort = arguments.get("effort")
+        task_finished = arguments.get("task_finished")
+        session_id = arguments.get("session_id")
+        error = usage_marks_error(input_tokens, cached_input_tokens, effort, task_finished, session_id)
+        if error:
+            return {"success": False, "error": error}
+
         pricing = await self.service.find_model_pricing(model_name)
         if not pricing:
             return {
@@ -44,9 +52,7 @@ class RecordUsageTool:
                 "available_models_hint": "Use get_all_pricing tool to see available models",
             }
 
-        cost_usd = compute_token_cost(
-            pricing.cost_per_input_token, pricing.cost_per_output_token, input_tokens, output_tokens
-        ).total_cost
+        cost_usd = compute_usage_cost(pricing, input_tokens, output_tokens, cached_input_tokens)
 
         try:
             tracker = get_usage_tracker()
@@ -54,7 +60,6 @@ class RecordUsageTool:
             return {"success": False, "error": str(exc)}
 
         org_id = effective_org_id(caller, arguments)
-        session_id = arguments.get("session_id")
         try:
             result = await tracker.record_event(
                 provider=pricing.provider,
@@ -66,6 +71,9 @@ class RecordUsageTool:
                 occurred_at=arguments.get("occurred_at"),
                 request_id=arguments.get("request_id"),
                 session_id=session_id,
+                cached_input_tokens=cached_input_tokens,
+                effort=effort,
+                task_finished=task_finished,
             )
         except Exception as exc:
             return {"success": False, "error": str(exc), "error_type": type(exc).__name__}
@@ -87,4 +95,6 @@ class RecordUsageTool:
             "cost_usd": round(cost_usd, 6),
             "org_id": org_id,
             "session_id": session_id,
+            "effort": effort,
+            "task_finished": task_finished,
         }
