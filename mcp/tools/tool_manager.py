@@ -639,7 +639,8 @@ class ToolManager:
                     "empirical I/O profiles, and returns all models ranked cheapest-first with "
                     "effective cost after prompt-cache savings. Also surfaces the best "
                     "quality-per-dollar pick. Use this before making any LLM API call to avoid "
-                    "surprise bills."
+                    "surprise bills. Pass effort to also see what one attempt at a coding task cost at "
+                    "that level in a published test."
                 ),
                 "input_schema": {
                     "type": "object",
@@ -680,6 +681,14 @@ class ToolManager:
                             "default": 0.0,
                             "minimum": 0.0,
                             "maximum": 1.0,
+                        },
+                        "effort": {
+                            "type": "string",
+                            "description": (
+                                "Effort level to compare published task costs at (optional). Fills "
+                                "published_task_costs; the estimate and the ranking stay the same"
+                            ),
+                            "enum": ["low", "medium", "high", "xhigh", "max"],
                         },
                         "require_function_calling": {
                             "type": "boolean",

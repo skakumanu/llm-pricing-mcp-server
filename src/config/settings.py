@@ -148,6 +148,7 @@ class Settings(BaseSettings):
     exchange_rates_path: Optional[str] = None   # override for data/exchange_rates.json
     quality_scores_path: Optional[str] = None   # override for data/quality_scores.json
     speed_measurements_path: Optional[str] = None   # override for data/speed_measurements.json
+    task_costs_path: Optional[str] = None   # override for data/task_costs.json
     # v1.84.1: on Fly the volume mount at /app/data shadows the image's data/ directory, so
     # the vendored registry snapshot and the registry-sourced model files are read from the
     # copy the Dockerfile places under /app/vendored (paths set in fly.toml). Unset = repo paths.

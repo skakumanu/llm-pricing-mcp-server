@@ -2161,6 +2161,7 @@ async def get_performance(
             latency_ms=model.latency_ms,
             speed_source_kind=model.speed_source_kind,
             speed_measurement=model.speed_measurement,
+            task_costs=model.task_costs,
             context_window=model.context_window,
             cost_per_input_token=model.cost_per_input_token,
             cost_per_output_token=model.cost_per_output_token,

@@ -5,6 +5,7 @@ from src.services.benchmark_service import enrich_models
 from src.services.cost_calculator import compute_token_cost
 from src.services.model_access import is_restricted
 from src.services.pricing_aggregator import PricingAggregatorService
+from src.services.task_costs import EFFORT_LEVELS, compare_at_effort
 from src.services.task_profiles import (
     estimate_output_tokens,
     get_task_description,
@@ -37,6 +38,13 @@ class PredictCostTool:
             require_vision: bool = bool(arguments.get("require_vision", False))
             include_restricted: bool = bool(arguments.get("include_restricted", False))
             min_context: Optional[int] = arguments.get("min_context_tokens")
+
+            effort: Optional[str] = arguments.get("effort")
+            if effort is not None and effort not in EFFORT_LEVELS:
+                return {
+                    "success": False,
+                    "error": f"Unknown effort '{effort}'. Valid options: {list(EFFORT_LEVELS)}",
+                }
 
             # Validate task_type if provided
             valid_types = list_task_types()
@@ -81,7 +89,10 @@ class PredictCostTool:
             # Compute cost for each candidate. cost_per_input_token / cost_per_output_token
             # are dollars-per-single-token, so multiply directly by the token count.
             ranked = []
+            published = {}  # (provider, model) -> its published task costs
             for m in candidates:
+                if m.task_costs:
+                    published[(m.provider, m.model_name)] = [t.model_dump() for t in m.task_costs]
                 token_cost = compute_token_cost(
                     m.cost_per_input_token, m.cost_per_output_token, input_tokens, output_tokens
                 )
@@ -120,6 +131,9 @@ class PredictCostTool:
                 entry["rank"] = i + 1
 
             top = ranked[:top_n]
+            # Shown beside the estimate, never mixed into it or into the ranking
+            for entry in top:
+                entry["task_costs"] = published.get((entry["provider"], entry["model_name"]))
             cheapest = top[0] if top else None
 
             # Best value: highest quality_value_score among top-5 with a known score
@@ -163,6 +177,14 @@ class PredictCostTool:
                 "cheapest_pick": cheapest,
                 "best_value_pick": best_value,
                 "cache_tip": cache_tip,
+                "effort": effort,
+                "estimate_note": (
+                    "Estimates count the answer only, with the same length for every model. Thinking is billed as "
+                    "output too and is not included, so a high effort level can cost many times more. "
+                    "Each maker names its own effort levels, so the same name is not the same amount of thinking."
+                ),
+                # Every candidate with a result at this level, not only the top_n
+                "published_task_costs": compare_at_effort(candidates, effort) if effort else None,
             }
 
         except Exception as e:
