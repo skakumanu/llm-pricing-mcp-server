@@ -3,12 +3,12 @@ import logging
 import unicodedata
 import uuid
 from dataclasses import dataclass, field
-from typing import Any, AsyncIterator, Dict, List, Optional
+from typing import Any, AsyncIterator, Dict, List, Optional, Tuple
 
 from agent.llm_backend import LLMBackend, create_llm_backend
 from agent.tools import build_agent_tools
 from agent.conversation import (
-    ConversationStore, SQLiteConversationStore,
+    SUPPORT_ID_PREFIX, ConversationHistory, ConversationStore, SQLiteConversationStore,
     init_conversation_store, get_conversation_store,
 )
 from agent.react_loop import ReActLoop
@@ -159,7 +159,7 @@ class PricingAgent:
         await self._ensure_initialized()
 
         message = self._sanitize_input(message)
-        conv_id, history = await self._conversation_store.get_or_create(conversation_id)
+        conv_id, history = await self._open_conversation(conversation_id)
         history.add("user", redact_alert_tokens(message))
 
         from src.config.settings import settings
@@ -188,7 +188,7 @@ class PricingAgent:
         await self._ensure_initialized()
 
         message = self._sanitize_input(message)
-        conv_id, history = await self._conversation_store.get_or_create(conversation_id)
+        conv_id, history = await self._open_conversation(conversation_id)
         history.add("user", redact_alert_tokens(message))
 
         from src.config.settings import settings
@@ -240,6 +240,18 @@ class PricingAgent:
     # ------------------------------------------------------------------
     # Helpers
     # ------------------------------------------------------------------
+
+    async def _open_conversation(self, conversation_id: Optional[str]) -> Tuple[str, ConversationHistory]:
+        """The pricing conversation to continue, or a new one.
+
+        Pricing and support conversations are separate (v1.99.2). An id that isn't a pricing one starts a
+        new conversation, whose id goes back to the caller.
+        """
+        store = self._conversation_store
+        if conversation_id:
+            if conversation_id.startswith(SUPPORT_ID_PREFIX) or await store.owner_of(conversation_id):
+                conversation_id = None
+        return await store.get_or_create(conversation_id)
 
     async def _ensure_initialized(self) -> None:
         if not self._initialized:
