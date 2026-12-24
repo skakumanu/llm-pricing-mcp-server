@@ -102,6 +102,8 @@ echo '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | python mcp/server.py
 
 ## Client-aware recommendations
 
+`min_quality_score` runs 0-100 on half the Epoch Capabilities Index by Epoch AI (CC BY 4.0): GPT-5 is 75, and in December 2026 the best models are near 87.
+
 Models that only organizations approved by their maker can use, such as Claude Mythos, are left out of `recommend_model`, `optimize_workload` and `predict_cost`. Pass `include_restricted: true` if your organization has that approval.
 
 `recommend_model`, `optimize_workload` and `compare_costs` take a `client` argument naming the tool you run, so the answer only names models that tool can run.

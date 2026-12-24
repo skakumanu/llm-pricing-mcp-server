@@ -190,7 +190,7 @@ def test_real_catalogue_labels_mythos_and_never_picks_it():
     restricted = {m.model_name for m in models if is_restricted(m)}
     assert {"claude-mythos-5", "claude-mythos-5-1", MYTHOS} <= restricted
     svc = MagicMock(get_all_pricing_async=AsyncMock(return_value=(models, [])))
-    for floor in (None, 80, 90, 95):
+    for floor in (None, 75, 80, 85):
         result = asyncio.run(ModelRouter(svc).get_optimal_model(RouterConstraints(min_quality_score=floor)))
         picks = [m for m in [result.recommended, *result.alternatives] if m is not None]
         assert not [m.model_name for m in picks if is_restricted(m)]

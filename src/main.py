@@ -110,7 +110,7 @@ from src.models.billing import (  # noqa: E402
     BillingPortalResponse, CustomerDashboard, BillingConfigResponse, KeyRotateResponse,
     SupportChatRequest, SupportChatResponse, EscalationStatusRequest,
 )
-from src.services.benchmark_service import enrich_models, set_cache_ttl  # noqa: E402
+from src.services.benchmark_service import enrich_models  # noqa: E402
 from agent.conversation import init_conversation_store, get_conversation_store  # noqa: E402
 from src.models.deployment import (  # noqa: E402
     HealthCheckResponse, DeploymentReadiness, DeploymentMetadata, ApiVersionInfo,
@@ -1227,7 +1227,6 @@ async def startup_pricing_history() -> None:
     logger.info("Usage tracker initialized")
     await init_budget_alert_service(settings.pricing_history_db_path)
     logger.info("Budget alert service initialized")
-    set_cache_ttl(settings.benchmark_cache_ttl_hours)
     await init_conversation_store(
         settings.conversation_db_path, settings.agent_max_history_turns, settings.conversation_retention_days
     )
@@ -2168,6 +2167,7 @@ async def get_performance(
             value_score=value_score,
             quality_score=model.quality_score,
             access=model.access,
+            quality_source=model.quality_source,
         ))
 
     # Every model is listed, but the "best" ones are picked from models anyone can use,

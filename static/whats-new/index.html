@@ -156,8 +156,37 @@
   </div>
 
   <!-- v1.90.4 -->
-  <!-- v1.95.1 -->
+  <!-- v1.96.0 -->
   <div class="release latest">
+    <div class="release-dot"></div>
+    <div class="release-header">
+      <span class="version-badge">v1.96.0</span>
+      <span class="release-date">Dec 23, 2026</span>
+      <span class="release-tag tag-feature">Feature</span>
+    </div>
+    <div class="release-body">
+      <div class="release-title">Quality scores from a published source</div>
+      <div class="section-label">Added</div>
+      <ul class="change-list">
+        <li>Quality scores now cover GPT-5 and GPT-6, Gemini 3 and 4, the newest Claude models except Mythos, and many open models, over 370 listings in all. Before, about 70 had one</li>
+        <li><strong><code>quality_source</code></strong> beside each <code>quality_score</code>: the published result, the model's name there, its value, link and date</li>
+        <li>A weekly job proposes updated scores for review</li>
+      </ul>
+      <div class="section-label">Changed</div>
+      <ul class="change-list">
+        <li><strong>The scale is new.</strong> <code>quality_score</code> is half the <a href="https://epoch.ai/eci" target="_blank" rel="noopener">Epoch Capabilities Index</a> by Epoch AI (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>). GPT-5 is 75 and today's best models are near 87, so check any <code>min_quality_score</code> you set: a floor of 90 finds nothing yet</li>
+        <li>Recommendations change with the scores. For example, a floor of 80 now picks Claude Haiku 5.5 instead of o3-mini</li>
+        <li>Models the index does not cover have no score, including Cohere's, Perplexity's and Claude Mythos</li>
+      </ul>
+      <div class="section-label">Removed</div>
+      <ul class="change-list">
+        <li>Scores set by hand, the Hugging Face leaderboard lookup, and its <code>BENCHMARK_CACHE_TTL_HOURS</code> setting, which is now ignored</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- v1.95.1 -->
+  <div class="release">
     <div class="release-dot"></div>
     <div class="release-header">
       <span class="version-badge">v1.95.1</span>
