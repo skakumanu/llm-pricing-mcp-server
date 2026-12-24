@@ -415,7 +415,8 @@ class ToolManager:
                     "Register a webhook URL to receive notifications when a model's price "
                     "changes by more than a specified percentage. Optionally scope the alert "
                     "to a specific provider or model. Returns the alert ID and a one-time "
-                    "alert_token needed to view or delete it via manage_price_alert."
+                    "alert_token needed to view or delete it via manage_price_alert. No key needed; with "
+                    "a service key on the connection the alert is also linked to that account."
                 ),
                 "input_schema": {
                     "type": "object",
@@ -1400,7 +1401,8 @@ class ToolManager:
                 "description": (
                     "Ask the LLM Pricing AI agent a question in natural language. "
                     "Use for complex queries about pricing, model recommendations, "
-                    "cost optimisation advice, or anything that benefits from multi-step reasoning."
+                    "cost optimisation advice, or anything that benefits from multi-step reasoning. "
+                    "No key needed; with a service key on the connection the chat is linked to that account."
                 ),
                 "input_schema": {
                     "type": "object",
