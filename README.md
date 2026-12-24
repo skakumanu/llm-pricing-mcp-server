@@ -3,15 +3,52 @@
 [![CI/CD Pipeline](https://github.com/skakumanu/llm-pricing-mcp-server/workflows/CI%2FCD%20Pipeline/badge.svg)](https://github.com/skakumanu/llm-pricing-mcp-server/actions)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
-LLM pricing you can verify, route on, and act on: **32 MCP tools**, a REST API and browser UIs over pricing data from **30 LLM providers**.
+**See what a finished AI task costs, not only what a token costs.** Compare models and effort levels on your own work, failed attempts included.
+
+![Bar chart of sample data. One attempt costs $0.80 at medium effort and $1.08 at high effort. One finished task costs $1.60 at medium effort and $1.20 at high effort.](docs/images/cost-per-finished-task.svg)
 
 **Live at**: https://llm-pricing-api.fly.dev · **API reference**: [/api-docs](https://llm-pricing-api.fly.dev/api-docs) · **Swagger**: [/docs](https://llm-pricing-api.fly.dev/docs)
 
 ---
 
+## The cheaper attempt can cost more per finished task
+
+A price list can't show this, because a failed attempt still costs money. Here is part of a sample answer from `get_usage_summary`. **The usage is made up**: 10 tasks at each effort level, priced at $2 per million input tokens and $10 per million output tokens.
+
+<!-- sample: tests/test_front_page.py recomputes this answer -->
+```json
+{ "tasks": {
+    "finished": 14, "unfinished": 6, "not_marked": 0,
+    "by_model": [
+      { "models": ["claude-sonnet-5-6"], "effort": "high", "finished_tasks": 9, "unfinished_tasks": 1,
+        "total_cost_usd": 10.8, "has_estimated_usage": false, "cost_per_finished_task_usd": 1.2 },
+      { "models": ["claude-sonnet-5-6"], "effort": "medium", "finished_tasks": 5, "unfinished_tasks": 5,
+        "total_cost_usd": 8.0, "has_estimated_usage": false, "cost_per_finished_task_usd": 1.6 }
+    ] } }
+```
+
+To see your own numbers:
+
+1. Get a free service key on the [sign-up page](https://llm-pricing-api.fly.dev/billing).
+2. Report the token counts of each model call with the `record_usage` tool or `POST /usage`. Use one `session_id` per task, and send `task_finished` on its last call.
+3. Ask for `get_usage_summary`, or call `GET /usage/summary`.
+
+```bash
+curl -X POST https://llm-pricing-api.fly.dev/usage \
+  -H "x-api-key: <your-service-key>" -H "Content-Type: application/json" \
+  -d '{"model_name": "claude-sonnet-5-6", "input_tokens": 360000, "output_tokens": 36000,
+       "session_id": "task-1", "effort": "high", "task_finished": true}'
+```
+
+The summary stays empty until your tool or script reports its calls. Nothing is tracked by itself.
+
+---
+
 ## What it does
 
-- **Verified prices**: every curated price is checked against a live external registry; anything drifted more than 5% is withheld, never silently served.
+It offers **32 MCP tools**, a REST API and browser UIs over pricing data from **30 LLM providers**.
+
+- **Prices that show their source**: each price is marked `provider` (confirmed with the provider) or `registry` (taken from [LiteLLM's open price list](https://github.com/BerriAI/litellm)). A `provider` price is withheld when that list has the same model at a price more than 5% away. See the [live counts](https://llm-pricing-api.fly.dev/data-quality).
 - **Routes, not just quotes**: picks a model by cost *and* quality for your task.
 - **Executes**: the dispatch gateway runs the best eligible model on your own provider keys.
 - **Tracks real spend**: records usage, analyzes sessions, fires budget alerts.
@@ -111,7 +148,8 @@ The chat agent binds 27 of the 32 MCP tools (all except `ask_agent`, `support_ch
 
 ### Data quality
 - `GET /data-quality` gives one trust score, `confirmed_pct`, plus counts of drift-withheld, never-priced and stale models.
-- Every price carries `price_source_kind` (`provider` or `registry`). `check_price_drift` gives per-model detail.
+- Every price carries `price_source_kind`: `provider` (confirmed with the provider) or `registry` (taken from LiteLLM's open price list and not confirmed with the provider). `provider_confirmed` and `registry_sourced` count each kind.
+- The drift check compares prices with that same list, so it can catch a wrong `provider` price for a model on the list, but not a mistake in the list. `check_price_drift` gives per-model detail.
 
 ### Quality scores
 - `quality_score` (0-100) is half a model's Epoch Capabilities Index, which Epoch AI fits from more than 50 public benchmarks. GPT-5 is 75. `quality_source` names the result and its date; a model the index doesn't cover has no score.
@@ -134,6 +172,9 @@ The chat agent binds 27 of the 32 MCP tools (all except `ask_agent`, `support_ch
 - Legal pages (v1.86.0): [/terms](https://llm-pricing-api.fly.dev/terms), [/privacy](https://llm-pricing-api.fly.dev/privacy), [/refunds](https://llm-pricing-api.fly.dev/refunds), [/dpa](https://llm-pricing-api.fly.dev/dpa), [/subprocessors](https://llm-pricing-api.fly.dev/subprocessors) are generated from `docs/legal/*.md` (`scripts/sync_legal.py`), linked from the site footer, `/billing` and `/faq`, and show a draft notice until the owner turns on `LEGAL_PAGES_LIVE` and every placeholder is replaced. Paid checkout stays disabled until then; the Stripe customer portal is unaffected. Refunds: full within 14 days of the first payment, pro-rated after, every request reviewed by the owner via the support assistant. [/security](https://llm-pricing-api.fly.dev/security) states what the service does and does not have (no SOC 2, ISO 27001 or third-party penetration test). The pre-launch list is [docs/LAUNCH_CHECKLIST.md](docs/LAUNCH_CHECKLIST.md).
 - Spend: per-caller daily LLM caps by tier (anonymous strictest) under the orchestrator's global monthly ceiling; a cap hit returns a non-LLM fallback with FAQ links. Every support action leaves an operator-only, append-only record.
 
+<details>
+<summary><strong>For people who run their own server</strong>: orchestrator, compliance audit and document agent</summary>
+
 ### Orchestrator core (operator-only)
 - One place where the operator's inbound work (GitHub issues/PRs, the weekly price audit, owner requests) is accepted exactly once, routed by trigger class and owner-applied labels only, and held at human checkpoints.
 - `/orchestrator/*` plus an Orchestrator block on `/admin`: approval queue, parked runs, run log (CSV), global pause, per-workflow mode, budgets. Nothing merges, moves money or sends anything without a recorded approval.
@@ -146,6 +187,8 @@ The chat agent binds 27 of the 32 MCP tools (all except `ask_agent`, `support_ch
 ### Document agent (operator-only, v1.89.0)
 - Owner-requested decks, one-pagers, release briefs and status reports from a closed four-type catalogue (`release_notes_brief`, `pricing_comparison_deck`, `pricing_one_pager`, `internal_status_report`). Every figure comes from a product data call made during the generation and is recorded in a provenance manifest; every number in the text is cross-checked against it (untraceable numbers are removed and counted); each price carries its `price_as_of` and a status label, and models without a usable price show "price not available" and stay out of rankings and charts.
 - `GET /documents/types`, `POST /documents/generate`, `GET /documents/artifacts`, `GET /documents/artifacts/{id}` and `.../download?format=html|md|pptx|docx` (self-contained printable HTML, Markdown, a PowerPoint deck with native tables, native charts and speaker notes, or a Word document with native tables and numbered notes; a deck also saves as a Word handout, a one-pager has no .pptx and answers 415), plus a Documents panel on `/admin`. One bounded drafting call per document (`claude-haiku-5-5` by default, `claude-sonnet-5-5` on request) with a labelled data-only fallback; each document waits for the owner's publish approval. Nothing is sent anywhere, no MCP tool exposes it, and customer-visible behaviour is unchanged.
+
+</details>
 
 ---
 
@@ -166,6 +209,9 @@ The chat agent binds 27 of the 32 MCP tools (all except `ask_agent`, `support_ch
 ## Configuration
 
 Set via environment variables or `.env`. An unknown key in `.env` stops startup with an error naming it.
+
+<details>
+<summary><strong>All settings</strong></summary>
 
 | Variable | Purpose |
 |---|---|
@@ -196,6 +242,8 @@ Set via environment variables or `.env`. An unknown key in `.env` stops startup 
 | `SUPPORT_MAX_ESCALATIONS_PER_DAY` | Escalations an identified customer may open per day (3; anonymous callers get 1) |
 | `SUPPORT_FALLBACK_PRICE_PER_1M_IN_USD` / `SUPPORT_FALLBACK_PRICE_PER_1M_OUT_USD` | Price a support turn when `AGENT_MODEL` is not in the catalogue (3.0 / 15.0) |
 
+</details>
+
 Full list: `src/config/settings.py`. Production settings: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 ---
@@ -206,7 +254,7 @@ Full list: `src/config/settings.py`. Production settings: [docs/DEPLOYMENT.md](d
 pytest tests/ -q
 ```
 
-- 4394 passing tests, CI/CD on every PR (test → lint → bandit → OSV → gitleaks → deploy); CodeQL and Dependabot run as additional scanners
+- 4397 passing tests, CI/CD on every PR (test → lint → bandit → OSV → gitleaks → deploy); CodeQL and Dependabot run as additional scanners
 - Git Flow: `feature/*` → `develop` → `master`. See [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md).
 - Internals, services, data stores and CI: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 - Deploys to Fly.io from `master` when all CI gates pass: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
