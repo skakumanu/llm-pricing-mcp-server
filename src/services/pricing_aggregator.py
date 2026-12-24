@@ -35,6 +35,7 @@ from src.services.vercel_ai_gateway_pricing import VercelAIGatewayPricingService
 from src.services.nebius_pricing import NebiusPricingService
 from src.services.databricks_pricing import DatabricksPricingService
 from src.services.model_access import attach_access
+from src.services.speed_measurements import attach_speeds
 from src.services.price_oracle import get_price_oracle
 
 logger = logging.getLogger(__name__)
@@ -232,6 +233,7 @@ class PricingAggregatorService:
             logger.warning("Price oracle unavailable, serving curated prices only: %s", e)
 
         attach_access(models)
+        attach_speeds(models)
 
         return models if include_unconfirmed else [m for m in models if m.price_confirmed]
 

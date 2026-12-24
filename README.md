@@ -117,6 +117,10 @@ The chat agent binds 27 of the 32 MCP tools (all except `ask_agent`, `support_ch
 - `quality_score` (0-100) is half a model's Epoch Capabilities Index, which Epoch AI fits from more than 50 public benchmarks. GPT-5 is 75. `quality_source` names the result and its date; a model the index doesn't cover has no score.
 - Data: Epoch AI, 'Capabilities & benchmarking', published at [epoch.ai](https://epoch.ai/benchmarks), under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
+### Speeds
+- `latency_ms` and `throughput` are estimates, and never rank a model, until `speed_source_kind` is `measured`. A measured speed carries `speed_measurement`: the date and how many requests were timed.
+- The weekly speed test is off until its owner sets a spending limit and keys: [how it works](docs/HOUSEKEEPING.md#weekly-speed-test).
+
 ### Usage and budget
 - `POST /usage` records actual spend. `GET /usage/summary` and `GET /usage/session/{session_id}` analyze it.
 - Budget alerts (`POST /usage/alerts`) fire a webhook at a threshold; `hard_stop: true` also blocks dispatch for your org.
@@ -200,7 +204,7 @@ Full list: `src/config/settings.py`. Production settings: [docs/DEPLOYMENT.md](d
 pytest tests/ -q
 ```
 
-- 4256 passing tests, CI/CD on every PR (test → lint → bandit → OSV → gitleaks → deploy); CodeQL and Dependabot run as additional scanners
+- 4301 passing tests, CI/CD on every PR (test → lint → bandit → OSV → gitleaks → deploy); CodeQL and Dependabot run as additional scanners
 - Git Flow: `feature/*` → `develop` → `master`. See [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md).
 - Internals, services, data stores and CI: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 - Deploys to Fly.io from `master` when all CI gates pass: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).

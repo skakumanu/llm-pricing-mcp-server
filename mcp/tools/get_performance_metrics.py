@@ -76,6 +76,8 @@ class GetPerformanceMetricsTool:
                         "cost_per_output_token": pricing.cost_per_output_token,
                     })
 
+                if pricing.speed_measurement is not None:
+                    model_data["speed_measurement"] = pricing.speed_measurement.model_dump()
                 if pricing.access is not None:
                     model_data["access"] = pricing.access.model_dump()
 
