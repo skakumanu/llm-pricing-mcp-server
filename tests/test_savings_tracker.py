@@ -249,10 +249,11 @@ def test_reports_need_a_key(two_org_client, path):
 
 def test_every_report_with_an_org_filter_keeps_to_the_customers_org(two_org_client):
     """A new report that takes org_id has to follow the same rule, so this finds them by itself."""
+    from fastapi.routing import APIRoute
     from src.main import app
     paths = [
         route.path for route in app.routes
-        if "GET" in (getattr(route, "methods", None) or ())
+        if isinstance(route, APIRoute) and "GET" in route.methods
         and any(p.name == "org_id" for p in route.dependant.query_params)
     ]
     assert {"/telemetry/savings", "/telemetry/ide-savings", "/usage/summary"} <= set(paths)
