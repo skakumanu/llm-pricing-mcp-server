@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 300" width="720" height="300" role="img" aria-labelledby="t d" font-family="system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif">
+<title id="t">Medium effort costs less per attempt but more per finished task (sample data)</title>
+<desc id="d">Made-up usage. One attempt: $0.80 at medium effort, $1.08 at high effort. One finished task: $1.60 at medium effort, $1.20 at high effort.</desc>
+<rect x="0.5" y="0.5" width="719" height="299" rx="10" fill="#ffffff" stroke="#e3e3e3"/>
+<text x="28" y="40" font-size="19" font-weight="600" fill="#191919">Cheaper per attempt, more expensive per finished task</text>
+<text x="28" y="63" font-size="14" fill="#666666">Sample data: 10 made-up tasks at each effort level. 5 finished at medium, 9 at high.</text>
+<rect x="28" y="82" width="12" height="12" rx="3" fill="#257de0"/><text x="47" y="93" font-size="14" fill="#666666">Medium effort</text>
+<rect x="160" y="82" width="12" height="12" rx="3" fill="#f47230"/><text x="179" y="93" font-size="14" fill="#666666">High effort</text>
+<text x="28" y="146" font-size="15" fill="#191919">Cost of one attempt</text>
+<path d="M250 118h146a4 4 0 0 1 4 4v14a4 4 0 0 1-4 4H250z" fill="#257de0"/><text x="410" y="134" font-size="15" font-weight="600" fill="#191919">$0.80</text>
+<path d="M250 142h198.5a4 4 0 0 1 4 4v14a4 4 0 0 1-4 4H250z" fill="#f47230"/><text x="462.5" y="158" font-size="15" font-weight="600" fill="#191919">$1.08</text>
+<text x="28" y="226" font-size="15" fill="#191919">Cost of one finished task</text>
+<path d="M250 198h296a4 4 0 0 1 4 4v14a4 4 0 0 1-4 4H250z" fill="#257de0"/><text x="560" y="214" font-size="15" font-weight="600" fill="#191919">$1.60</text>
+<path d="M250 222h221a4 4 0 0 1 4 4v14a4 4 0 0 1-4 4H250z" fill="#f47230"/><text x="485" y="238" font-size="15" font-weight="600" fill="#191919">$1.20</text>
+<path d="M250 110V252" stroke="#c9c9c9" stroke-width="1"/>
+<text x="28" y="280" font-size="13" fill="#666666">Failed attempts count towards the finished ones.</text>
+</svg>
