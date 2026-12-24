@@ -306,7 +306,7 @@
 
   <div class="support-bar" id="supportBar">
     <span class="ident" id="supportIdent">Anonymous</span>
-    <input type="password" id="supportKey" placeholder="Optional: your service key (kept in this tab only, sent as x-api-key)" autocomplete="off">
+    <input type="password" id="supportKey" placeholder="Optional: your service key (kept in this tab only, sent with both chats)" autocomplete="off">
     <span><a href="/faq">FAQ</a> · <a href="/billing">Billing</a></span>
   </div>
 
@@ -348,7 +348,8 @@
 
   // ── Pricing | Support mode (v1.84.0) ──
   // The optional service key lives in sessionStorage only (cleared when the tab closes) and is
-  // sent as x-api-key so the support agent can describe the caller's own account.
+  // sent as x-api-key: the support agent can then describe the caller's own account, and chats in
+  // either mode are linked to it.
   const KEY_STORAGE = "llmp.support.key";
   function supportKey() { return (document.getElementById("supportKey").value || "").trim(); }
   function setMode(next) {
@@ -489,11 +490,12 @@
     }
 
     try {
+      const headers = { "Content-Type": "application/json" };
+      const key = supportKey();
+      if (key) headers["x-api-key"] = key;  // links the chat to the account (export and deletion)
       const res = await fetch(API_URL, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json"
-        },
+        headers,
         body: JSON.stringify({ message, conversation_id: conversationId })
       });
 

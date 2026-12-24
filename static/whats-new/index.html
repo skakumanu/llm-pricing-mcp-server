@@ -156,11 +156,11 @@
   </div>
 
   <!-- v1.90.4 -->
-  <!-- v1.99.4 -->
+  <!-- v1.99.7 -->
   <div class="release latest">
     <div class="release-dot"></div>
     <div class="release-header">
-      <span class="version-badge">v1.99.4</span>
+      <span class="version-badge">v1.99.7</span>
       <span class="release-date">Dec 24, 2026</span>
       <span class="release-tag tag-fix">Fix</span>
     </div>
@@ -173,6 +173,62 @@
       <div class="section-label">Changed</div>
       <ul class="change-list">
         <li>The project's front page on GitHub now opens with the cost of a finished task, with a sample answer and the steps to see your own</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- v1.99.6 -->
+  <div class="release">
+    <div class="release-dot"></div>
+    <div class="release-header">
+      <span class="version-badge">v1.99.6</span>
+      <span class="release-date">Dec 24, 2026</span>
+      <span class="release-tag tag-fix">Fix</span>
+    </div>
+    <div class="release-body">
+      <div class="release-title">Your currency is found on our own server</div>
+      <div class="section-label">Changed</div>
+      <ul class="change-list">
+        <li>The country used to pick your currency now comes from a table on this server, so a first visit no longer waits for a lookup. A currency or country you choose still comes first</li>
+        <li>The table is in the public domain and is refreshed every month</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- v1.99.5 -->
+  <div class="release">
+    <div class="release-dot"></div>
+    <div class="release-header">
+      <span class="version-badge">v1.99.5</span>
+      <span class="release-date">Dec 24, 2026</span>
+      <span class="release-tag tag-fix">Fix</span>
+    </div>
+    <div class="release-body">
+      <div class="release-title">Price alerts and pricing chats can belong to your account</div>
+      <div class="section-label">Changed</div>
+      <ul class="change-list">
+        <li>Send your service key when you register a price alert or use the pricing chat, and it is linked to your account. Your account export lists it and deleting the account removes it. Both still work without a key</li>
+        <li>A pricing chat linked to your account continues only with your key</li>
+        <li>On the chat page, a key you enter is now sent with both chats</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- v1.99.3 -->
+  <div class="release">
+    <div class="release-dot"></div>
+    <div class="release-header">
+      <span class="version-badge">v1.99.3</span>
+      <span class="release-date">Dec 24, 2026</span>
+      <span class="release-tag tag-fix">Fix</span>
+    </div>
+    <div class="release-body">
+      <div class="release-title">One rule for keys in both chats, and a shorter activity log</div>
+      <div class="section-label">Changed</div>
+      <ul class="change-list">
+        <li>The pricing chat and the support chat now share one rule for keys and passwords: the assistant sees <code>[redacted]</code> in their place, tells you so, and answers the rest. Model names are left as they are</li>
+        <li>An alert address that contains a key can be registered over the API, not in the chat</li>
+        <li>The server's activity log is shorter: each request is listed by method, path and result</li>
       </ul>
     </div>
   </div>

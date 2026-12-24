@@ -43,20 +43,24 @@ CREATE TABLE IF NOT EXISTS pricing_alerts (
     provider TEXT,
     model_name TEXT,
     created_at REAL NOT NULL,
-    token_hash TEXT
+    token_hash TEXT,
+    org_id TEXT
 )
 """
 
 # v1.81.0: migration-on-open for tables created before token_hash existed.
 _ADD_TOKEN_HASH = "ALTER TABLE pricing_alerts ADD COLUMN token_hash TEXT"  # nosec B105 — constant name contains TOKEN; not a credential
+# v1.99.5: the organisation whose service key registered the alert; NULL when none was sent.
+_ADD_ORG_ID = "ALTER TABLE pricing_alerts ADD COLUMN org_id TEXT"
+_CREATE_ORG_INDEX = "CREATE INDEX IF NOT EXISTS idx_pricing_alerts_org ON pricing_alerts(org_id)"
 _CREATE_TOKEN_INDEX = (
     "CREATE UNIQUE INDEX IF NOT EXISTS idx_pricing_alerts_token_hash "  # nosec B105 — constant name contains TOKEN; not a credential
     "ON pricing_alerts(token_hash)"
 )
 
 _INSERT = """
-INSERT INTO pricing_alerts (url, threshold_pct, provider, model_name, created_at, token_hash)
-VALUES (?, ?, ?, ?, ?, ?)
+INSERT INTO pricing_alerts (url, threshold_pct, provider, model_name, created_at, token_hash, org_id)
+VALUES (?, ?, ?, ?, ?, ?, ?)
 """
 
 # The six public columns, matched by hash only (never by id). The unique index on
@@ -71,6 +75,13 @@ _DELETE_BY_TOKEN_HASH = "DELETE FROM pricing_alerts WHERE id = ? AND token_hash 
 _SELECT_ALL = """
 SELECT id, url, threshold_pct, provider, model_name, created_at
 FROM pricing_alerts
+ORDER BY id
+"""
+
+_SELECT_BY_ORG = """
+SELECT id, url, threshold_pct, provider, model_name, created_at
+FROM pricing_alerts
+WHERE org_id = ?
 ORDER BY id
 """
 
@@ -113,11 +124,13 @@ class PricingAlertService:
         Path(self._db_path).parent.mkdir(parents=True, exist_ok=True)
         async with aiosqlite.connect(self._db_path) as db:
             await db.execute(_CREATE_TABLE)
-            try:
-                await db.execute(_ADD_TOKEN_HASH)
-            except aiosqlite.OperationalError:
-                pass  # nosec B110 — column already exists
+            for add_column in (_ADD_TOKEN_HASH, _ADD_ORG_ID):
+                try:
+                    await db.execute(add_column)
+                except aiosqlite.OperationalError:
+                    pass  # nosec B110 — column already exists
             await db.execute(_CREATE_TOKEN_INDEX)
+            await db.execute(_CREATE_ORG_INDEX)
             await db.commit()
 
     async def register(
@@ -126,10 +139,12 @@ class PricingAlertService:
         threshold_pct: float,
         provider: Optional[str] = None,
         model_name: Optional[str] = None,
+        org_id: Optional[str] = None,
     ) -> Dict[str, Any]:
         """Persist a new alert and return the stored record.
 
-        The record carries ``alert_token`` (v1.81.0) — the only time the raw token
+        ``org_id`` (v1.99.5) links the alert to the account whose key registered it, so it is part of
+        that account's export and deletion. The record never shows it. The record carries ``alert_token`` (v1.81.0) — the only time the raw token
         exists; just its SHA-256 hash is stored — plus ``alert_token_notice``.
 
         Raises WebhookURLRejected (nothing stored) when ``url`` breaks the webhook rules.
@@ -140,7 +155,7 @@ class PricingAlertService:
         token = _new_token()
         async with aiosqlite.connect(self._db_path) as db:
             cursor = await db.execute(
-                _INSERT, (url, threshold_pct, provider, model_name, now, _hash_token(token))
+                _INSERT, (url, threshold_pct, provider, model_name, now, _hash_token(token), org_id or None)
             )
             alert_id = cursor.lastrowid
             await db.commit()
@@ -202,6 +217,22 @@ class PricingAlertService:
             async with db.execute(_SELECT_ALL) as cur:
                 rows = await cur.fetchall()
         return [dict(r) for r in rows]
+
+    async def list_for_org(self, org_id: str) -> List[Dict[str, Any]]:
+        """The alerts registered with one organisation's key (account export)."""
+        import aiosqlite
+        async with aiosqlite.connect(self._db_path) as db:
+            async with db.execute(_SELECT_BY_ORG, (org_id,)) as cur:
+                rows = await cur.fetchall()
+        return [dict(zip(_PUBLIC_FIELDS, row)) for row in rows]
+
+    async def delete_org(self, org_id: str) -> int:
+        """Erase the alerts registered with one organisation's key (account deletion)."""
+        import aiosqlite
+        async with aiosqlite.connect(self._db_path) as db:
+            cursor = await db.execute("DELETE FROM pricing_alerts WHERE org_id = ?", (org_id,))
+            await db.commit()
+            return cursor.rowcount or 0
 
     async def delete(self, alert_id: int) -> bool:
         """Delete an alert by ID. Returns True if a row was deleted."""

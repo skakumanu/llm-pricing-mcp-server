@@ -21,6 +21,7 @@ import agent.conversation as conv_module  # noqa: E402
 import src.main as main_module  # noqa: E402
 import src.services.budget_alerts as alerts_module  # noqa: E402
 import src.services.dispatch_receipts as receipts_module  # noqa: E402
+import src.services.pricing_alerts as price_alerts_module  # noqa: E402
 import src.services.provider_key_store as pks_module  # noqa: E402
 import src.services.savings_tracker as savings_module  # noqa: E402
 import src.services.usage_tracker as usage_module  # noqa: E402
@@ -54,6 +55,7 @@ def env(tmp_path, monkeypatch):
     usage = run(usage_module.init_usage_tracker(pdb))
     receipts = run(receipts_module.init_dispatch_receipt_store(pdb, 0))
     alerts = run(alerts_module.init_budget_alert_service(pdb))
+    price_alerts = run(price_alerts_module.init_pricing_alert_service(pdb))
     savings = run(savings_module.init_savings_tracker(pdb))
     pks = run(pks_module.init_provider_key_store(bdb, SECRET))
     run(conv_module.init_conversation_store(str(tmp_path / "conversations.db"), 10, 0))
@@ -61,7 +63,8 @@ def env(tmp_path, monkeypatch):
     run(store.initialize())
     svc = OrchestratorService(store)
     for mod, attr in ((usage_module, "_usage_tracker"), (receipts_module, "_store"),
-                      (alerts_module, "_budget_alert_service"), (savings_module, "_savings_service"),
+                      (alerts_module, "_budget_alert_service"), (price_alerts_module, "_alert_service"),
+                      (savings_module, "_savings_service"),
                       (pks_module, "_store"), (conv_module, "_conversation_store")):
         monkeypatch.setattr(mod, attr, getattr(mod, attr))  # restore the real singleton afterwards
     patches = [
@@ -80,6 +83,7 @@ def env(tmp_path, monkeypatch):
     b = run(billing.create_customer(EMAIL_B))
     try:
         yield SimpleNamespace(billing=billing, usage=usage, receipts=receipts, alerts=alerts, savings=savings,
+                              price_alerts=price_alerts,
                               pks=pks, store=store, svc=svc, a=a, b=b, bdb=bdb, pdb=pdb,
                               convs=conv_module.get_conversation_store(), tmp=tmp_path)
     finally:
@@ -512,3 +516,101 @@ def test_deletion_without_orchestrator_scrubs_nothing(env):
         raise RuntimeError("no orchestrator")
     svc._orchestrator_getter = boom
     assert run(svc._scrub_escalations("abcdefgh", [])) == 0
+
+
+# --------------------------------------------------------------------------- v1.99.5: alerts and pricing chats
+
+
+@pytest.fixture
+def pricing_chat(env, monkeypatch):
+    """The real pricing agent behind both chat routes, with a scripted model."""
+    from unittest.mock import MagicMock
+
+    from agent.pricing_agent import PricingAgent
+    from tests.support_helpers import FakeBackend
+
+    pricing = PricingAgent(tool_manager=MagicMock())
+    pricing._conversation_store, pricing._llm_backend, pricing._initialized = env.convs, FakeBackend([]), True
+
+    async def _agent():
+        return pricing
+    monkeypatch.setattr(main_module, "get_pricing_agent", _agent)
+    return pricing
+
+
+def _ask(path, message, key=None, conversation_id=None):
+    r = client.post(path, json={"message": message, "conversation_id": conversation_id}, headers=hdr(key) if key else {})
+    assert r.status_code == 200
+    if path.endswith("/stream"):
+        events = [json.loads(line[6:]) for line in r.text.splitlines() if line.startswith("data: ")]
+        return next(e["conversation_id"] for e in events if e["type"] == "answer")
+    return r.json()["conversation_id"]
+
+
+def _alert(tag, key=None):
+    r = client.post("/pricing/alerts", json={"url": f"https://example.org/price-{tag}"}, headers=hdr(key) if key else {})
+    assert r.status_code == 201 and "org_id" not in r.json()
+    return r.json()
+
+
+CHAT_PATHS = pytest.mark.parametrize("path", ["/agent/chat", "/agent/chat/stream"])
+
+
+@CHAT_PATHS
+def test_alerts_and_pricing_chats_are_exported_and_deleted_with_the_account(env, pricing_chat, path):
+    seed(env, env.a, "a")
+    mine = _ask(path, "question from a", env.a.api_key)
+    _ask(path, "question from b", env.b.api_key)
+    nobody = _ask(path, "question without a key")
+    alert_a, alert_b, alert_none = _alert("a", env.a.api_key), _alert("b", env.b.api_key), _alert("none")
+
+    r = client.get("/billing/account/export", headers=hdr(env.a.api_key))
+    data = r.json()
+    assert [c["id"] for c in data["pricing_conversations"]] == [mine]
+    assert [c["id"] for c in data["support_conversations"]] == ["sup-a"]
+    assert [a["url"] for a in data["price_alerts"]] == ["https://example.org/price-a"]
+    assert data["counts"]["price_alerts"] == data["counts"]["pricing_conversations"] == 1
+    for other in ("question from b", "question without a key", "price-b", "price-none", alert_a["alert_token"]):
+        assert other not in r.text
+
+    done = delete(env, env.a.api_key, org_id=env.a.org_id)
+    assert done.status_code == 200 and "alert_token" in done.json()["message"]
+    assert run(env.price_alerts.list_for_org(env.a.org_id)) == [] == run(env.convs.list_for_org(env.a.org_id))
+    assert [a["id"] for a in run(env.price_alerts.list_alerts())] == [alert_b["id"], alert_none["id"]]
+    assert len(run(env.convs.list_for_org(env.b.org_id))) == 1
+    assert len(run(env.convs.get_or_create(nobody))[1]) == 2
+    assert len(run(env.convs.get_or_create(mine))[1]) == 0
+
+
+@CHAT_PATHS
+def test_a_linked_pricing_chat_continues_only_with_its_key(env, pricing_chat, path):
+    mine = _ask(path, "blue bicycle", env.a.api_key)
+    assert _ask(path, "and then?", env.a.api_key, mine) == mine
+    calls = pricing_chat._llm_backend.calls
+    assert "blue bicycle" in str(calls[-1]["messages"])
+    for key in (None, env.b.api_key, "not-a-key"):
+        assert _ask(path, "what did I say?", key, mine) != mine
+        assert "blue bicycle" not in str(calls[-1]["messages"])
+
+
+@pytest.mark.parametrize("key", [OPERATOR_KEY, "not-a-key"])
+def test_other_keys_link_nothing(env, pricing_chat, key):
+    cid = _ask("/agent/chat", "hello", key)
+    _alert("x", key)
+    assert run(env.convs.owner_of(cid)) is None
+    with sqlite3.connect(env.pdb) as c:
+        assert c.execute("SELECT org_id FROM pricing_alerts").fetchall() == [(None,)]
+
+
+def test_a_failed_alert_step_can_be_retried(env, monkeypatch):
+    seed(env, env.a, "a")
+    _alert("a", env.a.api_key)
+    real = env.price_alerts.delete_org
+
+    async def _fails(org):
+        raise RuntimeError("disk")
+    monkeypatch.setattr(env.price_alerts, "delete_org", _fails)
+    assert delete(env, env.a.api_key, org_id=env.a.org_id).status_code == 500
+    monkeypatch.setattr(env.price_alerts, "delete_org", real)
+    assert delete(env, env.a.api_key, org_id=env.a.org_id).status_code == 200
+    assert run(env.price_alerts.list_alerts()) == []

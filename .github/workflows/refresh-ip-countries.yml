@@ -1,0 +1,59 @@
+# Rebuilds data/ip_countries.bin.xz, the table that says which country a visitor's address belongs to
+# (src/services/ip_country.py), and opens a PR a human merges. The script checks the download against its
+# published SHA-256 and the new table against the current one; on any failure it leaves the file alone.
+name: Refresh country table
+
+on:
+  schedule:
+    # The 3rd of each month, 06:30 UTC
+    - cron: "30 6 3 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  refresh-ip-countries:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: develop  # the PR targets develop
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+      - name: Rebuild the table
+        run: python scripts/refresh_ip_countries.py --apply | tee /tmp/report.txt
+      - name: Check that the server can use it
+        run: python -m pytest tests/test_ip_country.py -q
+      - name: Open a PR when the table changed
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if git diff --quiet -- data/ip_countries.bin.xz; then
+            echo "Country table unchanged."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          BRANCH="ci/refresh-ip-countries-$(date +%Y%m%d)"
+          git checkout -b "$BRANCH"
+          git add data/ip_countries.bin.xz
+          git commit -m "chore(currency): refresh country table"
+          git push origin "$BRANCH"
+          {
+            printf 'Monthly refresh of the table that says which country an address belongs to (`scripts/refresh_ip_countries.py`). Only `data/ip_countries.bin.xz` changes.\n\n'
+            printf 'GitHub does not run CI on PRs created with `GITHUB_TOKEN`. The job that opened this one checked the download, compared the new table with the current one and ran `tests/test_ip_country.py`.\n\n'
+            printf '## Report\n\n'; cat /tmp/report.txt; printf '\n'
+          } > /tmp/pr_body.md
+          gh pr create \
+            --title "chore(currency): refresh country table" \
+            --body-file /tmp/pr_body.md \
+            --base develop \
+            --head "$BRANCH" \
+            || echo "gh pr create blocked: branch '$BRANCH' was pushed; open the PR by hand."
