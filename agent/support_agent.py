@@ -28,7 +28,9 @@ import uuid
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
-from agent.conversation import ConversationStore, get_conversation_store, init_conversation_store
+from agent.conversation import (
+    SUPPORT_ID_PREFIX, ConversationStore, get_conversation_store, init_conversation_store,
+)
 from agent.llm_backend import LLMBackend, create_llm_backend
 from agent.pricing_agent import PricingAgent
 from agent.react_loop import ReActLoop
@@ -46,7 +48,7 @@ logger = logging.getLogger(__name__)
 
 SUPPORT_DOCS = ("FAQ.md", "MCP_QUICK_START.md", "CLAUDE_INTEGRATION.md")
 
-CONVERSATION_ID_PREFIX = "sup-"
+CONVERSATION_ID_PREFIX = SUPPORT_ID_PREFIX
 CONVERSATION_ID_RE = re.compile(r"^sup-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 
 # A run of 32+ key-safe characters with no prefix we recognise (service keys are 43 url-safe chars).
