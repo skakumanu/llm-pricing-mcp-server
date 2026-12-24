@@ -61,7 +61,7 @@ class DispatchPolicy(BaseModel):
 
     # Hard constraints — the router's vocabulary, applied as hard filters.
     min_quality_score: Optional[float] = Field(
-        None, ge=0, le=100, description="Quality floor (hard guarantee, incl. failover)"
+        None, ge=0, le=100, description="Quality floor 0-100, where GPT-5 is 75 (hard guarantee, incl. failover)"
     )
     max_cost_per_1m_tokens: Optional[float] = Field(None, gt=0, description="Blended $/1M ceiling")
     min_context_window: Optional[int] = Field(None, gt=0, description="Minimum context window in tokens")

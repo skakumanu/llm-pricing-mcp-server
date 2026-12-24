@@ -34,6 +34,7 @@ The old Azure blue-green docs are historical only:
 | `EXCHANGE_RATES_PATH` | `/app/vendored/exchange_rates.json` (the volume shadows the image's `/app/data`) |
 | `PRICE_SNAPSHOT_PATH` | `/app/vendored/data/model_prices_snapshot.json` (same reason, v1.84.1) |
 | `REGISTRY_MODELS_DIR` | `/app/vendored/data/registry_models` (same reason, v1.84.1; without it production serves only the curated ~270 models) |
+| `QUALITY_SCORES_PATH` | `/app/vendored/data/quality_scores.json` (same reason, v1.96.0; without it no model has a quality score) |
 | `ORCHESTRATOR_DB_PATH` | `/app/data/orchestrator.db` (orchestrator core, v1.83.0) |
 | `CONVERSATION_DB_PATH` | `/app/data/conversations.db` (support conversations kept per organisation, v1.87.0; replicated by Litestream) |
 | `LEGAL_PAGES_LIVE` | not set (default off). Add `LEGAL_PAGES_LIVE = "true"` only after the launch checklist items for the lawyer review and placeholders are done (v1.86.0) |
@@ -301,7 +302,7 @@ Record the drill's date in [LAUNCH_CHECKLIST.md](LAUNCH_CHECKLIST.md) (LC-10).
 
 - The Fly volume is mounted at `/app/data`, which hides the image's `data/` directory. Anything the
   app reads from the repo's `data/` must come from the duplicate the Dockerfile keeps at
-  `/app/vendored/data` (`PRICE_SNAPSHOT_PATH`, `REGISTRY_MODELS_DIR`, `EXCHANGE_RATES_PATH`).
+  `/app/vendored/data` (`PRICE_SNAPSHOT_PATH`, `REGISTRY_MODELS_DIR`, `EXCHANGE_RATES_PATH`, `QUALITY_SCORES_PATH`).
 - Startup logs `Registry-sourced models: N across F file(s) at <dir>`; a WARNING `No registry-sourced
   models visible` means the catalogue is curated-only and `get_data_quality` will show a few hundred
   models instead of 600+. Before v1.84.1 production ran this way unnoticed (273 models, 62.6% confirmed).

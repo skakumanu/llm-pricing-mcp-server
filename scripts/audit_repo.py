@@ -68,7 +68,9 @@ _SIMPLE_TASK_TYPES = {"classification", "extraction", "summarization", "translat
 # A confirmed-price model this good is almost certainly a flagship/reasoning
 # model — pricey by nature, not by mistake, but still worth a second look on a
 # task from _SIMPLE_TASK_TYPES.
-_HIGH_QUALITY_THRESHOLD = 85.0
+_HIGH_QUALITY_THRESHOLD = 80.0
+# A cheaper model is not a step down when it scores within this many points.
+_QUALITY_MARGIN = 5.0
 
 # Path components suggesting a call site runs offline/batch rather than
 # in a live request path — a reasonable place to suggest the Batch API.
@@ -324,7 +326,7 @@ def analyze_call_site(
         quality_ok = (
             cheapest_model.quality_score is None
             or current_model.quality_score is None
-            or cheapest_model.quality_score >= current_model.quality_score - 10
+            or cheapest_model.quality_score >= current_model.quality_score - _QUALITY_MARGIN
         )
         downgrade_recommended = quality_ok and savings_per_call / current_cost >= 0.15
         if downgrade_recommended:

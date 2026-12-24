@@ -8,7 +8,7 @@ import re
 
 # What may sit in front of a listed name: a host path ("cohere/", "@cf/mistral/"), dotted
 # vendors ("us.anthropic.") and the two hosts that glue their own name on with a hyphen.
-_NAME_PREFIX = re.compile(r"^(?:.*/)?(?:[a-z]+\.)*(?:databricks-|meta-)?")
+_NAME_PREFIX = re.compile(r"^(?:.*/)?(?:[a-z]+\.)*(?:databricks-)?(?:meta-)?")
 # What may follow it: a date, a revision, or a serving variant of the same model. Anything
 # else ("gpt-4.1", "command-a", "o1-pro") names a different model.
 _NAME_SUFFIX = re.compile(

@@ -22,6 +22,7 @@ primary_region = 'iad'
   # read from the image copy outside the mount, or production serves a 273-model catalogue.
   PRICE_SNAPSHOT_PATH = "/app/vendored/data/model_prices_snapshot.json"
   REGISTRY_MODELS_DIR = "/app/vendored/data/registry_models"
+  QUALITY_SCORES_PATH = "/app/vendored/data/quality_scores.json"
   # Orchestrator core (v1.83.0): runs, approvals, action records, spend and settings.
   # ORCHESTRATOR_INTAKE_KEY is a Fly secret, never set here.
   ORCHESTRATOR_DB_PATH = "/app/data/orchestrator.db"

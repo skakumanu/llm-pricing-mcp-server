@@ -91,6 +91,7 @@ Pipeline details: [LIVE_DATA_FETCHING.md](LIVE_DATA_FETCHING.md#weekly-price-aud
 | `price-drift` issue | rolling issue | nothing | Fix `STATIC_PRICING` on a `feature/*` branch (below) |
 | Snapshot refresh | `ci/refresh-price-snapshot-*` | `data/model_prices_snapshot.json` | Read the validation report in the body, merge |
 | Exchange rates | `ci/refresh-exchange-rates-*` | `data/exchange_rates.json` | Merge; rates older than 7 days are served flagged stale |
+| Quality scores | `ci/refresh-quality-scores-*` | `data/quality_scores.json` | Read the list of changed scores in the body, merge; recommendations can change |
 | Reconfirm | `ci/reconfirm-prices-*` | `price_as_of` dates only | Check no price value moved, merge |
 | Retire | `ci/retire-models-*` | removes entries retired >30 days | Check each has a same-provider deprecation date, merge |
 | Pickup | `ci/pickup-registry-models-*` | `data/registry_models/*.json` | Check only registry files changed, merge |
@@ -149,7 +150,7 @@ Fixing a drift issue:
 | `mcp/` | MCP server, transport and `tools/` |
 | `agent/`, `rag/` | ReAct agent and its retrieval pipeline |
 | `static/` | Browser UI pages (incl. `whats-new/`, `api-docs/`, `mcp-setup/`) |
-| `data/` | Vendored price snapshot, `registry_models/`, `exchange_rates.json` |
+| `data/` | Vendored price snapshot, `registry_models/`, `exchange_rates.json`, `quality_scores.json` |
 | `scripts/` | Promotion, price-audit scripts, `sync_nav.py`, `sync_faq.py`, `sync_legal.py`, `check_replication.py`, `launch_checklist.py`, `quick_validate.py` (MCP STDIO smoke test) |
 | `npm/llm-pricing-mcp/` | npm wrapper, versioned separately |
 | `.claude/` | Phase agents, `/release-feature` skill, `release-feature.js` workflow |

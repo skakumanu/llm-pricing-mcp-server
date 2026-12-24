@@ -166,6 +166,16 @@ class ModelAccess(BaseModel):
         return (datetime.now(UTC).date() - date.fromisoformat(self.as_of)).days > ACCESS_STALE_AFTER_DAYS
 
 
+class QualitySource(BaseModel):
+    """The published result a quality score comes from (v1.96.0)."""
+
+    name: str = Field(..., description="Who published it and what it is")
+    model: str = Field(..., description="The model's name there, which can name a dated version")
+    value: float = Field(..., description="The published value; quality_score is half of it")
+    url: str = Field(..., description="Where it is published")
+    as_of: str = Field(..., description="ISO date (YYYY-MM-DD) of the published data")
+
+
 class PricingMetrics(BaseModel):
     """Metrics for a specific LLM model."""
 
@@ -210,7 +220,12 @@ class PricingMetrics(BaseModel):
     strengths: Optional[List[str]] = Field(None, description="Key strengths of this model")
     best_for: Optional[str] = Field(None, description="Quick summary of what this model is best for")
     # Quality / value
-    quality_score: Optional[float] = Field(None, description="Benchmark quality score 0-100")
+    quality_score: Optional[float] = Field(
+        None, description="Quality 0-100, half the Epoch Capabilities Index; null when no source covers the model"
+    )
+    quality_source: Optional[QualitySource] = Field(
+        None, exclude_if=_omit_none, description="Where quality_score comes from; omitted when there is no score",
+    )
     # Capability flags
     supports_vision: bool = Field(False, description="Whether the model supports image/vision input")
     supports_function_calling: bool = Field(False, description="Whether the model supports function/tool calling")
@@ -543,7 +558,12 @@ class PerformanceMetrics(BaseModel):
         None, description="Throughput per dollar; null until the model's speed has been measured"
     )
     value_score: Optional[float] = Field(None, description="Value score (context_window/cost ratio)")
-    quality_score: Optional[float] = Field(None, description="Benchmark quality score 0-100")
+    quality_score: Optional[float] = Field(
+        None, description="Quality 0-100, half the Epoch Capabilities Index; null when no source covers the model"
+    )
+    quality_source: Optional[QualitySource] = Field(
+        None, exclude_if=_omit_none, description="Where quality_score comes from; omitted when there is no score",
+    )
     access: Optional[ModelAccess] = Field(
         None, exclude_if=_omit_none,
         description="Who can use this model and what is blocked; omitted when not recorded",
@@ -872,7 +892,7 @@ class RouterRequest(BaseModel):
         None, description="Maximum acceptable average cost per 1M tokens (USD)"
     )
     min_quality_score: Optional[float] = Field(
-        None, ge=0, le=100, description="Minimum required quality score (0-100)"
+        None, ge=0, le=100, description="Minimum quality score (0-100, half the Epoch Capabilities Index; GPT-5 is 75)"
     )
     min_context_window: Optional[int] = Field(
         None, ge=0, description="Minimum required context window size (tokens)"
