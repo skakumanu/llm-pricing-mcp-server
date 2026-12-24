@@ -659,12 +659,12 @@ pip install -r requirements.txt</div>
       </div>
       <div class="tool-card">
         <div class="tool-name">record_usage<span class="needs-key" title="Needs your service API key on the MCP connection; acts only on your own org">needs key</span></div>
-        <div class="tool-desc">Record actual token usage for a completed LLM call. Cost is computed server-side from current pricing, never trusted from the caller — the real-spend counterpart to estimate_cost. Optionally tag with session_id for later per-session analysis.</div>
-        <div class="tool-args"><span class="req">model_name</span><span class="req">input_tokens</span><span class="req">output_tokens</span><span>org_id</span><span>occurred_at</span><span>request_id</span><span>session_id</span></div>
+        <div class="tool-desc">Record actual token usage for a completed LLM call. Cost is computed server-side from current pricing, never trusted from the caller — the real-spend counterpart to estimate_cost. Optionally tag with session_id for later per-session analysis, and send <code>task_finished</code> on the last call to get your own cost per finished task.</div>
+        <div class="tool-args"><span class="req">model_name</span><span class="req">input_tokens</span><span class="req">output_tokens</span><span>org_id</span><span>occurred_at</span><span>request_id</span><span>session_id</span><span>cached_input_tokens</span><span>effort</span><span>task_finished</span></div>
       </div>
       <div class="tool-card">
         <div class="tool-name">get_usage_summary<span class="needs-key" title="Needs your service API key on the MCP connection; acts only on your own org">needs key</span></div>
-        <div class="tool-desc">Summarize actual recorded spend: total cost, request count, and breakdowns by model and provider, from usage previously logged via record_usage.</div>
+        <div class="tool-desc">Summarize actual recorded spend: total cost, request count, and breakdowns by model and provider, from usage previously logged via record_usage. Also the cost per finished task, by models and effort level, for tasks you marked.</div>
         <div class="tool-args"><span>org_id</span><span>days</span></div>
       </div>
       <div class="tool-card">

@@ -156,8 +156,30 @@
   </div>
 
   <!-- v1.90.4 -->
-  <!-- v1.98.0 -->
+  <!-- v1.99.0 -->
   <div class="release latest">
+    <div class="release-dot"></div>
+    <div class="release-header">
+      <span class="version-badge">v1.99.0</span>
+      <span class="release-date">Dec 23, 2026</span>
+      <span class="release-tag tag-feature">Feature</span>
+    </div>
+    <div class="release-body">
+      <div class="release-title">What your own finished tasks cost</div>
+      <div class="section-label">Added</div>
+      <ul class="change-list">
+        <li>Your usage summary shows the <strong>cost per finished task</strong>, by model and effort level. Send <code>task_finished</code> on the last call of a session. Failed attempts count towards the cost, and sessions nobody marked are left out</li>
+        <li><strong><code>cached_input_tokens</code></strong> on recorded usage, so reused input is charged at the model's own lower price</li>
+      </ul>
+      <div class="section-label">Changed</div>
+      <ul class="change-list">
+        <li><code>GET /usage/summary</code> with a customer key always reads that key's own organisation, as the <code>get_usage_summary</code> tool already did</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- v1.98.0 -->
+  <div class="release">
     <div class="release-dot"></div>
     <div class="release-header">
       <span class="version-badge">v1.98.0</span>

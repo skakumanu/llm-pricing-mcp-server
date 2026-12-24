@@ -489,6 +489,51 @@ def test_usage_summary_org_filter(mock_usage_tracker):
     assert kwargs["org_id"] == "acme"
 
 
+def _customer_billing(org_id):
+    customer = MagicMock(id="cust-1", org_id=org_id, tier="free", billing_status=None, past_due_since=None)
+    return MagicMock(get_customer_by_api_key=AsyncMock(return_value=customer))
+
+
+def test_usage_summary_customer_key_reads_only_its_own_org(mock_usage_tracker):
+    from src.main import app
+    with (
+        patch("src.main.get_billing_service", return_value=_customer_billing("org-a")),
+        patch("src.main.get_usage_tracker", return_value=mock_usage_tracker),
+    ):
+        resp = TestClient(app).get("/usage/summary", headers={"x-api-key": "cust-1-key"})
+    assert resp.status_code == 200
+    _, kwargs = mock_usage_tracker.get_summary.await_args
+    assert kwargs["org_id"] == "org-a"
+
+
+def test_usage_summary_customer_key_cannot_name_another_org(mock_usage_tracker):
+    from src.main import app
+    with (
+        patch("src.main.get_billing_service", return_value=_customer_billing("org-a")),
+        patch("src.main.get_usage_tracker", return_value=mock_usage_tracker),
+    ):
+        resp = TestClient(app).get("/usage/summary?org_id=org-b", headers={"x-api-key": "cust-1-key"})
+    assert resp.status_code == 403 and resp.json()["error"] == "org_mismatch"
+    mock_usage_tracker.get_summary.assert_not_awaited()
+
+
+def test_record_usage_endpoint_passes_the_task_fields(mock_usage_tracker):
+    from src.main import app
+    body = {"model_name": "gpt-4o-mini", "input_tokens": 1000, "output_tokens": 500, "cached_input_tokens": 800,
+            "session_id": "s1", "effort": "high", "task_finished": True}
+    with patch("src.main.get_usage_tracker", return_value=mock_usage_tracker):
+        client = TestClient(app)
+        single = client.post("/usage", json=body)
+        batch = client.post("/usage/batch", json={"events": [body]})
+        unlinked = client.post("/usage", json={**body, "session_id": None})
+    assert single.status_code == batch.status_code == 200 and unlinked.status_code == 422
+    assert single.json()["task_finished"] is True
+    assert mock_usage_tracker.record_event.await_count == 2
+    for call in mock_usage_tracker.record_event.await_args_list:
+        assert (call.kwargs["effort"], call.kwargs["task_finished"], call.kwargs["cached_input_tokens"]) == (
+            "high", True, 800)
+
+
 # ---------------------------------------------------------------------------
 # GET /usage/session/{session_id} endpoint integration tests
 # ---------------------------------------------------------------------------

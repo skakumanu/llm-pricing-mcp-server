@@ -1051,6 +1051,23 @@ class ToolManager:
                                 "burst of calls like a coding-agent run or a chat session"
                             ),
                         },
+                        "cached_input_tokens": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "description": "How many of input_tokens were reused (cached) input, charged at the lower price",
+                        },
+                        "effort": {
+                            "type": "string",
+                            "description": "Effort level the call ran at",
+                            "enum": ["low", "medium", "high", "xhigh", "max"],
+                        },
+                        "task_finished": {
+                            "type": "boolean",
+                            "description": (
+                                "Whether the task this session_id stands for is finished, for "
+                                "get_usage_summary's cost per finished task. Send it on the task's last call; the last value sent wins. To mark a task later, send zero tokens"
+                            ),
+                        },
                     },
                     "required": ["model_name", "input_tokens", "output_tokens"],
                 },
@@ -1062,7 +1079,8 @@ class ToolManager:
                     "Get a summary of actual recorded LLM spend: total cost, request count, and "
                     "breakdowns by model and provider, from usage events previously logged via "
                     "record_usage. Use when the user asks what they've actually spent, as opposed "
-                    "to a hypothetical cost estimate. "
+                    "to a hypothetical cost estimate. tasks holds the cost per finished task by "
+                    "models and effort level, for sessions marked with task_finished. "
                     "Requires your service API key on the MCP connection (x-api-key or Authorization: Bearer); "
                     "org_id defaults to, and must match, that key's org."
                 ),
@@ -1190,6 +1208,11 @@ class ToolManager:
                                         "minimum": 0,
                                         "description": "Exact output token count, if known",
                                     },
+                                    "cached_input_tokens": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "description": "How many of input_tokens were reused (cached) input, charged at the lower price",
+                                    },
                                     "input_text": {
                                         "type": "string",
                                         "description": (
@@ -1215,6 +1238,18 @@ class ToolManager:
                                 },
                                 "required": ["model_name"],
                             },
+                        },
+                        "effort": {
+                            "type": "string",
+                            "description": "Effort level the session ran at",
+                            "enum": ["low", "medium", "high", "xhigh", "max"],
+                        },
+                        "task_finished": {
+                            "type": "boolean",
+                            "description": (
+                                "Whether the task this session_id stands for is finished, for "
+                                "get_usage_summary's cost per finished task. Omit it when you don't know"
+                            ),
                         },
                     },
                     "required": ["session_id", "entries"],

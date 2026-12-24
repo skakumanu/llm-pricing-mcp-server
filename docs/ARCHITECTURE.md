@@ -1,6 +1,6 @@
 # Architecture — LLM Pricing MCP Server
 
-**Version**: v1.98.0 | **Last updated**: 2026-12-23
+**Version**: v1.99.0 | **Last updated**: 2026-12-23
 
 Canonical internals reference. Release history lives in `static/whats-new/`, not here.
 
@@ -352,7 +352,7 @@ Pages: `/` (landing), `/chat` (Pricing | Support toggle; the optional service ke
 
 | DB | Tables | Notes |
 |---|---|---|
-| `pricing_history.db` | `pricing_snapshots`, `routing_savings`, `routing_feedback`, `usage_events`, `pricing_alerts`, `budget_alerts`, `dispatch_receipts` | Receipts are metadata only, purged after 90 days |
+| `pricing_history.db` | `pricing_snapshots`, `routing_savings`, `routing_feedback`, `usage_events`, `pricing_alerts`, `budget_alerts`, `dispatch_receipts` | Receipts are metadata only, purged after 90 days. `usage_events.task_finished` marks a session as a finished task (v1.99.0) |
 | `billing.db` | `customers` (+ `billing_status`, `past_due_since` since v1.84.0; `api_key_hash`, `api_key_prefix`, `first_paid_at` since v1.87.0), `stripe_events` (event-id dedup), `provider_keys`, `deleted_accounts` (suppression markers; `hash_scheme` since v1.89.4), `billing_meta` (per-database salt) | Provider keys stored as ciphertext + last-4 fingerprint; new columns added by a `PRAGMA table_info`-guarded `ALTER TABLE` |
 | `conversations.db` (`CONVERSATION_DB_PATH`) | `conversations` (+ nullable `org_id`, index on `(org_id, updated_at)` since v1.87.0) | Set to `/app/data/conversations.db` on Fly and replicated (unset locally → in-memory). Support turns (`sup-…` ids) are stored with secrets redacted; conversations of identified customers are attributed to their org (never detached by a later anonymous turn). Purged after `CONVERSATION_RETENTION_DAYS` (90; `<= 0` disables) at startup and after saves; erased with the account |
 | `orchestrator.db` (`ORCHESTRATOR_DB_PATH`) | `orch_runs`, `orch_steps`, `orch_events`, `orch_approvals`, `orch_actions`, `orch_spend`, `orch_settings`; `doc_artifacts` (document agent, v1.89.0; purged after `DOCS_ARTIFACT_RETENTION_DAYS` (30)), `audit_reports`, `audit_checks` (compliance audit, v1.88.0; purged after `AUDIT_REPORT_RETENTION_DAYS` (365), append-only except a report's own summary) | Rows purged after `ORCHESTRATOR_RUN_RETENTION_DAYS` (365); redacted I/O summaries nulled after `ORCHESTRATOR_IO_RETENTION_DAYS` (90); `orch_actions` is append-only |
@@ -381,7 +381,7 @@ Auth: **None** = public · **Rate-limited** = anonymous, per-IP limit + body cap
 | POST | `/cost-estimate`, `/cost-estimate/batch` | Rate-limited | Single / multi-model cost (1–50 models); `provider_options` lists every provider that sells a model, cheapest first |
 | POST | `/router/recommend`, `/router/recommend/stream`, `/router/feedback` | Service key | Routing recommendation (SSE variant), feedback; optional `client` restricts candidates before ranking; `include_restricted` adds models open only to approved organizations |
 | GET | `/telemetry/savings`, `/telemetry/ide-savings` | Service key | Per-org savings |
-| POST/GET | `/usage`, `/usage/batch`, `/usage/summary`, `/usage/session/{id}` | Service key | Record and analyse actual usage |
+| POST/GET | `/usage`, `/usage/batch`, `/usage/summary`, `/usage/session/{id}` | Service key | Record and analyse actual usage, with cost per finished task; a customer key reads only its own org |
 | POST/GET/DELETE | `/usage/alerts[/{id}]` | Service key | Spend webhooks; `hard_stop` needs a customer key |
 | POST | `/pricing/alerts` | Rate-limited | Register price webhook; returns `alert_token` |
 | POST | `/pricing/alerts/self/view`, `/pricing/alerts/self/delete` | Rate-limited | Manage one alert by token |

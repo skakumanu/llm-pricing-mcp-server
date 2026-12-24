@@ -83,7 +83,7 @@ echo '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | python mcp/server.py
 | `get_telemetry` | — | `include_details`, `limit` | public |
 | `get_cache_stats` | — | — | public |
 | `support_chat` | `message` | `conversation_id` | identity-aware; hosted only |
-| `record_usage` | `model_name`, `input_tokens`, `output_tokens` | `org_id`, `session_id`, `occurred_at` | service key |
+| `record_usage` | `model_name`, `input_tokens`, `output_tokens` | `org_id`, `session_id`, `occurred_at`, `cached_input_tokens`, `effort`, `task_finished` | service key |
 | `import_session_usage` | `session_id`, `entries[]` | `org_id` | service key |
 | `get_usage_summary` | — | `org_id`, `days` | service key |
 | `analyze_session_usage` | `session_id` | `org_id` | service key |

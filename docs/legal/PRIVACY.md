@@ -1,6 +1,6 @@
 # Privacy Policy
 
-**Last updated:** 2026-11-01
+**Last updated:** 2026-12-23
 
 This policy explains what personal data [ENTITY NAME] ("we", "us") holds when you use the LLM Pricing API service, why, for how long, and what rights you have. It is written for customers in the United States (including California residents under the CCPA) and, where it applies, the EU and UK (GDPR and UK GDPR). This document is a template awaiting legal review and is not in force until the notice at the top of the page is gone.
 
@@ -11,7 +11,7 @@ This policy explains what personal data [ENTITY NAME] ("we", "us") holds when yo
 | Account email, organisation id, plan, billing status and Stripe customer and subscription references | Create and run your account, bill you, contact you about your account | Until you delete the account |
 | Service key (stored only as a SHA-256 hash and an 8-character prefix; the owner sees only the prefix) | Authenticate your requests | Until the key is rotated or the account is deleted |
 | Provider keys you store for dispatch (encrypted at rest) | Run your dispatch requests on your own provider account | Until you remove them or the account is deleted |
-| Usage events (endpoint, model, token counts, cost, time) | Rate limits, budgets, usage and savings reports | Until the account is deleted |
+| Usage events (endpoint, model, token counts, cost, time and, if you send them, session id, effort level and whether the task finished) | Rate limits, budgets, usage and savings reports | Until the account is deleted |
 | Dispatch receipt metadata (model, provider, token counts, cost and status, never the prompt or the response) | Audit and cost reporting for dispatch | 90 days |
 | Support conversations and escalations (the messages you send the support assistant, with keys and secrets redacted before the assistant reads them) | Answer questions and, on request, escalate to the owner | Conversations you hold while signed in with your service key are kept against your organisation for 90 days after the last message, then purged; escalations and their action records for 365 days; redacted summaries of inputs and outputs for 90 days |
 | Network address (transient) | Per-address rate limiting and choosing a display currency; kept in memory and not written to the databases. To estimate your country for currency and usage analytics, the address is sent to a third-party IP geolocation service (ip-api.com) | Cleared on restart; the geolocation service applies its own retention |

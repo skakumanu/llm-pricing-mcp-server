@@ -124,6 +124,7 @@ The chat agent binds 27 of the 32 MCP tools (all except `ask_agent`, `support_ch
 
 ### Usage and budget
 - `POST /usage` records actual spend. `GET /usage/summary` and `GET /usage/session/{session_id}` analyze it.
+- Send `task_finished` on the last call of a `session_id`, and `effort` if you know it, and the summary shows what each finished task really cost, by model and effort level. Failed attempts count towards that cost, and sessions nobody marked are left out. Only your organisation's key or the operator's key can read it.
 - Budget alerts (`POST /usage/alerts`) fire a webhook at a threshold; `hard_stop: true` also blocks dispatch for your org.
 
 ### Customer support and plans
@@ -205,7 +206,7 @@ Full list: `src/config/settings.py`. Production settings: [docs/DEPLOYMENT.md](d
 pytest tests/ -q
 ```
 
-- 4321 passing tests, CI/CD on every PR (test → lint → bandit → OSV → gitleaks → deploy); CodeQL and Dependabot run as additional scanners
+- 4349 passing tests, CI/CD on every PR (test → lint → bandit → OSV → gitleaks → deploy); CodeQL and Dependabot run as additional scanners
 - Git Flow: `feature/*` → `develop` → `master`. See [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md).
 - Internals, services, data stores and CI: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 - Deploys to Fly.io from `master` when all CI gates pass: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
