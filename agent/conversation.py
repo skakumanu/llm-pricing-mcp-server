@@ -3,7 +3,7 @@ import json
 import time
 import uuid
 from dataclasses import dataclass
-from typing import Any, Dict, List, Optional, Tuple, Union
+from typing import Any, Callable, Dict, List, Optional, Tuple, Union
 
 # Ids of support conversations start with this; the pricing chat's own ids never do.
 SUPPORT_ID_PREFIX = "sup-"
@@ -33,6 +33,10 @@ class ConversationHistory:
     def to_messages(self) -> List[Dict[str, Any]]:
         """Convert history to a list of role/content dicts for LLM APIs."""
         return [{"role": t.role, "content": t.content} for t in self._turns]
+
+    def rewrite(self, change: Callable[[str], str]) -> None:
+        """Apply ``change`` to the text of every turn."""
+        self._turns = [Turn(role=t.role, content=change(t.content)) for t in self._turns]
 
     def clear(self) -> None:
         self._turns.clear()
@@ -136,8 +140,9 @@ class ConversationStore:
 class SQLiteConversationStore:
     """Persistent conversation store backed by a SQLite database via aiosqlite.
 
-    Keeps an in-process cache so repeated lookups within the same server
-    process don't hit the database on every turn.
+    A conversation is read from the database on every turn (v1.99.5), so all server processes see the same
+    turns, and one that was deleted or has expired is gone everywhere. Only a new conversation that has
+    not been saved yet is held in this process.
     """
 
     def __init__(self, db_path: str, max_turns: int = 10, retention_days: int = 0):
@@ -170,7 +175,7 @@ class SQLiteConversationStore:
     async def get_or_create(
         self, conversation_id: Optional[str] = None, org_id: Optional[str] = None
     ) -> Tuple[str, ConversationHistory]:
-        """Load conversation from cache or DB, creating a new one if unknown."""
+        """Load a conversation from the database, creating a new one if unknown."""
         import aiosqlite
         if conversation_id is None:
             conversation_id = str(uuid.uuid4())
@@ -188,7 +193,8 @@ class SQLiteConversationStore:
                     for turn in json.loads(row[0]):
                         history._turns.append(Turn(role=turn["role"], content=turn["content"]))
 
-        self._cache[conversation_id] = history
+        if not row:
+            self._cache[conversation_id] = history
         return conversation_id, history
 
     async def save(self, conversation_id: str, history: ConversationHistory,
@@ -215,6 +221,7 @@ class SQLiteConversationStore:
                 (conversation_id, messages_json, time.time(), org_id),
             )
             await db.commit()
+        self._cache.pop(conversation_id, None)
         await self.purge_expired()
 
     async def owner_of(self, conversation_id: str) -> Optional[str]:

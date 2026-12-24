@@ -68,7 +68,10 @@ class TestAccessLevel:
 
     def test_public_count_unchanged(self):
         tm = ToolManager()
-        assert len([n for n in tm.tools if tm.caller_access(n) == PUBLIC]) == 19
+        assert len([n for n in tm.tools if tm.caller_access(n) == PUBLIC]) == 17
+        # v1.99.5: these two joined support_chat; all three stay open to callers without a key.
+        assert {n for n in tm.tools if tm.caller_access(n) == IDENTITY_AWARE} == {
+            "support_chat", "ask_agent", "register_price_alert"}
         assert len(tm.tools) == 32
 
     def test_pricing_agent_never_binds_support_chat(self):

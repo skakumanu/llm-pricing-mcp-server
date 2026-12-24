@@ -1,14 +1,21 @@
 """MCP Tool: Register a price-change alert webhook."""
 from typing import Any, Dict, Optional
 
+from mcp.caller import IDENTITY_AWARE, McpCaller
 from src.services.pricing_alerts import get_pricing_alert_service
 from src.services.webhook_guard import WebhookURLRejected
 
 
 class RegisterPriceAlertTool:
-    """Register a webhook URL to be called when a model's price changes beyond a threshold."""
+    """Register a webhook URL to be called when a model's price changes beyond a threshold.
 
-    async def execute(self, arguments: Dict[str, Any]) -> Dict[str, Any]:
+    Anyone may register one. With a customer's key on the connection the alert is linked to that account
+    (v1.99.5), so the account's export and deletion cover it.
+    """
+
+    caller_access = IDENTITY_AWARE
+
+    async def execute(self, arguments: Dict[str, Any], caller: Optional[McpCaller] = None) -> Dict[str, Any]:
         url: Optional[str] = arguments.get("url")
         if not url:
             return {"success": False, "error": "url is required"}
@@ -31,6 +38,7 @@ class RegisterPriceAlertTool:
                 threshold_pct=threshold_pct,
                 provider=provider,
                 model_name=model_name,
+                **({"org_id": caller.org_id} if caller is not None and caller.is_customer else {}),
             )
             return {"success": True, **record}
         except WebhookURLRejected as exc:

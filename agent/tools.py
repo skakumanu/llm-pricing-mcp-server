@@ -1,8 +1,16 @@
 """Agent tool wrappers: bridge MCP tools and the RAG pipeline for the ReAct loop."""
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Awaitable, Callable, Dict, List
 
-from mcp.caller import OPERATOR_ONLY_NOTE
+from mcp.caller import ANONYMOUS, OPERATOR_ONLY_NOTE, McpCaller
+from src.services.secret_text import REDACTED
+
+# A web address whose key was taken out of the chat message would be stored broken, so it is refused.
+ADDRESS_WITH_SECRET = (
+    "This web address holds a key, which the chat takes out of messages, so the alert was not created. "
+    "Tell the user to register it directly instead: POST /pricing/alerts for a price alert, "
+    "POST /usage/alerts for a budget alert."
+)
 
 
 @dataclass
@@ -148,6 +156,31 @@ def compact_pricing_result(raw: Dict[str, Any], arguments: Dict[str, Any]) -> Di
         out["note"] = (out.get("note", "") + f" {len(rows) - limit} more rows match; raise limit "
                        f"(max {COMPACT_PRICING_LIMIT_MAX}) or narrow with provider / model_contains.").strip()
     return out
+
+
+def _alert_executor(
+    tool_manager, name: str, caller: McpCaller = ANONYMOUS
+) -> Callable[[Dict[str, Any]], Awaitable[Dict[str, Any]]]:
+    async def _executor(arguments: Dict[str, Any]) -> Dict[str, Any]:
+        if any(REDACTED in str(v) for v in arguments.values()):
+            return {"success": False, "error": ADDRESS_WITH_SECRET}
+        if caller.is_customer:
+            return await tool_manager.execute_tool(name, arguments, caller=caller)
+        return await tool_manager.execute_tool(name, arguments)
+    return _executor
+
+
+def tools_for_caller(tools: List[AgentTool], tool_manager, caller: McpCaller) -> List[AgentTool]:
+    """The pricing chat's tools for a customer: a price alert it registers is linked to that account.
+
+    Every other tool stays anonymous, so the chat still can't read or change account data.
+    """
+    if not caller.is_customer:
+        return tools
+    return [
+        replace(t, execute=_alert_executor(tool_manager, t.name, caller)) if t.name == "register_price_alert" else t
+        for t in tools
+    ]
 
 
 def build_agent_tools(tool_manager, rag_pipeline) -> List[AgentTool]:
@@ -395,6 +428,13 @@ def build_agent_tools(tool_manager, rag_pipeline) -> List[AgentTool]:
                 description=COMPACT_PRICING_DESCRIPTION,
                 input_schema=compact_pricing_schema(tool_meta["input_schema"]),
                 execute=_make_compact_executor(tool_name),
+            ))
+            continue
+
+        if tool_name in ("register_price_alert", "register_budget_alert"):
+            tools.append(AgentTool(
+                name=tool_name, description=description, input_schema=tool_meta["input_schema"],
+                execute=_alert_executor(tool_manager, tool_name),
             ))
             continue
 

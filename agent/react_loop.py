@@ -5,7 +5,7 @@ from typing import Any, AsyncIterator, Dict, List, Optional
 
 from agent.llm_backend import LLMBackend, LLMResponse
 from agent.tools import AgentTool
-from src.services.pricing_alerts import redact_alert_tokens
+from src.services.secret_text import redact_for_storage
 
 logger = logging.getLogger(__name__)
 
@@ -28,6 +28,10 @@ get_all_pricing, then combine both results.
 get_performance_metrics, optionally with rag_retrieve. Unless speed_source_kind is \
 "measured", say the speed is an estimate and do not rank models by it.
 - Historical / trend questions: use get_pricing_history or get_pricing_trends.
+
+Keys and passwords are taken out of the user's message before you read it and show as \
+[redacted]. When that happened, say so in a few words, advise the user to replace that key or \
+password, and answer the rest. Never pass [redacted] to a tool as if it were a real value.
 
 Always cite specific numbers (cost per token, per 1k tokens, etc.) and mention the \
 provider when discussing models.
@@ -203,7 +207,7 @@ class ReActLoop:
                     try:
                         result = await tool.execute(tool_args)
                     except Exception as exc:
-                        logger.warning("Tool '%s' raised: %s", tool_name, redact_alert_tokens(str(exc)))
+                        logger.warning("Tool '%s' raised: %s", tool_name, redact_for_storage(str(exc)))
                         result = {"success": False, "error": "Tool execution failed"}
                 else:
                     result = {"success": False, "error": f"Unknown tool: {tool_name}"}
@@ -289,7 +293,7 @@ class ReActLoop:
                     try:
                         result = await tool.execute(tool_args)
                     except Exception as exc:
-                        logger.warning("Tool '%s' raised: %s", tool_name, redact_alert_tokens(str(exc)))
+                        logger.warning("Tool '%s' raised: %s", tool_name, redact_for_storage(str(exc)))
                         result = {"success": False, "error": "Tool execution failed"}
                 else:
                     result = {"success": False, "error": f"Unknown tool: {tool_name}"}

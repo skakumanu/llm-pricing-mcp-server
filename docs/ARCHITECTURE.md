@@ -1,6 +1,6 @@
 # Architecture — LLM Pricing MCP Server
 
-**Version**: v1.99.2 | **Last updated**: 2026-12-23
+**Version**: v1.99.6 | **Last updated**: 2026-12-24
 
 Canonical internals reference. Release history lives in `static/whats-new/`, not here.
 
@@ -120,6 +120,10 @@ src/
     docs_store.py           doc_artifacts table in orchestrator.db; one whitelisted UPDATE and the retention purge
     docs_render_office.py   deck -> .pptx (python-pptx: one slide per section, native tables and charts, speaker notes), document/deck -> .docx (python-docx: native tables, numbered Notes section); rendered on download from the same JSON (v1.90.0)
     docs_service.py         document_generate step handlers (gather, draft, verify_render, publish) and the owner entry points
+    secret_text.py          keys and passwords in chat text -> [redacted], for the model and for storage (v1.99.3)
+    log_privacy.py          what the activity log holds: no lines from the HTTP client library, request lines without
+                            the caller's address, caller_tag() for refused requests (v1.99.3)
+    ip_country.py           which country an address belongs to, from data/ip_countries.bin.xz; nothing is sent (v1.99.6)
     whats_new.py            What's New release-record parser (moved from scripts/release_notes_from_whats_new.py, which stays the CLI shim)
     launch_checklist.py     parser/validator for docs/LAUNCH_CHECKLIST.md (moved from scripts/ in v1.88.0: the image has no scripts/)
     ide_pricing.py, telemetry.py, geolocation.py, data_fetcher.py, data_sources.py, deployment.py
@@ -127,7 +131,7 @@ mcp/
   server.py                 STDIO transport (always anonymous; transport='stdio')
   caller.py                 McpCaller + access levels PUBLIC / ORG_SCOPED / OPERATOR_ONLY / CUSTOMER_ONLY / IDENTITY_AWARE
   sessions.py               in-memory Mcp-Session-Id -> clientInfo.name store for hosted client inference (v1.85.0)
-  tools/                    one module per tool + tool_manager.py + _locale.py + _client.py (support_chat.py is identity-aware)
+  tools/                    one module per tool + tool_manager.py + _locale.py + _client.py (support_chat, ask_agent and register_price_alert are identity-aware)
   schema_generator.py, schemas/   generated JSON-RPC schemas
 agent/                      pricing_agent.py, support_agent.py, support_tools.py, react_loop.py, llm_backend.py,
                             conversation.py, tools.py
@@ -137,6 +141,7 @@ static/                     21 UI pages (see Design System); landing/ is served 
 data/
   model_prices_snapshot.json  vendored registry snapshot (weekly refresh PR)
   exchange_rates.json         vendored USD rate table (weekly refresh PR)
+  ip_countries.bin.xz         country of every address range, public domain (monthly refresh PR)
   quality_scores.json         Epoch Capabilities Index per model, CC BY 4.0 (weekly refresh PR)
   speed_measurements.json     speeds from our own test, empty until it is switched on (speed-test.yml PR)
   task_costs.json             published test results, entered by hand from the page they cite
@@ -209,6 +214,7 @@ Checked in this order:
 |---|---|---|
 | PUBLIC | the other 19 | none |
 | IDENTITY_AWARE (v1.84.0) | `support_chat` | none required; `authorize` never refuses, the tool receives the caller and answers about that customer's own account when it is one. STDIO refuses with `support_requires_hosted_mcp` |
+| IDENTITY_AWARE (v1.99.5) | `ask_agent`, `register_price_alert` | none required; open to everyone, STDIO included. A customer's key links the chat or the alert to that org |
 | ORG_SCOPED | `record_usage`, `import_session_usage`, `get_usage_summary`, `analyze_session_usage`, `register_budget_alert`, `list_budget_alerts`, `delete_budget_alert` | customer key (own org only) or operator |
 | OPERATOR_ONLY | `list_price_alerts`, `delete_price_alert`, `list_conversations`, `delete_conversation` | global `MCP_API_KEY` |
 | CUSTOMER_ONLY | `dispatch` | customer key; STDIO refuses with `dispatch_requires_hosted_mcp` |
@@ -220,8 +226,8 @@ Checked in this order:
 message → react_loop (think → tool → observe; system_prompt per agent) → llm_backend (Anthropic | OpenAI, AGENT_LLM_PROVIDER;
         LLMResponse.usage summed into LoopResult.usage) → conversation store (SQLite if CONVERSATION_DB_PATH, else memory)
 ```
-- **PricingAgent** (`/agent/chat*`, `ask_agent`): anonymous, pricing-scoped, SSE streaming. `agent/tools.py` binds 27 of the 32 MCP tools; excludes `ask_agent`, `support_chat`, `get_telemetry`, `get_cache_stats`, `dispatch`. Org-scoped and operator-only tools refuse at runtime. Stored turns pass through `redact_alert_tokens()`. Pricing and support conversations are separate; `sup-` ids belong to the support chat (v1.99.2).
-- **SupportAgent** (v1.84.0, `agent/support_agent.py`; `POST /support/chat`, `support_chat`): sibling sharing the LLM backend and conversation store, own `SUPPORT_SYSTEM_PROMPT`, RAG over `SUPPORT_DOCS` (`FAQ.md`, `MCP_QUICK_START.md`, `CLAUDE_INTEGRATION.md`) only. Turn pipeline: server-minted `sup-<uuid4>` conversation id (400 if malformed) → `_sanitize_input` → `redact_support_text` (keys, Stripe ids, alert tokens, 32+ char tokens → `[redacted]`; emails kept in the operator-only store) → `is_instruction_like` flag (advisory) → `support_enabled` → orchestrator store present (else fallback `ledger_unavailable`) → per-caller daily cap (`support_budget.py`) + `OrchestratorService.budget_gate('support_triage')` (else fallback `spend_cap`) → ReAct with per-request tools (`agent/support_tools.py`: `faq_search`, `get_plan_catalog`, public `get_all_pricing` / `estimate_cost` / `get_data_quality`, `get_my_account`, `escalate_to_owner`, `check_escalation`; the caller is baked in, no tool takes an org/customer/email argument) → cost from usage × catalogue price → `record_agent_spend` → redacted reply stored → `support.answer` action record. The deterministic fallback still escalates an explicit "talk to a human" / security report.
+- **PricingAgent** (`/agent/chat*`, `ask_agent`): anonymous, pricing-scoped, SSE streaming. `agent/tools.py` binds 27 of the 32 MCP tools; excludes `ask_agent`, `support_chat`, `get_telemetry`, `get_cache_stats`, `dispatch`. Org-scoped and operator-only tools refuse at runtime. Messages pass through `redact_for_model()` before the model and `redact_for_storage()` before the store (`src/services/secret_text.py`, v1.99.3): known key shapes, labelled keys and passwords, and long random strings become `[redacted]`; an `alert_token` and the path of a web address reach the model for that turn only. Pricing and support conversations are separate; `sup-` ids belong to the support chat (v1.99.2). No key is needed; with a customer's key the conversation, and a price alert registered in it, are linked to that org, and only that key continues it (v1.99.5). The key changes nothing else: the other tools still run as anonymous.
+- **SupportAgent** (v1.84.0, `agent/support_agent.py`; `POST /support/chat`, `support_chat`): sibling sharing the LLM backend and conversation store, own `SUPPORT_SYSTEM_PROMPT`, RAG over `SUPPORT_DOCS` (`FAQ.md`, `MCP_QUICK_START.md`, `CLAUDE_INTEGRATION.md`) only. Turn pipeline: server-minted `sup-<uuid4>` conversation id (400 if malformed) → `_sanitize_input` → `redact_secrets` (shared with the pricing chat, v1.99.3) + `redact_support_text` (keys, Stripe ids, alert tokens, 32+ char tokens → `[redacted]`; emails kept in the operator-only store) → `is_instruction_like` flag (advisory) → `support_enabled` → orchestrator store present (else fallback `ledger_unavailable`) → per-caller daily cap (`support_budget.py`) + `OrchestratorService.budget_gate('support_triage')` (else fallback `spend_cap`) → ReAct with per-request tools (`agent/support_tools.py`: `faq_search`, `get_plan_catalog`, public `get_all_pricing` / `estimate_cost` / `get_data_quality`, `get_my_account`, `escalate_to_owner`, `check_escalation`; the caller is baked in, no tool takes an org/customer/email argument) → cost from usage × catalogue price → `record_agent_spend` → redacted reply stored → `support.answer` action record. The deterministic fallback still escalates an explicit "talk to a human" / security report.
 - Identity: HTTP `_resolve_mcp_caller(request)`; MCP via ToolManager; the agent never reads `request.state`.
 
 ### Billing (Stripe optional)
@@ -230,7 +236,7 @@ message → react_loop (think → tool → observe; system_prompt per agent) →
 - `POST /billing/signup` → new customer row → service key shown once (409 for an existing email).
 - `POST /billing/checkout` → Stripe session; `GET /billing/portal` → Stripe customer portal (cancel, card, invoices). Checkout returns 503 without `STRIPE_SECRET_KEY` or while the legal pages are not live, and the portal without Stripe; both with a "not enabled on this server" detail; signup, the dashboard and support still work.
 - `POST /billing/key/rotate` (current key) and `POST /admin/customers/{id}/key/rotate` (operator) → `rotate_api_key()`; the new key is shown once, the old one stops at once; action `billing.key_rotate` (actor `customer` | `owner`).
-- **Account data rights (v1.87.0, `services/account_data.py`):** `GET /billing/account/export` returns one JSON document (account, provider-key metadata only, usage events, dispatch receipts, budget alerts, routing savings + feedback, support conversations; per-table cap with a `truncated` flag). `POST /billing/account/delete` with `{confirm: "DELETE", org_id}` (both must match the caller, else 400 and nothing changes) runs in a fixed order: Stripe subscription cancelled **first** (any failure other than "already cancelled" is 502, subscription with Stripe unconfigured is 503, nothing deleted), then pricing_history.db rows, conversations and provider keys, then the `customers` row and a `deleted_accounts` suppression marker (timestamp + HMAC-SHA256 of the lower-cased email with the per-database salt in `billing_meta`; since v1.89.4 each marker records `hash_scheme`, `db-salt` or, when the optional `SUPPRESSION_HASH_KEY` pepper is set, `pepper` with key HMAC(pepper, salt); `suppression_marker_count` checks both) in one billing.db transaction, so the service key dies last and a mid-way failure is retryable. Both need a customer key (anonymous and operator-only are 401). Inside `BILLING_REFUND_WINDOW_DAYS` of `first_paid_at` (unknown counts as inside) it opens a `support_escalation` run via the event `account.deletion_refund_review` (trigger class `customer_message`, trusted only from `actor_kind` `account_service`) and returns its reference; no money moves. Audit actions `billing.account_export` / `billing.account_delete` target `org:<8>`, never the email. Re-signup after deletion is allowed. Since v1.89.4 deletion also anonymises the org's `support_escalation` runs (matched by `inputs.customer_ref` = org prefix or by the org's conversation ids) via `orchestrator_store.scrub_support_escalations`: title, body, suggested_reply and conversation_ref in the run summary, step io, approval artifacts and intake event become `[removed: account deleted]` and the run summary gains `scrubbed_at`; ids, timestamps, status, decisions and `orch_actions` are untouched. The response and the `billing.account_delete` action report `escalations_scrubbed`. Shared SecretStr unwrapping lives in `services/secret_values.py` (`secret_value`, `secret_present`); the /admin Documents panel downloads artefacts via an anchor `download` and previews them only in a sandboxed iframe.
+- **Account data rights (v1.87.0, `services/account_data.py`):** `GET /billing/account/export` returns one JSON document (account, provider-key metadata only, usage events, dispatch receipts, budget and price alerts, routing savings + feedback, support and pricing conversations; alerts and chats made without the key are not linked to an org and not included; per-table cap with a `truncated` flag). `POST /billing/account/delete` with `{confirm: "DELETE", org_id}` (both must match the caller, else 400 and nothing changes) runs in a fixed order: Stripe subscription cancelled **first** (any failure other than "already cancelled" is 502, subscription with Stripe unconfigured is 503, nothing deleted), then pricing_history.db rows, conversations and provider keys, then the `customers` row and a `deleted_accounts` suppression marker (timestamp + HMAC-SHA256 of the lower-cased email with the per-database salt in `billing_meta`; since v1.89.4 each marker records `hash_scheme`, `db-salt` or, when the optional `SUPPRESSION_HASH_KEY` pepper is set, `pepper` with key HMAC(pepper, salt); `suppression_marker_count` checks both) in one billing.db transaction, so the service key dies last and a mid-way failure is retryable. Both need a customer key (anonymous and operator-only are 401). Inside `BILLING_REFUND_WINDOW_DAYS` of `first_paid_at` (unknown counts as inside) it opens a `support_escalation` run via the event `account.deletion_refund_review` (trigger class `customer_message`, trusted only from `actor_kind` `account_service`) and returns its reference; no money moves. Audit actions `billing.account_export` / `billing.account_delete` target `org:<8>`, never the email. Re-signup after deletion is allowed. Since v1.89.4 deletion also anonymises the org's `support_escalation` runs (matched by `inputs.customer_ref` = org prefix or by the org's conversation ids) via `orchestrator_store.scrub_support_escalations`: title, body, suggested_reply and conversation_ref in the run summary, step io, approval artifacts and intake event become `[removed: account deleted]` and the run summary gains `scrubbed_at`; ids, timestamps, status, decisions and `orch_actions` are untouched. The response and the `billing.account_delete` action report `escalations_scrubbed`. Shared SecretStr unwrapping lives in `services/secret_values.py` (`secret_value`, `secret_present`); the /admin Documents panel downloads artefacts via an anchor `download` and previews them only in a sandboxed iframe.
 - **Service keys are hashed (v1.87.0):** `customers` stores `api_key_hash` (SHA-256 hex, unique) and `api_key_prefix` (8 chars); the legacy `api_key` column holds only a `hashed:<id>` placeholder (its NOT NULL constraint cannot be dropped in place). `get_customer_by_api_key` hashes the presented key. `initialize()` runs `migrate_plaintext_keys()` (idempotent, logs counts). Creation and rotation return the plaintext once; `/admin/customers` and `/billing/me` show the prefix.
 - `/billing/me` adds `effective_tier`, `billing_status`, `past_due_since`, `rate_limit_per_minute`.
 - `POST /billing/webhook` → verify signature → `record_stripe_event(event.id)` (duplicate → `{ok, duplicate: true}`, nothing else) → state machine → one `billing.<event type>` action record (outcome `applied… | ignored | duplicate | escalated…`). If applying the event raises, the id is forgotten again (`forget_stripe_event`) and the handler returns 500 so Stripe's retry is processed rather than treated as a duplicate. A `charge.dispute.created` object has no `customer`; the handler reads it from the disputed Charge (`stripe.Charge.retrieve`):
@@ -249,13 +255,13 @@ message → react_loop (think → tool → observe; system_prompt per agent) →
 - Stored tiers change only through Stripe events; the support agent and the owner queue never write a tier.
 
 ### Local currency
-- One dependency, `resolve_request_locale`: currency query > `X-Currency` > country query > `X-Country` > platform geo header > IP lookup (1 s) > USD.
+- One dependency, `resolve_request_locale`: currency query > `X-Currency` > country query > `X-Country` > platform geo header > the country listed for the IP > USD.
 - Unsupported explicit currency → 400 `unsupported_currency`.
 - Conversion runs on per-request `model_copy()`s; `local_*` fields are omitted when nothing is stated or detected.
 - MCP tools take explicit `currency`/`country` only (no detection).
 - Responses send `Vary` on the locale headers; a detected locale is `Cache-Control: private`.
 - Rates: `data/exchange_rates.json`, read-only at request time, flagged stale after 7 days.
-- Privacy: the IP resolves a country transiently; never stored, logged or echoed.
+- Country table: `data/ip_countries.bin.xz`, read into memory at startup (about 5 MB per process). The IP is looked up there and goes nowhere else; never stored, logged or echoed (v1.99.6).
 
 ### Dispatch gateway
 ```
@@ -352,15 +358,15 @@ Pages: `/` (landing), `/chat` (Pricing | Support toggle; the optional service ke
 
 | DB | Tables | Notes |
 |---|---|---|
-| `pricing_history.db` | `pricing_snapshots`, `routing_savings`, `routing_feedback`, `usage_events`, `pricing_alerts`, `budget_alerts`, `dispatch_receipts` | Receipts are metadata only, purged after 90 days. `usage_events.task_finished` marks a session as a finished task (v1.99.0) |
+| `pricing_history.db` | `pricing_snapshots`, `routing_savings`, `routing_feedback`, `usage_events`, `pricing_alerts`, `budget_alerts`, `dispatch_receipts` | Receipts are metadata only, purged after 90 days. `usage_events.task_finished` marks a session as a finished task (v1.99.0). `pricing_alerts.org_id` is set when a customer key registered the alert, else NULL (v1.99.5) |
 | `billing.db` | `customers` (+ `billing_status`, `past_due_since` since v1.84.0; `api_key_hash`, `api_key_prefix`, `first_paid_at` since v1.87.0), `stripe_events` (event-id dedup), `provider_keys`, `deleted_accounts` (suppression markers; `hash_scheme` since v1.89.4), `billing_meta` (per-database salt) | Provider keys stored as ciphertext + last-4 fingerprint; new columns added by a `PRAGMA table_info`-guarded `ALTER TABLE` |
-| `conversations.db` (`CONVERSATION_DB_PATH`) | `conversations` (+ nullable `org_id`, index on `(org_id, updated_at)` since v1.87.0) | Set to `/app/data/conversations.db` on Fly and replicated (unset locally → in-memory). Support turns (`sup-…` ids) are stored with secrets redacted; conversations of identified customers are attributed to their org (never detached by a later anonymous turn). Purged after `CONVERSATION_RETENTION_DAYS` (90; `<= 0` disables) at startup and after saves; erased with the account |
+| `conversations.db` (`CONVERSATION_DB_PATH`) | `conversations` (+ nullable `org_id`, index on `(org_id, updated_at)` since v1.87.0) | Set to `/app/data/conversations.db` on Fly and replicated (unset locally → in-memory). Support turns (`sup-…` ids) are stored with secrets redacted; conversations of identified customers, in either chat, are attributed to their org (never detached by a later anonymous turn). Read from the database on every turn, so both server processes agree (v1.99.5). Purged after `CONVERSATION_RETENTION_DAYS` (90; `<= 0` disables) at startup and after saves; erased with the account |
 | `orchestrator.db` (`ORCHESTRATOR_DB_PATH`) | `orch_runs`, `orch_steps`, `orch_events`, `orch_approvals`, `orch_actions`, `orch_spend`, `orch_settings`; `doc_artifacts` (document agent, v1.89.0; purged after `DOCS_ARTIFACT_RETENTION_DAYS` (30)), `audit_reports`, `audit_checks` (compliance audit, v1.88.0; purged after `AUDIT_REPORT_RETENTION_DAYS` (365), append-only except a report's own summary) | Rows purged after `ORCHESTRATOR_RUN_RETENTION_DAYS` (365); redacted I/O summaries nulled after `ORCHESTRATOR_IO_RETENTION_DAYS` (90); `orch_actions` is append-only |
 
 - All `.db` files are gitignored and live on the Fly volume (`/app/data`). `billing.db`, `pricing_history.db`, `orchestrator.db` and `conversations.db` are replicated continuously to S3-compatible storage by Litestream (v1.86.0; `litestream.yml`, restore in `docs/DEPLOYMENT.md`); `scripts/check_replication.py` fails the build if a new `*_db_path` database is not on the volume and in `litestream.yml`. The mount hides the image's
   `data/` tree, so the registry snapshot, registry-sourced model files and exchange-rate table are read
   from the Dockerfile's copy under `/app/vendored` (`PRICE_SNAPSHOT_PATH`, `REGISTRY_MODELS_DIR`,
-  `EXCHANGE_RATES_PATH`, `QUALITY_SCORES_PATH`, `SPEED_MEASUREMENTS_PATH`, `TASK_COSTS_PATH`; startup logs the registry-sourced model count, v1.84.1).
+  `EXCHANGE_RATES_PATH`, `QUALITY_SCORES_PATH`, `SPEED_MEASUREMENTS_PATH`, `TASK_COSTS_PATH`, `IP_COUNTRIES_PATH`; startup logs the registry-sourced model count, v1.84.1).
 - Never stored anywhere: prompts/completions, provider keys in plaintext, IPs, request headers.
 
 ---
@@ -383,11 +389,11 @@ Auth: **None** = public · **Rate-limited** = anonymous, per-IP limit + body cap
 | GET | `/telemetry/savings`, `/telemetry/ide-savings` | Service key | Per-org savings |
 | POST/GET | `/usage`, `/usage/batch`, `/usage/summary`, `/usage/session/{id}` | Service key | Record and analyse actual usage, with cost per finished task; a customer key reads only its own org |
 | POST/GET/DELETE | `/usage/alerts[/{id}]` | Service key | Spend webhooks; `hard_stop` needs a customer key |
-| POST | `/pricing/alerts` | Rate-limited | Register price webhook; returns `alert_token` |
+| POST | `/pricing/alerts` | Rate-limited; optional customer key links it to the org | Register price webhook; returns `alert_token` |
 | POST | `/pricing/alerts/self/view`, `/pricing/alerts/self/delete` | Rate-limited | Manage one alert by token |
 | GET/DELETE | `/pricing/alerts[/{id}]` | Operator key | List / delete all alerts |
 | GET | `/pricing/alerts/signing-info` | None | Webhook HMAC info |
-| POST | `/agent/chat`, `/agent/chat/stream` | Rate-limited | Agent (blocking / SSE) |
+| POST | `/agent/chat`, `/agent/chat/stream` | Rate-limited; optional customer key links it to the org | Agent (blocking / SSE) |
 | GET/DELETE | `/agent/conversations[/{id}]` | Operator key | Conversation management |
 | POST | `/support/chat` | Rate-limited (customer key → tier bucket + identity) | Support assistant; `escalation.reference`, `fallback` on cap |
 | POST | `/support/escalations/status` | Rate-limited | `{reference}` in the body → `{reference, status, owner_reply}`; constant 404 |
@@ -442,6 +448,7 @@ push to master → sync-develop.yml opens a ci/sync-develop-* PR if develop lags
 push to master touching npm/llm-pricing-mcp/** → npm-publish.yml
 push to master touching server.json            → mcp-registry-publish.yml
 weekly → price-audit.yml (human-merged PRs) → report-run posts one schedule event to the orchestrator
+monthly (the 3rd) → refresh-ip-countries.yml (human-merged PR)
 weekly (Mon 07:00 UTC) → compliance-audit.yml: repo-checks job → report-run posts one `compliance-audit.requested` schedule event
 issues labeled · PR opened (same repo, develop) · push master · workflow_dispatch(run_id)
   → orchestrator-intake.yml: POST /orchestrator/events → GET …/actions?executor=github → comment upsert → POST …/result

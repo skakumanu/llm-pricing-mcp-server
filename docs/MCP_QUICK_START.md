@@ -77,9 +77,9 @@ echo '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | python mcp/server.py
 | `get_pricing_history` | — | `model_name`, `provider`, `days` | public |
 | `get_pricing_trends` | — | `days`, `limit` | public |
 | `get_pricing_export_url` | — | `format`, `model_name`, `provider`, `days` | public |
-| `register_price_alert` | `url` | `threshold_pct`, `provider`, `model_name` | public; returns a one-time `alert_token` |
+| `register_price_alert` | `url` | `threshold_pct`, `provider`, `model_name` | public; returns a one-time `alert_token`; a service key links it to your account |
 | `manage_price_alert` | `action` (`view`/`delete`), `alert_token` | — | public; the token is the credential |
-| `ask_agent` | `message` | `conversation_id`, `autonomous` | public |
+| `ask_agent` | `message` | `conversation_id`, `autonomous` | public; a service key links the chat to your account |
 | `get_telemetry` | — | `include_details`, `limit` | public |
 | `get_cache_stats` | — | — | public |
 | `support_chat` | `message` | `conversation_id` | identity-aware; hosted only |

@@ -53,10 +53,12 @@ from src.services.currency import (  # noqa: E402
 )
 from src.services.pricing_history import init_pricing_history_service, get_pricing_history_service  # noqa: E402
 from src.services.pricing_alerts import (  # noqa: E402
-    ALERT_TOKEN_REFUSAL_MESSAGE, get_pricing_alert_service, init_pricing_alert_service, redact_alert_tokens,
+    ALERT_TOKEN_REFUSAL_MESSAGE, get_pricing_alert_service, init_pricing_alert_service,
 )
 from src.services.router import init_router, get_router  # noqa: E402
 from src.services.recommendation_cache import RecommendationCache, get_cache_stats  # noqa: E402
+from src.services.log_privacy import caller_tag, configure_log_privacy  # noqa: E402
+from src.services.secret_text import redact_for_storage  # noqa: E402
 from src.services.savings_tracker import init_savings_tracker, get_savings_tracker  # noqa: E402
 from src.services.usage_tracker import init_usage_tracker, get_usage_tracker  # noqa: E402
 from src.services.session_recommendation import compute_session_recommendation  # noqa: E402
@@ -128,6 +130,7 @@ from src.services.data_quality import compute_data_quality_report  # noqa: E402
 from src.services.telemetry import get_telemetry_service  # noqa: E402
 from src.services.deployment import get_deployment_manager  # noqa: E402
 from src.services.geolocation import GeolocationService  # noqa: E402
+from src.services.ip_country import country_table  # noqa: E402
 from agent.pricing_agent import PricingAgent  # noqa: E402
 from agent.support_agent import SupportAgent  # noqa: E402
 from mcp.tools.tool_manager import ToolManager  # noqa: E402
@@ -141,6 +144,7 @@ logging.basicConfig(
     level=logging.DEBUG if settings.debug else logging.INFO,
     format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
 )
+configure_log_privacy()
 logger = logging.getLogger(__name__)
 logger.info("Starting application initialization...")
 logger.info("Imports completed successfully")
@@ -707,9 +711,9 @@ async def security_middleware(request: Request, call_next):
                 or "unknown"
             )
             logger.warning(
-                "Authentication failed for path %s from client IP %s",
+                "Authentication failed for path %s from caller %s",
                 path,
-                client_ip,
+                caller_tag(client_ip),
             )
             return JSONResponse(status_code=401, content={"detail": "Unauthorized"})
     elif path not in _unauthenticated_paths and path not in _anonymous_rate_limited_paths:
@@ -737,9 +741,9 @@ async def security_middleware(request: Request, call_next):
                     or "unknown"
                 )
                 logger.warning(
-                    "Authentication failed for path %s from client IP %s",
+                    "Authentication failed for path %s from caller %s",
                     path,
-                    client_ip,
+                    caller_tag(client_ip),
                 )
                 return JSONResponse(status_code=401, content={"detail": "Unauthorized"})
         elif not settings.mcp_api_key and not customer and not _auth_warning_logged:
@@ -817,7 +821,7 @@ async def telemetry_middleware(request: Request, call_next):
     browser_info = GeolocationService.parse_user_agent(user_agent)
     browser_name = browser_info.get("browser")
 
-    # Get geolocation asynchronously (cached). Geolocate the *trusted* address
+    # The country, from the table on this server. Geolocate the *trusted* address
     # when there is one (Fly-Client-IP first, syntactically public only — see
     # _client_ip_for_geo) so a client-prepended X-Forwarded-For hop cannot steer
     # the country that v1.76.0's currency preset echoes back; otherwise keep the
@@ -828,7 +832,7 @@ async def telemetry_middleware(request: Request, call_next):
         country = geo_info.get("country") if geo_info else None
         country_code = geo_info.get("country_code") if geo_info else None
     except Exception as e:
-        logger.debug("Failed to get geolocation: %s", e)
+        logger.debug("Failed to get geolocation: %s", type(e).__name__)
         country = None
         country_code = None
 
@@ -897,14 +901,14 @@ _LOCALE_DOC = """
 price converted alongside the canonical USD figures; pass `country` (query) or `X-Country` (header,
 ISO-3166 alpha-2) to have the currency derived from the country. Precedence: `currency` query >
 `X-Currency` > `country` query > `X-Country` > platform geo header (`CF-IPCountry`,
-`X-Vercel-IP-Country`, `CloudFront-Viewer-Country`, `X-Country-Code`) > best-effort IP lookup > USD.
+`X-Vercel-IP-Country`, `CloudFront-Viewer-Country`, `X-Country-Code`) > the country listed for the IP address > USD.
 A stated currency always beats a stated country. Supported: USD, EUR, GBP, INR, JPY, CAD, AUD, BRL,
 CNY, SGD, CHF, KRW, MXN; any other explicit code is rejected with 400 listing the supported set. A
 country whose currency is not supported gets USD with `fallback_to_usd: true`. Converted figures are
 additive (`local_*`, `currency_conversion`) and omitted entirely when no currency/country is stated
 or detected. Rates come from a vendored table refreshed weekly; a rate older than 7 days is still
 served but flagged `rate_is_stale`. Converted amounts are indicative — providers bill in USD.
-**Privacy:** the client IP is used transiently to resolve a country and nothing more; it is
+**Privacy:** the client IP is looked up in a table on this server to find a country and nothing more; it is
 never stored, never logged by this feature and never in any response — only the country code may be echoed.
 """
 
@@ -992,9 +996,7 @@ async def resolve_request_locale(
                 ip = _client_ip_for_geo(request)
                 if ip:
                     try:
-                        geo = await GeolocationService.get_geolocation(
-                            ip, timeout=settings.geo_lookup_timeout_seconds
-                        )
+                        geo = await GeolocationService.get_geolocation(ip)
                         detected_country = geo.get("country_code") if geo else None
                     except Exception:
                         detected_country = None
@@ -1191,6 +1193,7 @@ async def startup_pricing_history() -> None:
     """Initialize the pricing history/alerts/conversation DBs and launch the background snapshot loop."""
     # v1.80.1: loud WARNING when the local-dev webhook opt-out is on (never on Fly).
     warn_if_private_targets_allowed(logger)
+    country_table()  # v1.99.6: read once here, so no visitor waits for it
     # v1.86.0: scan docs/legal for placeholders; warns if LEGAL_PAGES_LIVE is on while any remain.
     try:
         _legal_pages.refresh(settings)
@@ -3428,7 +3431,8 @@ async def billing_account_export(request: Request):
 
     Customer key only (anonymous and operator-key-only requests are 401). One JSON document:
     account record, stored provider-key metadata (never key material), usage events, dispatch
-    receipts, budget alerts, routing savings and feedback, and support conversations. Never the
+    receipts, budget and price alerts, routing savings and feedback, and support and pricing
+    conversations. Alerts and chats count when your key was sent with them. Never the
     service key and never another org's rows. Each table is capped; `truncated` says if one was.
     """
     customer = getattr(request.state, "customer", None)
@@ -3604,8 +3608,17 @@ async def get_telemetry():
 # ------------------------------------------------------------------
 
 
+async def _customer_kwargs(request: Request) -> Dict[str, McpCaller]:
+    """``{"caller": ...}`` when the request carries a customer's service key, else nothing (v1.99.5).
+
+    An unknown key counts as no key, as on /support/chat.
+    """
+    caller = await _resolve_mcp_caller(request)
+    return {"caller": caller} if caller.is_customer and caller.org_id else {}
+
+
 @app.post("/agent/chat", response_model=AgentChatResponse, tags=["Agent"])
-async def agent_chat(request: AgentChatRequest):
+async def agent_chat(request: AgentChatRequest, http_request: Request):
     """
     Natural language interface to the LLM Pricing Agent.
 
@@ -3614,20 +3627,24 @@ async def agent_chat(request: AgentChatRequest):
 
     - Set `autonomous: true` to run a multi-step autonomous workflow (no history).
     - Provide `conversation_id` from a previous response to continue a conversation.
+    - No key is needed. With your service key in `x-api-key` the conversation, and any price alert you
+      set up in it, is linked to your account: your account export and deletion cover it, and it can
+      only be continued with your key.
     """
     try:
         agent = await get_pricing_agent()
     except (ValueError, RuntimeError) as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
+    who = await _customer_kwargs(http_request)
 
     try:
         if request.autonomous:
             response = await asyncio.wait_for(
-                agent.run_task(request.message), timeout=120.0
+                agent.run_task(request.message, **who), timeout=120.0
             )
         else:
             response = await asyncio.wait_for(
-                agent.chat(request.message, request.conversation_id), timeout=120.0
+                agent.chat(request.message, request.conversation_id, **who), timeout=120.0
             )
     except asyncio.TimeoutError:
         logger.warning("Agent request timed out after 120s")
@@ -3638,7 +3655,7 @@ async def agent_chat(request: AgentChatRequest):
     except Exception as exc:
         # v1.81.0: no traceback — provider/tool text can quote a user's alert_token,
         # and exc_info would log str(exc) unredacted. Matches /agent/chat/stream.
-        logger.error("PricingAgent error (%s): %s", type(exc).__name__, redact_alert_tokens(str(exc)))
+        logger.error("PricingAgent error (%s): %s", type(exc).__name__, redact_for_storage(str(exc)))
         raise HTTPException(
             status_code=500,
             detail="The agent encountered an internal error. Check server logs for details.",
@@ -3742,8 +3759,10 @@ async def support_escalation_status(body: EscalationStatusRequest, request: Requ
 
 
 @app.post("/agent/chat/stream", tags=["Agent"])
-async def agent_chat_stream(request: AgentChatRequest):
-    """SSE streaming version of /agent/chat. Emits progress events as the ReAct loop runs."""
+async def agent_chat_stream(request: AgentChatRequest, http_request: Request):
+    """SSE streaming version of /agent/chat, with the same optional key. Emits progress events as the ReAct loop runs."""
+    who = await _customer_kwargs(http_request)
+
     async def generate():
         try:
             agent = await get_pricing_agent()
@@ -3753,14 +3772,14 @@ async def agent_chat_stream(request: AgentChatRequest):
 
         try:
             async with asyncio.timeout(120.0):
-                async for event in agent.chat_stream(request.message, request.conversation_id):
+                async for event in agent.chat_stream(request.message, request.conversation_id, **who):
                     yield f"data: {json.dumps(event, default=str)}\n\n"
                 yield f"data: {json.dumps({'type': 'done'})}\n\n"
         except asyncio.TimeoutError:
             yield f"data: {json.dumps({'type': 'error', 'detail': 'Request timed out after 120s'})}\n\n"
         except Exception as exc:
             # v1.81.0: provider/tool text can quote a user's alert_token; redact it.
-            logger.error("Stream error (%s): %s", type(exc).__name__, redact_alert_tokens(str(exc)))
+            logger.error("Stream error (%s): %s", type(exc).__name__, redact_for_storage(str(exc)))
             exc_type = type(exc).__name__
             if any(k in exc_type for k in ("ConnectionError", "ConnectError", "TimeoutError")):
                 detail = "Could not reach the AI provider — please try again"
@@ -3774,7 +3793,7 @@ async def agent_chat_stream(request: AgentChatRequest):
                     detail = "AI provider account has insufficient credits — please contact the server administrator"
                 else:
                     # Include the Anthropic message for other 400 errors (useful for debugging)
-                    detail = f"Bad request to AI provider: {redact_alert_tokens(exc_str)[:300]}"
+                    detail = f"Bad request to AI provider: {redact_for_storage(exc_str)[:300]}"
             else:
                 detail = f"Internal server error ({exc_type})"
             yield f"data: {json.dumps({'type': 'error', 'detail': detail})}\n\n"
@@ -3925,7 +3944,7 @@ async def pricing_history_export(
     "/pricing/alerts", response_model=PricingAlertRegistration, status_code=201, tags=["Pricing Alerts"],
     responses=_INVALID_WEBHOOK_URL_RESPONSE,
 )
-async def create_pricing_alert(request: PricingAlertRequest):
+async def create_pricing_alert(request: PricingAlertRequest, http_request: Request):
     """
     Register a webhook alert for price changes.
 
@@ -3940,14 +3959,19 @@ async def create_pricing_alert(request: PricingAlertRequest):
     v1.81.0: the response adds a one-time ``alert_token`` (and ``alert_token_notice``).
     Save it: it is shown only once, stored only as a hash, and is the only way to view
     or delete this alert yourself, via POST /pricing/alerts/self/view or /self/delete.
+
+    v1.99.5: no key is needed. With your service key in `x-api-key` the alert is linked to your account,
+    so your account export and deletion cover it.
     """
     svc = get_pricing_alert_service()
+    caller = (await _customer_kwargs(http_request)).get("caller")
     try:
         record = await svc.register(
             url=request.url,
             threshold_pct=request.threshold_pct,
             provider=request.provider,
             model_name=request.model_name,
+            **({"org_id": caller.org_id} if caller else {}),
         )
     except WebhookURLRejected as exc:
         return _invalid_webhook_url_response(exc)
