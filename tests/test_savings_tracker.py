@@ -11,6 +11,7 @@ project_root = Path(__file__).parent.parent
 sys.path.insert(0, str(project_root))
 
 from fastapi.testclient import TestClient  # noqa: E402
+from src.models.pricing import PricingMetrics  # noqa: E402
 from src.services.savings_tracker import SavingsTrackerService  # noqa: E402
 
 
@@ -185,6 +186,100 @@ def test_telemetry_savings_no_org_filter(mock_savings_tracker):
     assert resp.status_code in (200, 401)
 
 
+CUSTOMER = {"x-api-key": "cust-1-key"}
+
+
+@pytest.fixture
+def two_org_client(tmp_path):
+    """The real app and savings store with rows for two orgs, called with org-a's customer key."""
+    import asyncio
+    from src.main import app
+    store = SavingsTrackerService(str(tmp_path / "orgs.db"))
+
+    async def fill():
+        await store.initialize()
+        await store.record_routing("model-a", "p", 1.0, org_id="org-a", baseline_cost_per_1m=3.0, ide_context="cursor")
+        await store.record_routing("model-b", "p", 1.0, org_id="org-b", baseline_cost_per_1m=9.0, ide_context="copilot")
+        await store.record_routing("model-c", "p", 1.0, ide_context="other")
+
+    asyncio.run(fill())
+    customer = MagicMock(id="cust-1", org_id="org-a", tier="free", billing_status=None, past_due_since=None)
+    billing = MagicMock(get_customer_by_api_key=AsyncMock(
+        side_effect=lambda key: customer if key == CUSTOMER["x-api-key"] else None))
+    with (
+        patch("src.main.settings.mcp_api_key", "operator-key"),
+        patch("src.main.get_billing_service", return_value=billing),
+        patch("src.main.get_savings_tracker", return_value=store),
+    ):
+        yield TestClient(app)
+
+
+def _models(resp):
+    assert resp.status_code == 200
+    return {r["recommended_model"] for r in resp.json()["records"]}
+
+
+@pytest.mark.parametrize("query", ["", "?org_id=org-a"])
+def test_savings_report_for_a_customer_key(two_org_client, query):
+    resp = two_org_client.get(f"/telemetry/savings{query}", headers=CUSTOMER)
+    assert _models(resp) == {"model-a"}
+    data = resp.json()
+    assert (data["total"], data["total_savings_per_1m"], data["org_id"]) == (1, 2.0, "org-a")
+
+
+def test_editor_report_for_a_customer_key(two_org_client):
+    resp = two_org_client.get("/telemetry/ide-savings", headers=CUSTOMER)
+    assert [r["ide_context"] for r in resp.json()["breakdown"]] == ["cursor"]
+
+
+def test_reports_for_the_operator_key(two_org_client):
+    operator = {"x-api-key": "operator-key"}
+    assert _models(two_org_client.get("/telemetry/savings", headers=operator)) == {"model-a", "model-b", "model-c"}
+    assert _models(two_org_client.get("/telemetry/savings?org_id=org-b", headers=operator)) == {"model-b"}
+    everyone = two_org_client.get("/telemetry/ide-savings", headers=operator).json()["breakdown"]
+    assert {r["ide_context"] for r in everyone} == {"cursor", "copilot", "other"}
+    one = two_org_client.get("/telemetry/ide-savings?org_id=org-b", headers=operator).json()["breakdown"]
+    assert [r["ide_context"] for r in one] == ["copilot"]
+
+
+@pytest.mark.parametrize("path", ["/telemetry/savings", "/telemetry/ide-savings"])
+def test_reports_need_a_key(two_org_client, path):
+    assert two_org_client.get(path).status_code == 401
+
+
+def test_every_report_with_an_org_filter_keeps_to_the_customers_org(two_org_client):
+    """A new report that takes org_id has to follow the same rule, so this finds them by itself."""
+    from fastapi.routing import APIRoute
+    from src.main import app
+    paths = [
+        route.path for route in app.routes
+        if isinstance(route, APIRoute) and "GET" in route.methods
+        and any(p.name == "org_id" for p in route.dependant.query_params)
+    ]
+    assert {"/telemetry/savings", "/telemetry/ide-savings", "/usage/summary"} <= set(paths)
+    for path in paths:
+        resp = two_org_client.get(f"{path}?org_id=org-b", headers=CUSTOMER)
+        assert resp.status_code == 403 and resp.json()["error"] == "org_mismatch", path
+
+
+def test_streamed_recommendations_are_recorded_under_the_keys_org(two_org_client):
+    from src.main import get_savings_tracker
+    store = get_savings_tracker()
+    model = PricingMetrics(model_name="m", provider="p", cost_per_input_token=1e-6, cost_per_output_token=2e-6,
+                           context_window=128000)
+    model.quality_score = 80
+    aggregator = MagicMock(get_all_pricing_async=AsyncMock(return_value=([model], [])))
+    with (
+        patch.object(store, "record_routing", new=AsyncMock()) as record,
+        patch("src.main.get_pricing_aggregator", new=AsyncMock(return_value=aggregator)),
+        patch("src.main.enrich_models", new=AsyncMock(side_effect=lambda models: models)),
+    ):
+        resp = two_org_client.post("/router/recommend/stream", json={},
+                                   headers={**CUSTOMER, "X-Organization-Id": "org-b"})
+    assert resp.status_code == 200 and '"type": "recommendation"' in resp.text
+    assert record.await_args.kwargs["org_id"] == "org-a"
+
+
 # ---------------------------------------------------------------------------
 # ide_context tests — SavingsTrackerService
 # ---------------------------------------------------------------------------
@@ -229,6 +324,13 @@ async def test_get_ide_breakdown_groups_by_context(svc):
 
     assert by_context["copilot"]["total_decisions"] == 2
     assert by_context["cursor"]["total_decisions"] == 1
+
+
+@pytest.mark.asyncio
+async def test_get_ide_breakdown_for_one_org(svc):
+    await svc.record_routing("m1", "openai", 1.0, org_id="org-a", ide_context="copilot")
+    await svc.record_routing("m2", "openai", 1.0, org_id="org-b", ide_context="cursor")
+    assert [r["ide_context"] for r in await svc.get_ide_breakdown(days=1, org_id="org-a")] == ["copilot"]
 
 
 def test_ide_breakdown_response_model():
