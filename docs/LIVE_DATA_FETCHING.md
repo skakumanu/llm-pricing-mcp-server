@@ -71,6 +71,13 @@ All caches are in-memory and per process. The aggregator is a singleton, so REST
 - A model needs three good tests. A measurement is served as `measured` for 35 days, then the model goes back to its estimate.
 - The server only reads the file. It never times a model, whatever keys it has.
 
+## Country of a visitor
+
+- `data/ip_countries.bin.xz` lists the country of every address range. The server reads it at startup and looks addresses up in memory.
+- Source: `user-country` by [sapics/ip-location-db](https://github.com/sapics/ip-location-db), in the public domain ([PDDL 1.0](https://opendatacommons.org/licenses/pddl/1-0/)).
+- `scripts/refresh_ip_countries.py` rebuilds it monthly (`refresh-ip-countries.yml`).
+- An address with no listed country gets USD. A country is a best guess: a visitor behind a relay can appear elsewhere.
+
 ## Weekly price audit
 
 `.github/workflows/price-audit.yml`, Mondays 06:00 UTC. Each job opens a PR against `develop` only when something changed.

@@ -130,6 +130,7 @@ from src.services.data_quality import compute_data_quality_report  # noqa: E402
 from src.services.telemetry import get_telemetry_service  # noqa: E402
 from src.services.deployment import get_deployment_manager  # noqa: E402
 from src.services.geolocation import GeolocationService  # noqa: E402
+from src.services.ip_country import country_table  # noqa: E402
 from agent.pricing_agent import PricingAgent  # noqa: E402
 from agent.support_agent import SupportAgent  # noqa: E402
 from mcp.tools.tool_manager import ToolManager  # noqa: E402
@@ -820,7 +821,7 @@ async def telemetry_middleware(request: Request, call_next):
     browser_info = GeolocationService.parse_user_agent(user_agent)
     browser_name = browser_info.get("browser")
 
-    # Get geolocation asynchronously (cached). Geolocate the *trusted* address
+    # The country, from the table on this server. Geolocate the *trusted* address
     # when there is one (Fly-Client-IP first, syntactically public only — see
     # _client_ip_for_geo) so a client-prepended X-Forwarded-For hop cannot steer
     # the country that v1.76.0's currency preset echoes back; otherwise keep the
@@ -900,14 +901,14 @@ _LOCALE_DOC = """
 price converted alongside the canonical USD figures; pass `country` (query) or `X-Country` (header,
 ISO-3166 alpha-2) to have the currency derived from the country. Precedence: `currency` query >
 `X-Currency` > `country` query > `X-Country` > platform geo header (`CF-IPCountry`,
-`X-Vercel-IP-Country`, `CloudFront-Viewer-Country`, `X-Country-Code`) > best-effort IP lookup > USD.
+`X-Vercel-IP-Country`, `CloudFront-Viewer-Country`, `X-Country-Code`) > the country listed for the IP address > USD.
 A stated currency always beats a stated country. Supported: USD, EUR, GBP, INR, JPY, CAD, AUD, BRL,
 CNY, SGD, CHF, KRW, MXN; any other explicit code is rejected with 400 listing the supported set. A
 country whose currency is not supported gets USD with `fallback_to_usd: true`. Converted figures are
 additive (`local_*`, `currency_conversion`) and omitted entirely when no currency/country is stated
 or detected. Rates come from a vendored table refreshed weekly; a rate older than 7 days is still
 served but flagged `rate_is_stale`. Converted amounts are indicative — providers bill in USD.
-**Privacy:** the client IP is used transiently to resolve a country and nothing more; it is
+**Privacy:** the client IP is looked up in a table on this server to find a country and nothing more; it is
 never stored, never logged by this feature and never in any response — only the country code may be echoed.
 """
 
@@ -995,9 +996,7 @@ async def resolve_request_locale(
                 ip = _client_ip_for_geo(request)
                 if ip:
                     try:
-                        geo = await GeolocationService.get_geolocation(
-                            ip, timeout=settings.geo_lookup_timeout_seconds
-                        )
+                        geo = await GeolocationService.get_geolocation(ip)
                         detected_country = geo.get("country_code") if geo else None
                     except Exception:
                         detected_country = None
@@ -1194,6 +1193,7 @@ async def startup_pricing_history() -> None:
     """Initialize the pricing history/alerts/conversation DBs and launch the background snapshot loop."""
     # v1.80.1: loud WARNING when the local-dev webhook opt-out is on (never on Fly).
     warn_if_private_targets_allowed(logger)
+    country_table()  # v1.99.6: read once here, so no visitor waits for it
     # v1.86.0: scan docs/legal for placeholders; warns if LEGAL_PAGES_LIVE is on while any remain.
     try:
         _legal_pages.refresh(settings)

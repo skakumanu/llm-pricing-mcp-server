@@ -305,25 +305,3 @@ class TestActivityLog:
         assert ADDRESS not in caplog.text
         if path == "/agent/conversations":
             assert "Authentication failed" in caplog.text and caller_tag(ADDRESS) in caplog.text
-
-    def test_lookup_lines(self, caplog):
-        """The real client library, with a local stand-in for the network."""
-        httpx = pytest.importorskip("httpx")
-        if not hasattr(httpx, "MockTransport"):
-            pytest.skip("needs the real httpx")
-        pytest.importorskip("fastapi")
-        import src.main  # noqa: F401  (configures logging the way the server does)
-        from src.services.geolocation import GeolocationService
-
-        real = httpx.AsyncClient
-        answer = {"status": "success", "country": "Germany", "countryCode": "DE"}
-
-        def _client(**kwargs):
-            return real(transport=httpx.MockTransport(lambda request: httpx.Response(200, json=answer)), **kwargs)
-
-        GeolocationService._geolocation_cache.pop(ADDRESS, None)
-        with patch("src.services.geolocation.httpx.AsyncClient", _client), caplog.at_level(logging.DEBUG):
-            found = run(GeolocationService.get_geolocation(ADDRESS))
-        GeolocationService._geolocation_cache.pop(ADDRESS, None)
-        assert found["country_code"] == "DE"
-        assert ADDRESS not in caplog.text

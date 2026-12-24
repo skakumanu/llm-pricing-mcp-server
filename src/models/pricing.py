@@ -714,22 +714,6 @@ class BrowserStats(BaseModel):
     unique_clients: int = Field(..., description="Number of unique clients using this browser")
 
 
-class ClientInfo(BaseModel):
-    """Information about a client request."""
-
-    ip_address: str = Field(..., description="Client IP address")
-    browser: Optional[str] = Field(None, description="Browser name")
-    browser_version: Optional[str] = Field(None, description="Browser version")
-    os: Optional[str] = Field(None, description="Operating system")
-    os_version: Optional[str] = Field(None, description="Operating system version")
-    device_type: Optional[str] = Field(None, description="Device type (desktop, mobile, tablet)")
-    country: Optional[str] = Field(None, description="Country name")
-    country_code: Optional[str] = Field(None, description="ISO country code")
-    city: Optional[str] = Field(None, description="City name")
-    latitude: Optional[float] = Field(None, description="Latitude coordinate")
-    longitude: Optional[float] = Field(None, description="Longitude coordinate")
-
-
 class TelemetryOverallStats(BaseModel):
     """Overall telemetry statistics."""
 
