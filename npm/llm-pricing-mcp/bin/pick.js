@@ -7,14 +7,19 @@
  * comparison here. For coding it uses the published cost and score of one attempt at each
  * effort level, one test at a time, because figures from two tests can't be compared. For
  * other work there are no such figures, so it compares price and quality score and says so.
+ * Plain words, such as `pick for 3d`, are read in ./words.js.
  */
+
+const { readWords, explain } = require('./words.js');
 
 const USAGE = `Which model and effort level should I use? No sign-up, no key.
 
-  npx -y llm-pricing-mcp pick [coding|general] [options]
+  npx -y llm-pricing-mcp pick [coding|general|your own words] [options]
 
   coding      cost and score of one attempt at each effort level (default)
   general     price and quality score, for work with no published effort costs
+  your words  such as: pick fix a python bug, or: pick write a sales email
+              They are read on your computer and never sent.
 
   --max-cost <usd>    coding: most to pay for one attempt
                       general: highest average price per 1M tokens
@@ -29,8 +34,8 @@ const NEAR_TOP = 0.9;
 class UsageError extends Error {}
 
 function parseArgs(argv) {
-  const opts = { kind: 'coding', maxCost: null, minScore: null, json: false, help: false };
-  let kindGiven = false;
+  const opts = { kind: 'coding', read: null, maxCost: null, minScore: null, json: false, help: false };
+  const words = [];
   for (let i = 0; i < argv.length; i++) {
     const [flag, inline] = argv[i].split(/=(.*)/s);
     if (flag === '--json') opts.json = true;
@@ -42,10 +47,16 @@ function parseArgs(argv) {
         throw new UsageError(`${flag} needs a number, for example ${flag} ${flag === '--max-cost' ? '1' : '45'}`);
       }
       opts[flag === '--max-cost' ? 'maxCost' : 'minScore'] = value;
-    } else if (!kindGiven && (flag === 'coding' || flag === 'general')) {
-      opts.kind = flag;
-      kindGiven = true;
-    } else throw new UsageError(`Unknown option: ${argv[i]}`);
+    } else if (/^[-\u2010-\u2015\u2212]/.test(argv[i])) {
+      // Also the long dashes that a document editor puts in, or a limit would be taken for a word
+      throw new UsageError(`Unknown option: ${argv[i]}`);
+    } else words.push(...argv[i].split(/\s+/).filter(Boolean));
+  }
+  const first = ['coding', 'general'].find((kind) => words.length && words[0].toLowerCase() === kind);
+  if (first && words.length === 1) opts.kind = first;
+  else if (words.length) {
+    opts.read = readWords(words, first);
+    opts.kind = opts.read.kind;
   }
   return opts;
 }
@@ -152,7 +163,7 @@ function renderCoding(test, opts) {
 function renderGeneral(options, opts) {
   const { list, pick } = answer(options, opts);
   const source = (list.find((o) => o.source) || {}).source;
-  const out = ['For work other than coding'];
+  const out = [opts.read && !opts.read.clear ? 'General answer' : 'For work other than coding'];
   if (pick) {
     out.push('', `  Start with ${pick.model} from ${pick.provider}: ${usd(pick.input)} in and ${usd(pick.output)} out per 1M tokens, quality ${pick.score.toFixed(1)}`,
       `  (${reason(opts, pick)})`);
@@ -195,17 +206,18 @@ async function run(argv, { endpoint, timeoutMs, stdout, stderr }) {
       return 0;
     }
     const models = await fetchModels(endpoint, timeoutMs);
+    const asked = opts.read ? { asked: opts.read.asked, read_as: opts.read.clear ? opts.kind : 'unclear' } : {};
     let results, text;
     if (opts.kind === 'coding') {
       const tests = codingTests(models);
       results = tests.map((t) => asJson(t.options, opts, {
-        kind: 'coding', test: t.about.test, cost: 'USD for one attempt', credit: t.about.credit,
+        ...asked, kind: 'coding', test: t.about.test, cost: 'USD for one attempt', credit: t.about.credit,
         url: t.about.url, published_on: t.about.published_on,
       }));
       text = () => tests.map((t) => renderCoding(t, opts)).join('\n\n');
     } else {
       const options = generalOptions(models);
-      results = options.length ? [asJson(options, opts, { kind: 'general', cost: 'average USD per 1M tokens' })] : [];
+      results = options.length ? [asJson(options, opts, { ...asked, kind: 'general', cost: 'average USD per 1M tokens' })] : [];
       text = () => renderGeneral(options, opts);
     }
     if (!results.length) {
@@ -213,7 +225,8 @@ async function run(argv, { endpoint, timeoutMs, stdout, stderr }) {
         ? 'The server has no published costs by effort level right now. Try: npx -y llm-pricing-mcp pick general'
         : 'The server has no priced models with a quality score right now.');
     }
-    stdout.write((opts.json ? JSON.stringify(results, null, 2) : text()) + '\n');
+    const intro = opts.read ? `${explain(opts.read, opts)}\n\n` : '';
+    stdout.write((opts.json ? JSON.stringify(results, null, 2) : intro + text()) + '\n');
     return results.some((r) => r.pick) ? 0 : 1;
   } catch (err) {
     stderr.write(`llm-pricing-mcp: ${err.message}\n${err instanceof UsageError ? `\n${USAGE}` : ''}`);
