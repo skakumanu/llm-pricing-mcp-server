@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>LLM Pricing API — AI Cost Arbitrage for Developers</title>
-  <meta name="description" content="Stop overpaying for AI. Automatically route every LLM call to the best model for the price. Free to start.">
+  <title>LLM Pricing API: know which model and effort level to use before you spend</title>
+  <meta name="description" content="Compare price and quality for 600+ models from 30 providers, and see what a coding task cost at each effort level in a published test. No sign-up to compare.">
   <style>
     :root {
       --bg: #0f1117;
@@ -384,12 +384,12 @@ window.LLMPCurrency = (function () {
 
 <!-- Hero -->
 <div class="hero">
-  <div class="hero-badge">⚡ AI Cost Arbitrage</div>
-  <h1>Stop overpaying<br>for <span>AI inference</span></h1>
-  <p>Route each LLM call to the best-value model for your price and quality requirements. Compare 600+ models across 30 providers. Our <a href="/data-quality" style="color:var(--accent2)">live report</a> shows how many prices are confirmed with the provider and how many come from an open price list.</p>
+  <div class="hero-badge">⚡ Price, quality and effort level</div>
+  <h1>Know which model and effort level to use <span>before you spend</span></h1>
+  <p>Compare price and quality across 30 providers. For 9 models, see what one attempt at a coding task cost at each effort level in a published test. Our <a href="/data-quality" style="color:var(--accent2)">live report</a> shows how many prices are confirmed with the provider and how many come from an open price list.</p>
   <div class="hero-cta">
-    <a href="/billing" class="btn btn-primary">Get free API key</a>
-    <a href="/calculator" class="btn btn-outline">Try calculator</a>
+    <a href="/compare" class="btn btn-primary">Compare models, no sign-up</a>
+    <a href="/billing" class="btn btn-outline">Get free API key</a>
   </div>
 </div>
 
@@ -408,45 +408,50 @@ window.LLMPCurrency = (function () {
 <!-- How it works -->
 <div class="section">
   <div class="section-label">How it works</div>
-  <h2>Intelligent model routing in 4 steps</h2>
-  <p>Our router finds the optimal model for your task — balancing cost, quality, and context window — so you don't have to.</p>
+  <h2>Choose before you spend, check after</h2>
+  <p>Two models with the same price per token can cost very different amounts per task, because a higher effort level means more thinking, and thinking is billed.</p>
   <div class="steps">
     <div class="step">
       <div class="step-num">1</div>
-      <h3>Sign up free</h3>
-      <p>Get your API key instantly. No credit card. No waitlist.</p>
+      <h3>Compare price and quality</h3>
+      <p>See current prices next to quality scores. You don't need a key.</p>
     </div>
     <div class="step">
       <div class="step-num">2</div>
-      <h3>Set your constraints</h3>
-      <p>Tell the router your max cost per 1M tokens, minimum quality score, or preferred provider.</p>
+      <h3>Check the effort level</h3>
+      <p>For 9 models, see the cost and score of one attempt at a coding task at each effort level.</p>
     </div>
     <div class="step">
       <div class="step-num">3</div>
-      <h3>Get routed automatically</h3>
-      <p>The API returns the best model for your requirements with full pricing transparency.</p>
+      <h3>Set your limits</h3>
+      <p>With a free key, give the router a price limit and a lowest quality score, and it picks a model.</p>
     </div>
     <div class="step">
       <div class="step-num">4</div>
-      <h3>Track your savings</h3>
-      <p>See exactly how much you saved vs. the most expensive alternative considered.</p>
+      <h3>Check your own cost</h3>
+      <p>Report your calls to see cost per finished task by model and effort level, failed attempts included.</p>
     </div>
   </div>
 
-  <!-- Code demo -->
+  <!-- Code demo: tests/test_front_page.py checks the figures against data/task_costs.json -->
   <div class="demo-block">
-    <span class="comment"># Find the best model under $2/1M tokens with quality ≥ 70</span><br>
-    curl -X POST <span class="url">https://llm-pricing-api.fly.dev/router/recommend</span> \<br>
-    &nbsp;&nbsp;-H <span class="str">"x-api-key: your-api-key"</span> \<br>
-    &nbsp;&nbsp;-d <span class="str">'{"max_cost_per_1m_tokens": 2, "min_quality_score": 70}'</span><br><br>
-    <span class="comment"># Response</span><br>
+    <span class="comment"># Price, quality and cost by effort level. No key needed.</span><br>
+    curl <span class="url">"https://llm-pricing-api.fly.dev/performance?provider=anthropic"</span><br><br>
+    <span class="comment"># Part of the answer for one model, read on Dec 25, 2026</span><br>
     {<br>
-    &nbsp;&nbsp;<span class="key">"recommended"</span>: { <span class="key">"model_name"</span>: <span class="str">"gpt-4o-mini"</span>, <span class="key">"provider"</span>: <span class="str">"openai"</span> },<br>
-    &nbsp;&nbsp;<span class="key">"score"</span>: <span class="val">192.4</span>,<br>
-    &nbsp;&nbsp;<span class="key">"reason"</span>: <span class="str">"Best quality/cost ratio; $0.375/1M tokens"</span>,<br>
-    &nbsp;&nbsp;<span class="key">"routing_id"</span>: <span class="str">"3f7a..."</span><br>
+    &nbsp;&nbsp;<span class="key">"model_name"</span>: <span class="str">"claude-sonnet-5-6"</span>,<br>
+    &nbsp;&nbsp;<span class="key">"cost_per_input_token"</span>: <span class="val">0.000002</span>, <span class="key">"cost_per_output_token"</span>: <span class="val">0.00001</span>,<br>
+    &nbsp;&nbsp;<span class="key">"quality_score"</span>: <span class="val">84.5</span>,<br>
+    &nbsp;&nbsp;<span class="key">"task_costs"</span>: [{ <span class="key">"test"</span>: <span class="str">"FrontierCode 2.0"</span>, <span class="key">"levels"</span>: [<br>
+    &nbsp;&nbsp;&nbsp;&nbsp;{ <span class="key">"effort"</span>: <span class="str">"low"</span>, <span class="key">"cost_usd"</span>: <span class="val">0.48</span>, <span class="key">"score"</span>: <span class="val">42.1</span> },<br>
+    &nbsp;&nbsp;&nbsp;&nbsp;{ <span class="key">"effort"</span>: <span class="str">"medium"</span>, <span class="key">"cost_usd"</span>: <span class="val">0.59</span>, <span class="key">"score"</span>: <span class="val">46.6</span> },<br>
+    &nbsp;&nbsp;&nbsp;&nbsp;{ <span class="key">"effort"</span>: <span class="str">"high"</span>, <span class="key">"cost_usd"</span>: <span class="val">0.96</span>, <span class="key">"score"</span>: <span class="val">49.5</span> },<br>
+    &nbsp;&nbsp;&nbsp;&nbsp;{ <span class="key">"effort"</span>: <span class="str">"xhigh"</span>, <span class="key">"cost_usd"</span>: <span class="val">1.61</span>, <span class="key">"score"</span>: <span class="val">52.1</span> },<br>
+    &nbsp;&nbsp;&nbsp;&nbsp;{ <span class="key">"effort"</span>: <span class="str">"max"</span>, <span class="key">"cost_usd"</span>: <span class="val">3.79</span>, <span class="key">"score"</span>: <span class="val">52.0</span> }<br>
+    &nbsp;&nbsp;] }]<br>
     }
   </div>
+  <p style="margin-top:.6rem;font-size:.85rem;color:var(--muted)">Effort costs come from one coding test, FrontierCode 2.0 by Cognition, with results <a href="https://www.anthropic.com/claude-opus-5-6-and-sonnet-5-6" target="_blank" rel="noopener" style="color:var(--accent)">published by Anthropic</a> on Dec 21, 2026. They cover 9 models and say nothing about other kinds of work.</p>
 </div>
 
 <!-- Features -->
@@ -577,8 +582,8 @@ window.LLMPCurrency = (function () {
     <div class="mcp-step-label">Step 3 — Restart your client and ask</div>
     <div class="mcp-prompts">
       <div class="mcp-prompt">What's the cheapest model for RAG right now?</div>
-      <div class="mcp-prompt">Compare GPT-4o vs Claude 3.5 Sonnet on cost and speed</div>
-      <div class="mcp-prompt">What would 10M tokens cost on Gemini Flash?</div>
+      <div class="mcp-prompt">Compare GPT-6.2 Sol and Claude Sonnet 5.6 on cost and quality</div>
+      <div class="mcp-prompt">What would 10M tokens cost on Gemini 4 Neon?</div>
       <div class="mcp-prompt">Which model gives the best quality per dollar under $5/1M tokens?</div>
     </div>
   </div>
@@ -667,8 +672,8 @@ window.LLMPCurrency = (function () {
 
 <!-- CTA -->
 <div class="cta-banner">
-  <h2>Start saving on AI costs today</h2>
-  <p>Free API key. No credit card. Takes 30 seconds.</p>
+  <h2>Check the cost before your next AI task</h2>
+  <p>Comparing needs no sign-up. A free API key adds the router and your own cost per finished task.</p>
   <a href="/billing" class="btn btn-primary">Get your free API key →</a>
 </div>
 

@@ -3,17 +3,50 @@
 [![CI/CD Pipeline](https://github.com/skakumanu/llm-pricing-mcp-server/actions/workflows/ci-cd.yml/badge.svg?branch=master)](https://github.com/skakumanu/llm-pricing-mcp-server/actions/workflows/ci-cd.yml?query=branch%3Amaster)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
-**See what a finished AI task costs, not only what a token costs.** Compare models and effort levels on your own work, failed attempts included.
-
-![Bar chart of sample data. One attempt costs $0.80 at medium effort and $1.08 at high effort. One finished task costs $1.60 at medium effort and $1.20 at high effort.](docs/images/cost-per-finished-task.svg)
+**Know which model and effort level to use before you spend.** Compare price and quality across 30 LLM providers, see what a coding task cost at each effort level in a published test, then check the choice on your own work.
 
 **Live at**: https://llm-pricing-api.fly.dev · **API reference**: [/api-docs](https://llm-pricing-api.fly.dev/api-docs) · **Swagger**: [/docs](https://llm-pricing-api.fly.dev/docs)
 
 ---
 
-## The cheaper attempt can cost more per finished task
+## Before you spend: compare models and effort levels
 
-A price list can't show this, because a failed attempt still costs money. Here is part of a sample answer from `get_usage_summary`. **The usage is made up**: 10 tasks at each effort level, priced at $2 per million input tokens and $10 per million output tokens.
+No key or sign-up needed. Ask for one provider, or leave the filter out for all of them:
+
+```bash
+curl "https://llm-pricing-api.fly.dev/performance?provider=anthropic"
+```
+
+Part of the answer for one model, read on Dec 25, 2026:
+
+<!-- live sample: tests/test_front_page.py checks it against data/task_costs.json -->
+```json
+{ "model_name": "claude-sonnet-5-6", "quality_score": 84.5,
+  "cost_per_input_token": 0.000002, "cost_per_output_token": 0.00001,
+  "task_costs": [ { "test": "FrontierCode 2.0", "levels": [
+      { "effort": "low", "cost_usd": 0.48, "score": 42.1 },
+      { "effort": "medium", "cost_usd": 0.59, "score": 46.6 },
+      { "effort": "high", "cost_usd": 0.96, "score": 49.5 },
+      { "effort": "xhigh", "cost_usd": 1.61, "score": 52.1 },
+      { "effort": "max", "cost_usd": 3.79, "score": 52.0 }
+  ] } ] }
+```
+
+In this test, `max` cost more than twice as much as `xhigh` and scored no higher.
+
+- `cost_usd` is one attempt at a task, finished or not. `score` is how well the attempts met the task, in percent.
+- The figures come from one coding test, FrontierCode 2.0 by Cognition, with results [published by Anthropic](https://www.anthropic.com/claude-opus-5-6-and-sonnet-5-6) on Dec 21, 2026. They cover 9 models and say nothing about other kinds of work.
+- Other models show price, and a quality score where [Epoch AI](https://epoch.ai/eci) publishes one.
+
+Prefer a page? [Compare models side by side](https://llm-pricing-api.fly.dev/compare).
+
+---
+
+## After you spend: check the cost per finished task
+
+![Bar chart of sample data. One attempt costs $0.80 at medium effort and $1.08 at high effort. One finished task costs $1.60 at medium effort and $1.20 at high effort.](docs/images/cost-per-finished-task.svg)
+
+The cheaper attempt can cost more per finished task, because a failed attempt still costs money. Here is part of a sample answer from `get_usage_summary`. **The usage is made up**: 10 tasks at each effort level, priced at $2 per million input tokens and $10 per million output tokens.
 
 <!-- sample: tests/test_front_page.py recomputes this answer -->
 ```json
@@ -254,7 +287,7 @@ Full list: `src/config/settings.py`. Production settings: [docs/DEPLOYMENT.md](d
 pytest tests/ -q
 ```
 
-- 4596 passing tests, CI/CD on every PR (test → lint → bandit → OSV → gitleaks → deploy); CodeQL and Dependabot run as additional scanners
+- 4600 passing tests, CI/CD on every PR (test → lint → bandit → OSV → gitleaks → deploy); CodeQL and Dependabot run as additional scanners
 - Git Flow: `feature/*` → `develop` → `master`. See [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md).
 - Internals, services, data stores and CI: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 - Deploys to Fly.io from `master` when all CI gates pass: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
