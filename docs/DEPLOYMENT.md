@@ -214,6 +214,10 @@ env | grep '^STRIPE_' | flyctl secrets import
   progress in [LAUNCH_CHECKLIST.md](LAUNCH_CHECKLIST.md).
 - `CONVERSATION_RETENTION_DAYS` (90; `<= 0` disables) purges support conversations not updated within
   that many days, at startup and after saves. The privacy policy quotes the number (pinned by a test).
+- `/admin` > **Stored chat text** applies today's rule for keys and passwords to the pricing chats already
+  stored (v1.100.0). **Count** changes nothing and shows numbers only. **Rewrite** asks first, cannot be
+  undone, keeps the chats and their expiry dates, and is safe to repeat. It never runs by itself. Volume
+  snapshots and the Litestream replica keep the earlier text until they expire.
 - Customers export or delete their own data with `GET /billing/account/export` and
   `POST /billing/account/delete` (service key; no operator step). Deleting a paying account ends its
   Stripe subscription immediately, so `STRIPE_SECRET_KEY` must be set for that to succeed (otherwise
