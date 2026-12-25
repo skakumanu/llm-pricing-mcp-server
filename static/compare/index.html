@@ -201,6 +201,7 @@
     }
     .cost-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
     .cost-label { color: var(--muted); font-size: 12px; }
+    .cost-label a { color: var(--accent2); }
     .cost-value { font-size: 13px; font-weight: 600; font-family: monospace; }
     .cost-value.highlight { color: var(--accent2); font-size: 16px; }
 
@@ -639,6 +640,7 @@ async function loadData() {
           provider:   m.provider,
           input_usd:  inp * 1e6,   // convert per-token → per-1M-token USD
           output_usd: out * 1e6,
+          price_note: priceNote(m),
         });
       }
     }
@@ -893,6 +895,7 @@ function renderResults(models) {
           <span class="cost-label">Output price</span>
           <span class="cost-value">${fmtCost(m.output_usd)}/1M</span>
         </div>
+        ${m.price_note ? `<div class="cost-row"><span class="cost-label">${m.price_note}</span></div>` : ""}
       </div>
 
       <div class="card-section">
@@ -954,6 +957,15 @@ function fmtCtx(n) {
   if (n >= 1e6) return `${(n / 1e6).toFixed(1)}M`;
   if (n >= 1e3) return `${(n / 1e3).toFixed(0)}K`;
   return String(n);
+}
+
+// Says where a token price came from. Subscriptions and models without a usable price get no note.
+function priceNote(m) {
+  if (!m.price_confirmed || m.pricing_model !== "per_token") return "";
+  const asOf = m.price_as_of ? `, ${m.price_as_of}` : "";
+  return m.price_source_kind === "registry"
+    ? `Price from LiteLLM's open price list${asOf}. Not confirmed with the provider.`
+    : `Price confirmed with the provider${asOf}.`;
 }
 
 function renderAccessSection(access) {
