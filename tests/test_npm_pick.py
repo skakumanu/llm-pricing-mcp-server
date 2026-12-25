@@ -1,0 +1,171 @@
+"""`npx -y llm-pricing-mcp pick` (npm 1.2.0) against a local stand-in for GET /performance."""
+import html
+import json
+import os
+import re
+import shutil
+import subprocess
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+
+import pytest
+
+project_root = Path(__file__).parent.parent
+PKG_DIR = project_root / "npm" / "llm-pricing-mcp"
+BRIDGE = PKG_DIR / "bin" / "llm-pricing-mcp.js"
+TEST = json.loads((project_root / "data" / "task_costs.json").read_text(encoding="utf-8"))["tests"][0]
+
+pytestmark = pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
+
+
+def _model(name, provider, price_in, price_out, **extra):
+    return {"model_name": name, "provider": provider, "cost_per_input_token": price_in / 1e6,
+            "cost_per_output_token": price_out / 1e6, "quality_score": None, **extra}
+
+
+def _published():
+    about = {k: TEST[k] for k in ("test", "measures", "credit", "url", "published_on")}
+    return [_model(r["model_name"], r["provider"], *r["price_per_1m"], task_costs=[
+        {**about, "levels": [{"effort": e, **level} for e, level in r["levels"].items()]}]) for r in TEST["results"]]
+
+
+@pytest.fixture
+def serve():
+    servers, seen = [], []
+
+    def start(models, status=200):
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                seen.append((self.path, dict(self.headers)))
+                self.send_response(status)
+                self.end_headers()
+                self.wfile.write(json.dumps({"models": models}).encode())
+
+            def log_message(self, *args):
+                pass
+
+        server = HTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        servers.append(server)
+        return f"http://127.0.0.1:{server.server_port}/mcp"
+
+    start.seen = seen
+    yield start
+    for server in servers:
+        server.shutdown()
+        server.server_close()
+
+
+def pick(url, *args, key=None):
+    env = {**os.environ, "LLM_PRICING_MCP_URL": url}
+    env.pop("LLM_PRICING_API_KEY", None)
+    if key:
+        env["LLM_PRICING_API_KEY"] = key
+    return subprocess.run(["node", str(BRIDGE), "pick", *args], capture_output=True, text=True, encoding="utf-8",
+                          timeout=20, env=env, stdin=subprocess.DEVNULL)
+
+
+def answer(url, *args):
+    result = pick(url, *args, "--json")
+    return result.returncode, json.loads(result.stdout)[0]
+
+
+def test_every_step_scores_higher_than_all_cheaper_options(serve):
+    code, got = answer(serve(_published()))
+    options = [(level["cost_usd"], level["score"]) for r in TEST["results"] for level in r["levels"].values()]
+    expected = sorted({(c, s) for c, s in options if not any(c2 <= c and s2 >= s and (c2, s2) != (c, s)
+                                                             for c2, s2 in options)})
+    assert code == 0 and [(s["cost"], s["score"]) for s in got["steps"]] == expected
+
+
+def test_without_limits_it_picks_the_cheapest_near_the_top_score(serve):
+    _, got = answer(serve(_published()))
+    top = got["steps"][-1]["score"]
+    near = [s for s in got["steps"] if s["score"] >= 0.9 * top]
+    assert got["pick"]["cost"] == min(s["cost"] for s in near)
+    assert got["pick"]["effort"] in ("low", "medium", "high", "xhigh", "max")
+
+
+def test_limits_change_the_pick(serve):
+    url = serve(_published())
+    _, budget = answer(url, "--max-cost", "1")
+    assert budget["pick"]["cost"] <= 1
+    assert budget["pick"]["score"] == max(s["score"] for s in budget["steps"] if s["cost"] <= 1)
+    _, floor = answer(url, "--min-score=45")
+    assert floor["pick"]["cost"] == min(s["cost"] for s in floor["steps"] if s["score"] >= 45)
+
+
+def test_nothing_fits_is_said_plainly(serve):
+    result = pick(serve(_published()), "--max-cost", "0.01")
+    assert result.returncode == 1 and "Nothing fits those limits" in result.stdout
+
+
+def test_restricted_models_are_left_out(serve):
+    secret = _model("closed-model", "Maker", 1, 1, quality_score=99, access={"status": "restricted"},
+                    task_costs=[{**{k: TEST[k] for k in ("test", "measures", "credit", "url", "published_on")},
+                                 "levels": [{"effort": "low", "cost_usd": 0.01, "score": 99}]}])
+    url = serve(_published() + [secret, _model("open-model", "Maker", 1, 1, quality_score=70)])
+    for kind in ("coding", "general"):
+        assert "closed-model" not in pick(url, kind).stdout
+
+
+def test_two_tests_are_never_mixed(serve):
+    other = _model("elsewhere", "Maker", 1, 1, task_costs=[
+        {"test": "Other test", "measures": "x", "credit": "y", "url": "https://example.com", "published_on": "2026-01-01",
+         "levels": [{"effort": "low", "cost_usd": 0.01, "score": 99}]}])
+    results = json.loads(pick(serve(_published() + [other]), "--json").stdout)
+    assert [r["test"] for r in results] == [TEST["test"], "Other test"]
+    assert "elsewhere" not in json.dumps(results[0])
+
+
+def test_the_answer_names_its_source_and_limits(serve):
+    out = pick(serve(_published())).stdout
+    for text in (TEST["test"], TEST["credit"], TEST["url"], TEST["published_on"], f"{len(TEST['results'])} models",
+                 "Anthropic makes some of the models", "Your own tasks will cost something else"):
+        assert text in out
+
+
+def test_general_gives_no_effort_level_and_says_why(serve):
+    models = [_model("small", "A", 0.1, 0.5, quality_score=80), _model("big", "B", 4, 20, quality_score=87),
+              _model("worse", "C", 5, 25, quality_score=60), _model("unscored", "D", 0.01, 0.01),
+              _model("free", "E", 0, 0, quality_score=88)]
+    url = serve(models)
+    code, got = answer(url, "general")
+    assert code == 0 and got["pick"]["model"] == "small" and [s["model"] for s in got["steps"]] == ["small", "big"]
+    assert "No effort level here" in pick(url, "general").stdout
+
+
+def test_it_asks_one_public_address_and_never_sends_the_key(serve):
+    key = "-".join(["test", "pick", "key"])
+    result = pick(serve(_published()), key=key)
+    path, headers = serve.seen[0]
+    assert len(serve.seen) == 1 and path == "/performance"
+    assert key not in str(headers) + result.stdout + result.stderr
+
+
+@pytest.mark.parametrize("args", [["--bogus"], ["--max-cost"], ["--max-cost", "cheap"], ["--min-score", "-1"]])
+def test_wrong_options_show_the_help(serve, args):
+    result = pick(serve([]), *args)
+    assert result.returncode == 2 and "--max-cost <usd>" in result.stderr and not result.stdout
+
+
+def test_server_trouble_is_one_plain_line(serve):
+    down = pick(serve([], status=503))
+    empty = pick(serve([]))
+    for result, text in ((down, "HTTP 503"), (empty, "no published costs")):
+        assert result.returncode == 1 and text in result.stderr and "    at " not in result.stderr
+
+
+def test_the_front_page_and_homepage_show_the_real_output(serve):
+    out = pick(serve(_published())).stdout.rstrip("\n")
+    readme = (project_root / "README.md").read_text(encoding="utf-8")
+    assert re.search(r"<!-- command output:[^>]*-->\n```text\n(.*?)\n```", readme, re.S).group(1) == out
+    landing = (project_root / "static" / "landing" / "index.html").read_text(encoding="utf-8")
+    demo = html.unescape(re.sub(r"<[^>]+>", "", re.search(r'id="pick-demo"[^>]*>(.*?)</pre>', landing, re.S).group(1)))
+    shown = [line for line in demo.split("\n")[2:] if line.strip()]
+    assert len(shown) > 5 and all(line in out.split("\n") for line in shown)
+
+
+def test_the_package_ships_the_command():
+    assert "lib/pick.js" in json.loads((PKG_DIR / "package.json").read_text(encoding="utf-8"))["files"]

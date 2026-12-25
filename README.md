@@ -11,7 +11,45 @@
 
 ## Before you spend: compare models and effort levels
 
-No key or sign-up needed. Ask for one provider, or leave the filter out for all of them:
+One command, with no sign-up and no key. It needs [Node.js](https://nodejs.org) 22.23.4 or newer:
+
+```bash
+npx -y llm-pricing-mcp pick
+```
+
+<!-- command output: tests/test_npm_pick.py checks it -->
+```text
+For a coding task
+
+  Start with claude-opus-5-6 at low effort: $1.28 an attempt, score 56.2
+  (the cheapest within 10% of the top score)
+
+Paying more only helps in these steps:
+
+     COST   SCORE  MODEL              EFFORT
+     $0.27  7.9    gemini-helium      low
+     $0.28  9.7    claude-sonnet-5-5  low
+     $0.37  15.0   claude-sonnet-5-5  medium
+     $0.40  33.1   gpt-6.2-sol        low
+     $0.48  42.1   claude-sonnet-5-6  low
+     $0.59  46.6   claude-sonnet-5-6  medium
+     $0.96  49.5   claude-sonnet-5-6  high
+  >  $1.28  56.2   claude-opus-5-6    low
+     $3.12  57.6   claude-opus-5-6    xhigh
+
+The other 34 of 43 combinations cost as much or more without scoring higher.
+
+Source: FrontierCode 2.0, agentic coding tasks in real open-source projects. Test by Cognition, results published by Anthropic, 2026-12-21.
+https://www.anthropic.com/claude-opus-5-6-and-sonnet-5-6
+One test, 9 models. Cost is one attempt, finished or not; score is out of 100.
+Anthropic makes some of the models in this test.
+Your own tasks will cost something else, and other kinds of work may rank differently.
+```
+
+- Set a limit with `--max-cost 1` or `--min-score 45`.
+- `pick general` compares price and quality for other kinds of work. It gives no effort level, because the published costs cover coding only.
+
+The same figures are on the API, also without a key:
 
 ```bash
 curl "https://llm-pricing-api.fly.dev/performance?provider=anthropic"
@@ -287,7 +325,7 @@ Full list: `src/config/settings.py`. Production settings: [docs/DEPLOYMENT.md](d
 pytest tests/ -q
 ```
 
-- 4600 passing tests, CI/CD on every PR (test → lint → bandit → OSV → gitleaks → deploy); CodeQL and Dependabot run as additional scanners
+- 4616 passing tests, CI/CD on every PR (test → lint → bandit → OSV → gitleaks → deploy); CodeQL and Dependabot run as additional scanners
 - Git Flow: `feature/*` → `develop` → `master`. See [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md).
 - Internals, services, data stores and CI: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 - Deploys to Fly.io from `master` when all CI gates pass: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).

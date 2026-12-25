@@ -11,6 +11,10 @@
  * line on stdout. No local Python, pip install, or clone required — the
  * actual tool implementations and pricing data live entirely server-side,
  * so this bridge has nothing to keep in sync with them.
+ *
+ * `llm-pricing-mcp pick` (v1.2.0) is the exception: it answers a person in the
+ * terminal instead of bridging. See ../lib/pick.js. Any other argument is ignored
+ * and the bridge starts, as before.
  */
 
 const readline = require('readline');
@@ -86,29 +90,47 @@ async function forward(line) {
   }
 }
 
-const rl = readline.createInterface({ input: process.stdin, terminal: false });
-const pending = new Set();
+function startBridge() {
+  const rl = readline.createInterface({ input: process.stdin, terminal: false });
+  const pending = new Set();
 
-rl.on('line', (line) => {
-  const trimmed = line.trim();
-  if (!trimmed) return;
-  // Each request is handled independently; a slow tools/call never blocks
-  // other in-flight requests from being read and dispatched.
-  const task = forward(trimmed)
-    .catch((err) => {
-      process.stderr.write(`llm-pricing-mcp: unexpected error: ${err.stack || err}\n`);
-    })
-    .finally(() => pending.delete(task));
-  pending.add(task);
-});
+  rl.on('line', (line) => {
+    const trimmed = line.trim();
+    if (!trimmed) return;
+    // Each request is handled independently; a slow tools/call never blocks
+    // other in-flight requests from being read and dispatched.
+    const task = forward(trimmed)
+      .catch((err) => {
+        process.stderr.write(`llm-pricing-mcp: unexpected error: ${err.stack || err}\n`);
+      })
+      .finally(() => pending.delete(task));
+    pending.add(task);
+  });
 
-rl.on('close', () => {
-  // Stdin closing (the host client exited) must not cut off replies that
-  // are still in flight — wait for every dispatched request to settle
-  // before this process exits, or the host loses the response race and
-  // either hangs or sees a crashed server.
-  Promise.allSettled(pending).then(() => process.exit(0));
-});
+  rl.on('close', () => {
+    // Stdin closing (the host client exited) must not cut off replies that
+    // are still in flight — wait for every dispatched request to settle
+    // before this process exits, or the host loses the response race and
+    // either hangs or sees a crashed server.
+    Promise.allSettled(pending).then(() => process.exit(0));
+  });
 
-process.on('SIGINT', () => process.exit(0));
-process.on('SIGTERM', () => process.exit(0));
+  process.on('SIGINT', () => process.exit(0));
+  process.on('SIGTERM', () => process.exit(0));
+}
+
+const [command, ...args] = process.argv.slice(2);
+if (['pick', '--help', '-h'].includes(command)) {
+  const { run } = require('../lib/pick.js');
+  run(command === 'pick' ? args : ['--help'], {
+    endpoint: ENDPOINT, timeoutMs: REQUEST_TIMEOUT_MS, stdout: process.stdout, stderr: process.stderr,
+  }).then((code) => {
+    process.exitCode = code;
+  });
+} else {
+  if (process.stdin.isTTY) {
+    // A person, not an MCP client: stdout stays reserved for the protocol.
+    process.stderr.write('This is waiting for an MCP client. For an answer here, run: npx -y llm-pricing-mcp pick\n');
+  }
+  startBridge();
+}
