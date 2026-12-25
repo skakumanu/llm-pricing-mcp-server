@@ -1,6 +1,6 @@
 # Architecture — LLM Pricing MCP Server
 
-**Version**: v1.103.0 | **Last updated**: 2026-12-25
+**Version**: v1.104.0 | **Last updated**: 2026-12-25
 
 Canonical internals reference. Release history lives in `static/whats-new/`, not here.
 
@@ -206,7 +206,7 @@ Checked in this order:
 
 ### MCP transports
 - **STDIO** (`mcp/server.py`) and **HTTP** (`POST /mcp`): JSON-RPC 2.0, protocol `2024-11-05`, 32 tools.
-- **npx bridge** (`npm/llm-pricing-mcp`): forwards stdin lines to `POST /mcp`; optional `LLM_PRICING_API_KEY` → `x-api-key`. No tool logic of its own. `llm-pricing-mcp pick` (`bin/pick.js`, npm 1.2.0) answers in the terminal instead: it reads the public `GET /performance` without a key and compares there. Plain words after `pick` are read locally (`bin/words.js`, npm 1.3.0) and never sent.
+- **npx bridge** (`npm/llm-pricing-mcp`): forwards stdin lines to `POST /mcp`; optional `LLM_PRICING_API_KEY` → `x-api-key`. No tool logic of its own. `llm-pricing-mcp pick` (`bin/pick.js`, npm 1.2.0) answers in the terminal instead: it reads the public `GET /performance` without a key and compares there. Plain words after `pick` are read locally (`bin/words.js`, npm 1.3.0) and never sent. `pick 3d` (npm 1.4.0) links to public 3D boards and lists prices; it copies no board result and picks no model.
 - **Client inference (v1.85.0):** hosted `initialize` returns an `Mcp-Session-Id` header and remembers only `clientInfo.name` (in-memory, bounded, 24 h TTL, lost on restart; an unknown or missing session is never rejected). A `tools/call` that echoes it lets `recommend_model` / `optimize_workload` / `compare_costs` infer the client when `client` is omitted; STDIO keeps the name for the process. Precedence: explicit `client` > `ide_context` > handshake > none.
 - `ToolManager.execute_tool(name, args, caller)`; only HTTP `/mcp` resolves a caller, and only for non-PUBLIC tools. The resolved customer caller carries the *effective* tier.
 

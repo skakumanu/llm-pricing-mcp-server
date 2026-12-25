@@ -7,6 +7,8 @@
  * comparison here. For coding it uses the published cost and score of one attempt at each
  * effort level, one test at a time, because figures from two tests can't be compared. For
  * other work there are no such figures, so it compares price and quality score and says so.
+ * For 3D work it picks nothing: it names public 3D boards and lists prices. It links to those boards
+ * and copies no result from them, because their terms don't allow it or don't say.
  * Plain words, such as `pick for 3d`, are read in ./words.js.
  */
 
@@ -14,22 +16,31 @@ const { readWords, explain } = require('./words.js');
 
 const USAGE = `Which model and effort level should I use? No sign-up, no key.
 
-  npx -y llm-pricing-mcp pick [coding|general|your own words] [options]
+  npx -y llm-pricing-mcp pick [coding|general|3d|your own words] [options]
 
   coding      cost and score of one attempt at each effort level (default)
   general     price and quality score, for work with no published effort costs
+  3d          where to see who is best at 3D, and what the models cost
   your words  such as: pick fix a python bug, or: pick write a sales email
               They are read on your computer and never sent.
 
   --max-cost <usd>    coding: most to pay for one attempt
-                      general: highest average price per 1M tokens
-  --min-score <n>     lowest score to accept (coding: test score, general: quality score)
+                      general and 3d: highest average price per 1M tokens
+  --min-score <n>     lowest score to accept (coding: test score, general and 3d: quality score)
   --json              print the answer as JSON
   --help              show this text
 `;
 
 // Without limits, the pick is the cheapest option that scores at least this share of the top score.
 const NEAR_TOP = 0.9;
+
+const BOARDS_3D = [
+  { name: 'Design Arena, Blender', good_for: 'Blender models and scenes', how: 'people vote between two results',
+    url: 'https://intelligence.ai/leaderboard/code/blender' },
+  { name: 'BenchCAD', good_for: 'Exact parts from drawings', how: 'measured; makers report some of the scores themselves',
+    url: 'https://benchcad.com/leaderboard.html' },
+];
+const PRICES_SHOWN = 10;
 
 class UsageError extends Error {}
 
@@ -52,6 +63,8 @@ function parseArgs(argv) {
       throw new UsageError(`Unknown option: ${argv[i]}`);
     } else words.push(...argv[i].split(/\s+/).filter(Boolean));
   }
+  // Only `3d` alone asks for that answer: "3d blog post" still has to be read
+  if (words.length === 1 && words[0].toLowerCase() === '3d') return { ...opts, kind: '3d' };
   const first = ['coding', 'general'].find((kind) => words.length && words[0].toLowerCase() === kind);
   if (first && words.length === 1) opts.kind = first;
   else if (words.length) {
@@ -177,6 +190,27 @@ function renderGeneral(options, opts) {
   return out.join('\n');
 }
 
+/** The models with the highest general quality score within the limits, cheapest first. */
+function prices3d(options, { maxCost, minScore }) {
+  return options
+    .filter((o) => (maxCost === null || o.cost <= maxCost) && (minScore === null || o.score >= minScore))
+    .sort((a, b) => b.score - a.score || a.cost - b.cost)
+    .slice(0, PRICES_SHOWN)
+    .sort((a, b) => a.cost - b.cost || b.score - a.score);
+}
+
+function render3d(list) {
+  const out = ['For 3D work', '', '  No pick: price and general quality do not show which model is good at 3D.', '',
+    'See who leads on the board that fits your work:', ''];
+  for (const b of BOARDS_3D) out.push(`  ${b.good_for}: ${b.name} (${b.how})`, `  ${b.url}`, '');
+  if (!list.length) return [...out, 'No model here fits those limits.'].join('\n');
+  out.push('Then check what it costs, per 1M tokens in USD:', '',
+    table([['IN', 'OUT', 'MODEL', 'PROVIDER'], ...list.map((o) => [usd(o.input), usd(o.output), o.model, o.provider])]), '',
+    `Shown: up to ${PRICES_SHOWN} models with the highest general quality scores here, cheapest first. This is not a 3D ranking.`,
+    'The boards are run by others and can change. Their results are not copied here.');
+  return out.join('\n');
+}
+
 function asJson(options, opts, extra) {
   const { list, pick } = answer(options, opts);
   const clean = ({ isTop, source, ...o }) => o;
@@ -215,6 +249,12 @@ async function run(argv, { endpoint, timeoutMs, stdout, stderr }) {
         url: t.about.url, published_on: t.about.published_on,
       }));
       text = () => tests.map((t) => renderCoding(t, opts)).join('\n\n');
+    } else if (opts.kind === '3d') {
+      const options = generalOptions(models);
+      const list = prices3d(options, opts);
+      results = options.length ? [{ ...asked, kind: '3d', pick: null, why_no_pick: 'no 3D test results in this data',
+        boards: BOARDS_3D, cost: 'average USD per 1M tokens', prices: list.map(({ source, ...o }) => o) }] : [];
+      text = () => render3d(list);
     } else {
       const options = generalOptions(models);
       results = options.length ? [asJson(options, opts, { ...asked, kind: 'general', cost: 'average USD per 1M tokens' })] : [];
@@ -227,7 +267,7 @@ async function run(argv, { endpoint, timeoutMs, stdout, stderr }) {
     }
     const intro = opts.read ? `${explain(opts.read, opts)}\n\n` : '';
     stdout.write((opts.json ? JSON.stringify(results, null, 2) : intro + text()) + '\n');
-    return results.some((r) => r.pick) ? 0 : 1;
+    return results.some((r) => r.pick || (r.prices && r.prices.length)) ? 0 : 1;
   } catch (err) {
     stderr.write(`llm-pricing-mcp: ${err.message}\n${err instanceof UsageError ? `\n${USAGE}` : ''}`);
     return err instanceof UsageError ? 2 : 1;
