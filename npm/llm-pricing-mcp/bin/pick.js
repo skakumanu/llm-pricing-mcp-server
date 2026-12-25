@@ -1,0 +1,224 @@
+'use strict';
+
+/**
+ * `llm-pricing-mcp pick`: which model and effort level to use, answered in the terminal.
+ *
+ * Reads the hosted server's public GET /performance, which needs no key, and does the
+ * comparison here. For coding it uses the published cost and score of one attempt at each
+ * effort level, one test at a time, because figures from two tests can't be compared. For
+ * other work there are no such figures, so it compares price and quality score and says so.
+ */
+
+const USAGE = `Which model and effort level should I use? No sign-up, no key.
+
+  npx -y llm-pricing-mcp pick [coding|general] [options]
+
+  coding      cost and score of one attempt at each effort level (default)
+  general     price and quality score, for work with no published effort costs
+
+  --max-cost <usd>    coding: most to pay for one attempt
+                      general: highest average price per 1M tokens
+  --min-score <n>     lowest score to accept (coding: test score, general: quality score)
+  --json              print the answer as JSON
+  --help              show this text
+`;
+
+// Without limits, the pick is the cheapest option that scores at least this share of the top score.
+const NEAR_TOP = 0.9;
+
+class UsageError extends Error {}
+
+function parseArgs(argv) {
+  const opts = { kind: 'coding', maxCost: null, minScore: null, json: false, help: false };
+  let kindGiven = false;
+  for (let i = 0; i < argv.length; i++) {
+    const [flag, inline] = argv[i].split(/=(.*)/s);
+    if (flag === '--json') opts.json = true;
+    else if (flag === '--help' || flag === '-h') opts.help = true;
+    else if (flag === '--max-cost' || flag === '--min-score') {
+      const raw = inline !== undefined ? inline : argv[++i];
+      const value = Number(raw);
+      if (raw === undefined || raw.trim() === '' || !Number.isFinite(value) || value < 0) {
+        throw new UsageError(`${flag} needs a number, for example ${flag} ${flag === '--max-cost' ? '1' : '45'}`);
+      }
+      opts[flag === '--max-cost' ? 'maxCost' : 'minScore'] = value;
+    } else if (!kindGiven && (flag === 'coding' || flag === 'general')) {
+      opts.kind = flag;
+      kindGiven = true;
+    } else throw new UsageError(`Unknown option: ${argv[i]}`);
+  }
+  return opts;
+}
+
+/** Options worth considering: cheapest first, each one scoring higher than every cheaper one. */
+function worthConsidering(options) {
+  const sorted = [...options].sort((a, b) => a.cost - b.cost || b.score - a.score);
+  let best = -Infinity;
+  return sorted.filter((o) => o.score > best && ((best = o.score), true));
+}
+
+function choose(options, { maxCost, minScore }) {
+  const list = worthConsidering(options);
+  const affordable = maxCost === null ? list : list.filter((o) => o.cost <= maxCost);
+  if (minScore !== null) return affordable.find((o) => o.score >= minScore) || null;
+  if (maxCost !== null) return affordable[affordable.length - 1] || null;
+  const top = list[list.length - 1];
+  return list.find((o) => o.score >= top.score * NEAR_TOP);
+}
+
+function reason(opts, pick) {
+  const { maxCost, minScore } = opts;
+  if (minScore !== null && maxCost !== null) return 'the cheapest that meets both limits';
+  if (minScore !== null) return `the cheapest that scores ${minScore} or more`;
+  if (maxCost !== null) return `the highest score for ${usd(maxCost)} or less`;
+  return pick.isTop ? 'the highest score' : 'the cheapest within 10% of the top score';
+}
+
+function usd(n) {
+  return `$${n >= 0.1 || n === 0 ? n.toFixed(2) : Number(n.toPrecision(2))}`;
+}
+
+const obtainable = (m) => !(m.access && m.access.status === 'restricted');
+
+function codingTests(models) {
+  const tests = new Map();
+  for (const m of models.filter(obtainable)) {
+    for (const t of m.task_costs || []) {
+      if (!tests.has(t.test)) tests.set(t.test, { about: t, models: new Set(), options: [] });
+      const entry = tests.get(t.test);
+      entry.models.add(m.model_name);
+      for (const l of t.levels) {
+        entry.options.push({ model: m.model_name, provider: m.provider, effort: l.effort, cost: l.cost_usd, score: l.score });
+      }
+    }
+  }
+  return [...tests.values()];
+}
+
+function generalOptions(models) {
+  return models
+    .filter((m) => obtainable(m) && m.quality_score && m.cost_per_input_token > 0 && m.cost_per_output_token > 0)
+    .map((m) => ({
+      model: m.model_name,
+      provider: m.provider,
+      input: m.cost_per_input_token * 1e6,
+      output: m.cost_per_output_token * 1e6,
+      // Rounded so that 2e-6 + 1e-5 is not a hair above the limit someone types
+      cost: Number((((m.cost_per_input_token + m.cost_per_output_token) / 2) * 1e6).toFixed(6)),
+      score: m.quality_score,
+      source: m.quality_source,
+    }));
+}
+
+function table(rows) {
+  const widths = rows[0].map((_, c) => Math.max(...rows.map((r) => r[c].length)));
+  return rows.map((r) => ('  ' + r.map((cell, c) => cell.padEnd(widths[c])).join('  ')).trimEnd()).join('\n');
+}
+
+function answer(options, opts) {
+  const list = worthConsidering(options);
+  const pick = choose(options, opts);
+  if (pick) pick.isTop = pick === list[list.length - 1];
+  return { list, pick };
+}
+
+function nothingFits(list, what) {
+  const [cheapest, top] = [list[0], list[list.length - 1]];
+  return `Nothing fits those limits. The cheapest ${what} is ${usd(cheapest.cost)} and the top score is ${top.score}.`;
+}
+
+function renderCoding(test, opts) {
+  const { list, pick } = answer(test.options, opts);
+  const a = test.about;
+  // The publisher is not a neutral party when it tested its own models
+  const makers = [...new Set(test.options.map((o) => o.provider))].filter((p) => a.credit.includes(p));
+  const out = ['For a coding task'];
+  if (pick) {
+    out.push('', `  Start with ${pick.model} at ${pick.effort} effort: ${usd(pick.cost)} an attempt, score ${pick.score.toFixed(1)}`,
+      `  (${reason(opts, pick)})`);
+  } else out.push('', `  ${nothingFits(list, 'attempt')}`);
+  out.push('', 'Paying more only helps in these steps:', '',
+    table([['', 'COST', 'SCORE', 'MODEL', 'EFFORT'],
+      ...list.map((o) => [o === pick ? '>' : '', usd(o.cost), o.score.toFixed(1), o.model, o.effort])]), '',
+    `The other ${test.options.length - list.length} of ${test.options.length} combinations cost as much or more without scoring higher.`, '',
+    `Source: ${a.test}, ${a.measures}. ${a.credit}, ${a.published_on}.`,
+    `${a.url}`,
+    `One test, ${test.models.size} models. Cost is one attempt, finished or not; score is out of 100.`,
+    ...(makers.length ? [`${makers.join(' and ')} makes some of the models in this test.`] : []),
+    'Your own tasks will cost something else, and other kinds of work may rank differently.');
+  return out.join('\n');
+}
+
+function renderGeneral(options, opts) {
+  const { list, pick } = answer(options, opts);
+  const source = (list.find((o) => o.source) || {}).source;
+  const out = ['For work other than coding'];
+  if (pick) {
+    out.push('', `  Start with ${pick.model} from ${pick.provider}: ${usd(pick.input)} in and ${usd(pick.output)} out per 1M tokens, quality ${pick.score.toFixed(1)}`,
+      `  (${reason(opts, pick)})`);
+  } else out.push('', `  ${nothingFits(list, 'average price per 1M tokens')}`);
+  out.push('', 'Paying more only helps in these steps:', '',
+    table([['', 'IN', 'OUT', 'QUALITY', 'MODEL', 'PROVIDER'],
+      ...list.map((o) => [o === pick ? '>' : '', usd(o.input), usd(o.output), o.score.toFixed(1), o.model, o.provider])]), '',
+    'No effort level here: no published test in this data covers other kinds of work.',
+    'A higher effort level means more thinking, and thinking is billed as output.',
+    `Quality is out of 100${source ? `, from the ${source.name} (${source.url}), read ${source.as_of}` : ''}. Prices are per 1M tokens in USD.`);
+  return out.join('\n');
+}
+
+function asJson(options, opts, extra) {
+  const { list, pick } = answer(options, opts);
+  const clean = ({ isTop, source, ...o }) => o;
+  return { ...extra, pick: pick ? { ...clean(pick), reason: reason(opts, pick) } : null, steps: list.map(clean) };
+}
+
+async function fetchModels(endpoint, timeoutMs) {
+  const url = new URL('performance', endpoint).href;
+  let res;
+  try {
+    res = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
+  } catch (err) {
+    throw new Error(err.name === 'TimeoutError' ? `No answer from ${url} in time. Please try again.` : `Could not reach ${url}: ${err.message}`);
+  }
+  if (!res.ok) throw new Error(`${url} answered HTTP ${res.status}. Please try again later.`);
+  const body = await res.json().catch(() => null);
+  if (!body || !Array.isArray(body.models)) throw new Error(`${url} did not answer with a list of models.`);
+  return body.models;
+}
+
+/** Runs the command and returns the exit code: 0 answered, 1 nothing fits or no data, 2 wrong usage. */
+async function run(argv, { endpoint, timeoutMs, stdout, stderr }) {
+  try {
+    const opts = parseArgs(argv);
+    if (opts.help) {
+      stdout.write(USAGE);
+      return 0;
+    }
+    const models = await fetchModels(endpoint, timeoutMs);
+    let results, text;
+    if (opts.kind === 'coding') {
+      const tests = codingTests(models);
+      results = tests.map((t) => asJson(t.options, opts, {
+        kind: 'coding', test: t.about.test, cost: 'USD for one attempt', credit: t.about.credit,
+        url: t.about.url, published_on: t.about.published_on,
+      }));
+      text = () => tests.map((t) => renderCoding(t, opts)).join('\n\n');
+    } else {
+      const options = generalOptions(models);
+      results = options.length ? [asJson(options, opts, { kind: 'general', cost: 'average USD per 1M tokens' })] : [];
+      text = () => renderGeneral(options, opts);
+    }
+    if (!results.length) {
+      throw new Error(opts.kind === 'coding'
+        ? 'The server has no published costs by effort level right now. Try: npx -y llm-pricing-mcp pick general'
+        : 'The server has no priced models with a quality score right now.');
+    }
+    stdout.write((opts.json ? JSON.stringify(results, null, 2) : text()) + '\n');
+    return results.some((r) => r.pick) ? 0 : 1;
+  } catch (err) {
+    stderr.write(`llm-pricing-mcp: ${err.message}\n${err instanceof UsageError ? `\n${USAGE}` : ''}`);
+    return err instanceof UsageError ? 2 : 1;
+  }
+}
+
+module.exports = { run, USAGE };

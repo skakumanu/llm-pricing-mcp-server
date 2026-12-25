@@ -5,6 +5,7 @@ import os
 import re
 import shutil
 import subprocess
+import tarfile
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
@@ -57,12 +58,12 @@ def serve():
         server.server_close()
 
 
-def pick(url, *args, key=None):
+def pick(url, *args, key=None, bridge=BRIDGE):
     env = {**os.environ, "LLM_PRICING_MCP_URL": url}
     env.pop("LLM_PRICING_API_KEY", None)
     if key:
         env["LLM_PRICING_API_KEY"] = key
-    return subprocess.run(["node", str(BRIDGE), "pick", *args], capture_output=True, text=True, encoding="utf-8",
+    return subprocess.run(["node", str(bridge), "pick", *args], capture_output=True, text=True, encoding="utf-8",
                           timeout=20, env=env, stdin=subprocess.DEVNULL)
 
 
@@ -167,5 +168,13 @@ def test_the_front_page_and_homepage_show_the_real_output(serve):
     assert len(shown) > 5 and all(line in out.split("\n") for line in shown)
 
 
-def test_the_package_ships_the_command():
-    assert "lib/pick.js" in json.loads((PKG_DIR / "package.json").read_text(encoding="utf-8"))["files"]
+@pytest.mark.skipif(shutil.which("npm") is None, reason="npm is not installed")
+def test_the_packed_package_answers(serve, tmp_path):
+    """Run what npm would publish: a file missing from the package only fails there."""
+    npm = shutil.which("npm")
+    subprocess.run([npm, "pack", "--pack-destination", str(tmp_path)], cwd=PKG_DIR, check=True, capture_output=True,
+                   timeout=60)
+    with tarfile.open(next(tmp_path.glob("*.tgz"))) as packed:
+        packed.extractall(tmp_path)
+    bridge = tmp_path / "package" / "bin" / "llm-pricing-mcp.js"
+    assert "Start with" in pick(serve(_published()), bridge=bridge).stdout

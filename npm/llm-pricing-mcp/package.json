@@ -19,7 +19,7 @@
   },
   "files": [
     "bin/llm-pricing-mcp.js",
-    "lib/pick.js",
+    "bin/pick.js",
     "README.md"
   ],
   "engines": {

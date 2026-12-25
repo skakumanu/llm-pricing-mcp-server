@@ -13,7 +13,7 @@
  * so this bridge has nothing to keep in sync with them.
  *
  * `llm-pricing-mcp pick` (v1.2.0) is the exception: it answers a person in the
- * terminal instead of bridging. See ../lib/pick.js. Any other argument is ignored
+ * terminal instead of bridging. See ./pick.js. Any other argument is ignored
  * and the bridge starts, as before.
  */
 
@@ -121,7 +121,7 @@ function startBridge() {
 
 const [command, ...args] = process.argv.slice(2);
 if (['pick', '--help', '-h'].includes(command)) {
-  const { run } = require('../lib/pick.js');
+  const { run } = require('./pick.js');
   run(command === 'pick' ? args : ['--help'], {
     endpoint: ENDPOINT, timeoutMs: REQUEST_TIMEOUT_MS, stdout: process.stdout, stderr: process.stderr,
   }).then((code) => {
