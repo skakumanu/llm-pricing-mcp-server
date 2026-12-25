@@ -8,6 +8,20 @@ from typing import Any, Callable, Dict, List, Optional, Tuple, Union
 # Ids of support conversations start with this; the pricing chat's own ids never do.
 SUPPORT_ID_PREFIX = "sup-"
 
+_REWRITE_ATTEMPTS = 3  # rewrite_saved: how often a chat that changed in the meantime is read again
+
+
+@dataclass
+class RewriteCount:
+    """What ``rewrite_saved`` found or changed. Numbers only, never ids or text."""
+    chats: int = 0              # pricing chats looked at
+    messages: int = 0           # messages in them
+    chats_to_change: int = 0    # chats holding at least one message the rule changes
+    messages_to_change: int = 0
+    chats_changed: int = 0      # 0 unless ``apply`` was set
+    messages_changed: int = 0
+    unreadable: int = 0         # rows that are not valid chat data; left as they are
+
 
 @dataclass
 class Turn:
@@ -116,6 +130,25 @@ class ConversationStore:
         for cid in stale:
             await self.delete(cid)
         return len(stale)
+
+    async def rewrite_saved(self, change: Callable[[str], str], apply: bool = False) -> RewriteCount:
+        """Count the pricing chat messages ``change`` would alter; alter them only with ``apply``."""
+        count = RewriteCount()
+        for cid, history in list(self._conversations.items()):
+            if cid.startswith(SUPPORT_ID_PREFIX):
+                continue
+            turns = history.to_messages()
+            hits = sum(1 for t in turns if change(t["content"]) != t["content"])
+            count.chats += 1
+            count.messages += len(turns)
+            if hits:
+                count.chats_to_change += 1
+                count.messages_to_change += hits
+                if apply:
+                    history.rewrite(change)
+                    count.chats_changed += 1
+                    count.messages_changed += hits
+        return count
 
     async def list_conversations(self) -> List[Dict[str, Any]]:
         """Return metadata for all in-memory conversations, newest first."""
@@ -281,6 +314,52 @@ class SQLiteConversationStore:
             )
             await db.commit()
             return cursor.rowcount > 0
+
+    async def rewrite_saved(self, change: Callable[[str], str], apply: bool = False) -> RewriteCount:
+        """Count the saved pricing chat messages ``change`` would alter; alter them only with ``apply``.
+
+        Support chats are skipped (they have their own rule). A chat keeps its id, owner and
+        ``updated_at``, so it still expires on the day it would have. A chat that gets a new turn while
+        this runs is read again, never overwritten with the older text.
+        """
+        import aiosqlite
+        count = RewriteCount()
+        async with aiosqlite.connect(self._db_path) as db:
+            await db.execute("PRAGMA secure_delete = ON")  # overwrite the replaced text in the file as well
+            async with db.execute("SELECT id FROM conversations") as cur:
+                ids = [r[0] for r in await cur.fetchall()]
+            for cid in ids:
+                if cid.startswith(SUPPORT_ID_PREFIX):
+                    continue
+                for attempt in range(_REWRITE_ATTEMPTS):
+                    async with db.execute("SELECT messages FROM conversations WHERE id = ?", (cid,)) as cur:
+                        row = await cur.fetchone()
+                    if row is None:  # deleted or expired since the ids were read
+                        break
+                    try:
+                        turns = json.loads(row[0])
+                        new = [{**t, "content": change(t["content"])} for t in turns]
+                    except (ValueError, TypeError, KeyError):
+                        count.unreadable += 1
+                        break
+                    hits = sum(1 for a, b in zip(turns, new) if a != b)
+                    if attempt == 0:
+                        count.chats += 1
+                        count.messages += len(turns)
+                        count.chats_to_change += bool(hits)
+                        count.messages_to_change += hits
+                    if not hits or not apply:
+                        break
+                    done = await db.execute(
+                        "UPDATE conversations SET messages = ? WHERE id = ? AND messages = ?",
+                        (json.dumps(new), cid, row[0]),
+                    )
+                    await db.commit()  # one chat at a time, so a visitor's own save never waits long
+                    if done.rowcount:
+                        count.chats_changed += 1
+                        count.messages_changed += hits
+                        break
+        return count
 
     async def list_conversations(self) -> List[Dict[str, Any]]:
         """Return metadata for all stored conversations, newest first."""

@@ -13,6 +13,7 @@ UTC = timezone.utc
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from fastapi import FastAPI, Query, HTTPException, Request, Depends  # noqa: E402
+from dataclasses import asdict  # noqa: E402
 import csv  # noqa: E402
 import re  # noqa: E402
 import ipaddress  # noqa: E402
@@ -37,7 +38,7 @@ from src.models.pricing import (  # noqa: E402
     PricingHistoryResponse, PricingTrendsResponse, SubscriptionTrendsResponse, SubscriptionTrendRecord,
     PricingAlertRequest, PricingAlertRecord, PricingAlertListResponse,
     PricingAlertRegistration, PricingAlertTokenRequest, PricingAlertSelfDeleteResponse,
-    ConversationSummary, ConversationListResponse,
+    ConversationSummary, ConversationListResponse, StoredChatsRequest, StoredChatsResponse,
     RouterRequest, RouterResponse, RouterFeedbackRequest, RouterFeedbackResponse,
     SavingsResponse, SavingsRecord,
     IDEBreakdownResponse, IDEBreakdownRecord,
@@ -566,7 +567,8 @@ _OPERATOR_ONLY_DELETE_PREFIXES = ("/pricing/alerts/", "/agent/conversations/")
 # path /admin/customers stays in _sensitive_paths.
 # v1.88.0: /audit/ (compliance audit reports) joins them; the intake key is NOT accepted there.
 # v1.89.0: /documents/ (document writer) joins them. Not "/docs/": GET /docs is the public Swagger page.
-_OPERATOR_ONLY_PREFIXES = ("/orchestrator/", "/admin/customers/", "/audit/", "/documents/")
+# v1.100.0: /admin/chats/ (today's chat text rule for stored chats) joins them.
+_OPERATOR_ONLY_PREFIXES = ("/orchestrator/", "/admin/customers/", "/admin/chats/", "/audit/", "/documents/")
 
 # The three executor routes that also accept the separate ORCHESTRATOR_INTAKE_KEY
 # (GitHub Actions). The intake key unlocks nothing else, but through these three routes it can
@@ -4410,6 +4412,38 @@ async def admin_customers():
         "customers": rows,
         "snapshot_at": datetime.now(UTC).isoformat(),
     }
+
+
+async def _rewrite_stored_chats(apply: bool) -> StoredChatsResponse:
+    count = await get_conversation_store().rewrite_saved(redact_for_storage, apply=apply)
+    return StoredChatsResponse(applied=apply, **asdict(count))
+
+
+@app.get("/admin/chats/rewrite", response_model=StoredChatsResponse, tags=["Admin"])
+async def admin_chats_count():
+    """
+    How many stored pricing chat messages today's chat text rule would change (v1.100.0).
+
+    Changes nothing. Operator key only. Numbers only: no ids and no chat text.
+    """
+    return await _rewrite_stored_chats(apply=False)
+
+
+@app.post("/admin/chats/rewrite", response_model=StoredChatsResponse, tags=["Admin"])
+async def admin_chats_rewrite(req: Optional[StoredChatsRequest] = None):
+    """
+    Apply today's chat text rule to the pricing chats already stored (v1.100.0).
+
+    Operator key only. IRREVERSIBLE: send `{"confirm": "REWRITE"}`; anything else is 400 and changes
+    nothing. The chats stay, with the same ids, owners and expiry dates. Safe to repeat. It never runs
+    by itself. Audited as `chats.rewrite` with actor `owner`.
+    """
+    if req is None or req.confirm != "REWRITE":
+        raise HTTPException(status_code=400, detail='Nothing was changed. Send {"confirm": "REWRITE"} to go ahead.')
+    result = await _rewrite_stored_chats(apply=True)
+    await _support_action("chats.rewrite", "done", actor="owner", target=f"messages:{result.messages_changed}",
+                          trigger="http:/admin/chats/rewrite")
+    return result
 
 
 # ---------------------------------------------------------------------------

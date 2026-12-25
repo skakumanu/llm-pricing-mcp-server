@@ -1,6 +1,6 @@
 # Architecture — LLM Pricing MCP Server
 
-**Version**: v1.99.7 | **Last updated**: 2026-12-24
+**Version**: v1.100.0 | **Last updated**: 2026-12-24
 
 Canonical internals reference. Release history lives in `static/whats-new/`, not here.
 
@@ -182,7 +182,7 @@ Checked in this order:
 
 | Step | Paths | Effect |
 |---|---|---|
-| 1. Operator-only request | GET/HEAD `/pricing/alerts`, `/agent/conversations`; DELETE `/pricing/alerts/{id}`, `/agent/conversations/{id}`; any method under `/orchestrator/`, `/audit/`, `/documents/` and `/admin/customers/` (`_OPERATOR_ONLY_PREFIXES`; the latter is `/admin/customers/{id}/key/rotate`) | Decided first so the `/pricing` prefix bypass can't expose them |
+| 1. Operator-only request | GET/HEAD `/pricing/alerts`, `/agent/conversations`; DELETE `/pricing/alerts/{id}`, `/agent/conversations/{id}`; any method under `/orchestrator/`, `/audit/`, `/documents/`, `/admin/chats/` and `/admin/customers/` (`_OPERATOR_ONLY_PREFIXES`; the latter is `/admin/customers/{id}/key/rotate`) | Decided first so the `/pricing` prefix bypass can't expose them |
 | 2. Full bypass | OPTIONS, static UIs (incl. `/faq`), the legal pages (`_LEGAL_PAGE_PATHS`: `/terms`, `/privacy`, `/refunds`, `/dpa`, `/subprocessors`, `/security`), `/pricing*`, `/mcp`, `_unauthenticated_paths` (incl. `/billing/config`) | No auth, no limiter; `_public_body_capped_paths` (`/v1/chat/completions`, `/mcp`) still body-capped |
 | 3. Operator key | step 1 + `_sensitive_paths` (`/deployment/shutdown*`, `/admin/customers`, `/admin/stats`, `/admin/rate-limits`) | Global `MCP_API_KEY` in `x-api-key` only (byte compare); 503 if unset. The three orchestrator executor routes (POST `/orchestrator/events`, GET `…/runs/{id}/actions`, POST `…/actions/{aid}/result`) also accept `ORCHESTRATOR_INTAKE_KEY`; it unlocks nothing else, but on those routes it carries the executor's owner assertion for GitHub events, so a `pull_request.opened` continuation is additionally bound to the repository the run was created from (`refused:repo_mismatch` otherwise) |
 | 4. Anonymous, rate-limited | `/agent/chat*`, `/support/chat`, `/support/escalations/status`, `/billing/signup`, POST `/pricing/alerts`, `/pricing/alerts/self/*`, `/cost-estimate*` | Per-IP limit + body cap; a customer key on `/cost-estimate*` and `/support/*` gets its tier limit (the support handlers resolve identity themselves via `_resolve_mcp_caller`) |
@@ -412,6 +412,7 @@ Auth: **None** = public · **Rate-limited** = anonymous, per-IP limit + body cap
 | POST | `/billing/webhook` | Stripe signature | Subscription + payment-event sync (see Billing table); duplicates ignored |
 | GET | `/admin/stats`, `/admin/rate-limits`, `/admin/customers` | Operator key | Admin data |
 | POST | `/admin/customers/{id}/key/rotate` | Operator key | Owner-side key rotation (shown once, audited) |
+| GET, POST | `/admin/chats/rewrite` | Operator key | Count the stored pricing chat messages today's chat text rule would change; POST with `{"confirm": "REWRITE"}` applies it (v1.100.0) |
 | POST | `/orchestrator/events` | Operator or intake key | Idempotent intake of one inbound item (five trigger classes). `customer_message`/`support.escalation` and `payment_event` are refused here (`refused:untrusted_actor`): only the in-process support agent and Stripe webhook handler open escalations |
 | GET/POST | `/orchestrator/runs/{id}/actions`, `/orchestrator/runs/{id}/actions/{aid}/result` | Operator or intake key | Executor fetch / result (provenance echo + artifact hash) |
 | POST/GET | `/orchestrator/runs[/{id}]`, `/orchestrator/runs/{id}/resume`, `/orchestrator/runs/{id}/close` | Operator key | Owner request; run log (JSON/CSV); run detail; dead-letter controls |
