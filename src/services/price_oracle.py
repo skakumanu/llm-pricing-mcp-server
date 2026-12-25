@@ -79,6 +79,15 @@ PLAUSIBLE_MAX_OUTPUT_PER_1M = 1000.0
 REGISTRY_SOURCE_PREFIX = "LiteLLM price registry"
 
 
+# ``best_for`` text of a model found in a provider's live list with no price yet.
+# ``fill_missing_prices`` clears it once the model has a price, because a priced
+# model does take part in cost comparisons.
+UNPRICED_DISCOVERY_NOTE = (
+    "Discovered from the provider's live model list. Pricing has not "
+    "been confirmed, so this model is excluded from cost comparisons."
+)
+
+
 def registry_source_label(registry_key: Optional[str]) -> str:
     """``source`` string for a registry-sourced price, naming the registry key."""
     return f"{REGISTRY_SOURCE_PREFIX} ({registry_key})"
@@ -505,6 +514,8 @@ class PriceOracle:
             # price from a registry one read these two fields.
             m.price_source_kind = "registry"
             m.registry_key = rec.model_key
+            if getattr(m, "best_for", None) == UNPRICED_DISCOVERY_NOTE:
+                m.best_for = None
             filled += 1
 
         if filled:

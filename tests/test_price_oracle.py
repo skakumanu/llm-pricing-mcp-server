@@ -12,6 +12,7 @@ sys.path.insert(0, str(project_root))
 from src.models.pricing import PricingMetrics  # noqa: E402
 from src.services.price_oracle import (  # noqa: E402
     SNAPSHOT_PATH,
+    UNPRICED_DISCOVERY_NOTE,
     PriceOracle,
     get_price_oracle,
     reset_price_oracle,
@@ -472,6 +473,23 @@ class TestFillMissingPrices:
         m = _pm("cheap-model", inp=9.9, out=9.9, confirmed=True)
         assert oracle.fill_missing_prices([m]) == 0
         assert m.cost_per_input_token == 9.9
+
+    async def test_filling_a_price_clears_the_unpriced_note(self, oracle):
+        """A priced model is compared on cost, so it must not say that it is left out."""
+        m = _pm("cheap-model", best_for=UNPRICED_DISCOVERY_NOTE)
+        assert oracle.fill_missing_prices([m]) == 1
+        assert m.price_confirmed is True
+        assert m.best_for is None
+
+    async def test_model_still_without_a_price_keeps_the_note(self, oracle):
+        m = _pm("not-in-the-registry", best_for=UNPRICED_DISCOVERY_NOTE)
+        assert oracle.fill_missing_prices([m]) == 0
+        assert m.best_for == UNPRICED_DISCOVERY_NOTE
+
+    async def test_filling_a_price_keeps_a_written_description(self, oracle):
+        m = _pm("cheap-model", best_for="Long documents")
+        oracle.fill_missing_prices([m])
+        assert m.best_for == "Long documents"
 
     async def test_backfills_missing_context_window(self, oracle):
         m = _pm("cheap-model")
