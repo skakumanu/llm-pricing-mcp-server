@@ -1,12 +1,31 @@
 # llm-pricing-mcp
 
-A zero-dependency STDIO bridge to the [LLM Pricing MCP server](https://github.com/skakumanu/llm-pricing-mcp-server). It gives you drift-verified pricing, cost and quality model routing, and usage tracking across 30 LLM providers, as 31 MCP tools.
+A zero-dependency STDIO bridge to the [LLM Pricing MCP server](https://github.com/skakumanu/llm-pricing-mcp-server). It gives you drift-verified pricing, cost and quality model routing, and usage tracking across 30 LLM providers, as 32 MCP tools.
 
 - Reads JSON-RPC from stdin, forwards it to `https://llm-pricing-api.fly.dev/mcp`, and writes replies to stdout.
 - Needs only Node: no Python, no clone, no local pricing data.
 - **Node 22.23.4+, 24.22.1+ or 26.12.1+.** These builds carry the October 2026 security fixes, including Brotli decoder RCE CVE-2026-111497. The bridge's `fetch` decodes compressed responses. Node 18 and 20 are end-of-life and unpatched.
 
-## When to use it
+## Get an answer in the terminal
+
+```bash
+npx -y llm-pricing-mcp pick
+```
+
+`pick` says which model and effort level to start with for a coding task, and what each step up costs. It needs no sign-up and no key.
+
+| Option | What it does |
+|---|---|
+| `pick general` | For work other than coding: price and quality score, with no effort level |
+| `--max-cost 1` | The highest score for $1 or less an attempt (`general`: average price per 1M tokens) |
+| `--min-score 45` | The cheapest that scores 45 or more |
+| `--json` | The same answer as JSON |
+
+- Coding costs and scores come from one published test, which the answer names and links. They cover the models in that test, not every model or every kind of work.
+- Without a limit, `pick` takes the cheapest option within 10% of the top score.
+- It reads only public prices and scores, and sends nothing about you or your code.
+
+## When to use the bridge
 
 | Client | Use |
 |---|---|
