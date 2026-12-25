@@ -563,8 +563,8 @@ window.LLMPCurrency = (function () {
       }
       sel.appendChild(grp);
     }
-    // Default to gpt-4o or first model
-    const preferred = ["gpt-4o", "claude-sonnet-4-6", "gemini-2.5-pro"];
+    // Default to a current model, or the first one
+    const preferred = ["claude-sonnet-5-6", "gpt-6.2-sol", "gemini-4-neon"];
     for (const p of preferred) {
       const found = allModels.find(m => m.model_name === p);
       if (found) { sel.value = p; break; }
