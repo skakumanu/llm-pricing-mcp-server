@@ -409,7 +409,7 @@ window.LLMPCurrency = (function () {
 <div class="section">
   <div class="section-label">How it works</div>
   <h2>Choose before you spend, check after</h2>
-  <p>Two models with the same price per token can cost very different amounts per task, because a higher effort level means more thinking, and thinking is billed.</p>
+  <p>Models with the same price per token can cost very different amounts per task. A higher effort level means more thinking, and thinking is billed.</p>
   <div class="steps">
     <div class="step">
       <div class="step-num">1</div>
@@ -433,9 +433,28 @@ window.LLMPCurrency = (function () {
     </div>
   </div>
 
+  <!-- Command demo: tests/test_npm_pick.py checks it against the command's output -->
+  <pre class="demo-block" id="pick-demo" style="overflow-x:auto;white-space:pre"><span class="comment"># One command. No sign-up, no key.</span>
+npx -y llm-pricing-mcp pick
+
+<span class="str">  Start with claude-opus-5-6 at low effort: $1.28 an attempt, score 56.2</span>
+<span class="str">  (the cheapest within 10% of the top score)</span>
+
+     COST   SCORE  MODEL              EFFORT
+     $0.27  7.9    gemini-helium      low
+     $0.28  9.7    claude-sonnet-5-5  low
+     $0.37  15.0   claude-sonnet-5-5  medium
+     $0.40  33.1   gpt-6.2-sol        low
+     $0.48  42.1   claude-sonnet-5-6  low
+     $0.59  46.6   claude-sonnet-5-6  medium
+     $0.96  49.5   claude-sonnet-5-6  high
+  &gt;  $1.28  56.2   claude-opus-5-6    low
+     $3.12  57.6   claude-opus-5-6    xhigh</pre>
+  <p style="margin:1.5rem 0 .6rem;font-size:.95rem;color:var(--muted)">The same figures are on the API, also without a key:</p>
+
   <!-- Code demo: tests/test_front_page.py checks the figures against data/task_costs.json -->
   <div class="demo-block">
-    <span class="comment"># Price, quality and cost by effort level. No key needed.</span><br>
+    <span class="comment"># Price, quality and cost by effort level</span><br>
     curl <span class="url">"https://llm-pricing-api.fly.dev/performance?provider=anthropic"</span><br><br>
     <span class="comment"># Part of the answer for one model, read on Dec 25, 2026</span><br>
     {<br>
@@ -508,7 +527,7 @@ window.LLMPCurrency = (function () {
       <span class="comment"># Option B — STDIO-only clients: the npm bridge (Node 22.23.4+ / 24.22.1+ / 26.12.1+)</span><br>
       <span class="str">npx -y llm-pricing-mcp</span>
     </div>
-    <p style="margin-top:.6rem;font-size:.85rem;color:var(--muted)">Published on <a href="https://www.npmjs.com/package/llm-pricing-mcp" style="color:var(--accent)">npm as llm-pricing-mcp</a> (v1.1.0, MIT) and in the MCP Registry as <code>io.github.skakumanu/llm-pricing-mcp-server</code>. Full setup, including a local Python option, on the <a href="/mcp-setup" style="color:var(--accent)">MCP page</a>.</p>
+    <p style="margin-top:.6rem;font-size:.85rem;color:var(--muted)">Published on <a href="https://www.npmjs.com/package/llm-pricing-mcp" style="color:var(--accent)">npm as llm-pricing-mcp</a> (v1.2.0, MIT) and in the MCP Registry as <code>io.github.skakumanu/llm-pricing-mcp-server</code>. Full setup, including a local Python option, on the <a href="/mcp-setup" style="color:var(--accent)">MCP page</a>.</p>
   </div>
 
   <!-- Step 2 -->
