@@ -194,7 +194,7 @@ def test_words_that_clearly_name_code_get_the_coding_figures(serve, words):
 
 @pytest.mark.parametrize("words,read_as", [
     ("write a sales email", "general"), ("translate to French", "general"), ("general advice on python", "general"),
-    ("for 3d", "unclear"), ("write an email with python", "unclear"), ("write a script", "unclear"),
+    ("a 3d logo", "unclear"), ("blog about 3d printing", "unclear"), ("write an email with python", "unclear"), ("write a script", "unclear"),
     ("dress code for a wedding", "unclear"), ("remove rust from my car", "unclear"), ("medical coding", "unclear"),
     ("react to a complaint", "unclear"), ("ein Gedicht", "unclear")])
 def test_all_other_words_never_get_the_coding_figures(serve, words, read_as):
@@ -204,6 +204,43 @@ def test_all_other_words_never_get_the_coding_figures(serve, words, read_as):
     out = pick(url, *words.split()).stdout
     assert "There are no test results here for this kind of work." in out and TEST["test"] not in out
     assert "run: npx -y llm-pricing-mcp pick coding" in out
+
+
+@pytest.mark.parametrize("words", ["3d", "3D", "for 3d", "design a bracket in CAD", "a castle in Blender", "3d print a vase"])
+def test_3d_work_gets_links_and_prices_but_no_pick(serve, words):
+    url = serve(_mixed())
+    code, got = answer(url, *words.split())
+    assert code == 0 and got["kind"] == "3d" and got["pick"] is None and "steps" not in got
+    assert [p["model"] for p in got["prices"]] == ["small", "big"]
+    out = pick(url, *words.split()).stdout
+    assert "Start with" not in out and TEST["test"] not in out and "This is not a 3D ranking." in out
+    assert all(b["url"].startswith("https://") and b["url"] in out for b in got["boards"]) and len(got["boards"]) == 2
+
+
+@pytest.mark.parametrize("words,kind", [("python script for blender", "coding"), ("coding a 3d game", "coding"),
+                                        ("general 3d advice", "general"), ("a 3d logo", "general")])
+def test_words_beside_3d_keep_their_reading_and_point_to_the_3d_answer(serve, words, kind):
+    url = serve(_mixed())
+    assert answer(url, *words.split())[1]["kind"] == kind
+    assert "run: npx -y llm-pricing-mcp pick 3d" in pick(url, *words.split()).stdout
+    assert "pick 3d" not in pick(url, "fix", "a", "python", "bug").stdout
+
+
+def test_limits_apply_to_the_3d_prices(serve):
+    url = serve(_mixed())
+    assert [p["model"] for p in answer(url, "3d", "--max-cost", "1")[1]["prices"]] == ["small"]
+    assert [p["model"] for p in answer(url, "3d", "--min-score", "85")[1]["prices"]] == ["big"]
+    none = pick(url, "3d", "--max-cost", "0.01")
+    assert none.returncode == 1 and "No model here fits those limits." in none.stdout and "https://" in none.stdout
+    empty = pick(serve([]), "3d")
+    assert empty.returncode == 1 and "no priced models" in empty.stderr
+
+
+def test_the_3d_list_is_the_top_ten_by_quality(serve):
+    models = [_model(f"m{i}", "A", 1 + i, 1 + i, quality_score=50 + i) for i in range(12)]
+    models.append(_model("closed", "A", 1, 1, quality_score=99, access={"status": "restricted"}))
+    _, got = answer(serve(models), "3d")
+    assert [p["model"] for p in got["prices"]] == [f"m{i}" for i in range(2, 12)]
 
 
 def test_words_are_shown_and_their_reading_is_explained(serve):
