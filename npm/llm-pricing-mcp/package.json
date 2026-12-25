@@ -1,6 +1,6 @@
 {
   "name": "llm-pricing-mcp",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "mcpName": "io.github.skakumanu/llm-pricing-mcp-server",
   "description": "STDIO MCP server for LLM Pricing — real-time, drift-verified pricing, cost+quality model routing, and usage tracking across 30 providers. Zero local dependencies; proxies to a hosted backend.",
   "license": "MIT",
@@ -20,6 +20,7 @@
   "files": [
     "bin/llm-pricing-mcp.js",
     "bin/pick.js",
+    "bin/words.js",
     "README.md"
   ],
   "engines": {
