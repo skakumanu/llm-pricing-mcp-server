@@ -19,14 +19,16 @@ You can also type what you want to do:
 ```bash
 npx -y llm-pricing-mcp pick fix a python bug
 npx -y llm-pricing-mcp pick write a sales email
+npx -y llm-pricing-mcp pick for 3d
 ```
 
 | Option | What it does |
 |---|---|
-| your own words | Only words that clearly name code get the coding figures. All others get the general answer, which says that no test here covers that work |
+| your own words | Only words that clearly name code get the coding figures, and words for 3D work get the 3D answer. All others get the general answer, which says that no test here covers that work |
 | `pick general` | For work other than coding: price and quality score, with no effort level |
-| `--max-cost 1` | The highest score for $1 or less an attempt (`general`: average price per 1M tokens) |
-| `--min-score 45` | The cheapest that scores 45 or more |
+| `pick 3d` | For 3D models: links to two public boards that test 3D work, and what the models cost. It picks no model, because this data has no 3D test results |
+| `--max-cost 1` | The highest score for $1 or less an attempt (`general` and `3d`: average price per 1M tokens) |
+| `--min-score 45` | The cheapest that scores 45 or more (`3d`: only list models with that general quality score) |
 | `--json` | The same answer as JSON |
 
 - Coding costs and scores come from one published test, which the answer names and links. They cover the models in that test, not every model or every kind of work.

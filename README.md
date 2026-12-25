@@ -48,6 +48,7 @@ Your own tasks will cost something else, and other kinds of work may rank differ
 
 - Set a limit with `--max-cost 1` or `--min-score 45`.
 - Or type what you want to do, such as `pick fix a python bug` or `pick write a sales email`. The answer says how it read your words and which figures it used. The words stay on your computer.
+- `pick 3d` links to two public boards that test 3D work and lists what the models cost. It picks no model, because this data has no 3D test results.
 - `pick general` compares price and quality for other kinds of work. It gives no effort level, because the published costs cover coding only.
 
 The same figures are on the API, also without a key:

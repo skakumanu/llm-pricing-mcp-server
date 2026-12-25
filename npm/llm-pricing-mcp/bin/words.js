@@ -4,8 +4,8 @@
  * Reads the plain words someone types after `pick`, such as "for 3d" or "fix a python bug".
  *
  * The published costs by effort level come from a coding test, so the words count as coding only
- * when they clearly name code. Words that name other work, both kinds or neither get the general
- * figures. Everything is matched here, on the user's computer; the words are never sent anywhere.
+ * when they clearly name code. Words that name 3D work get the 3D answer, which has no figures of its
+ * own. Words that name other work, several kinds or none get the general figures. Everything is matched here, on the user's computer; the words are never sent anywhere.
  */
 
 const set = (words) => new Set(words.split(/\s+/));
@@ -43,6 +43,9 @@ const OTHER = set(`
   transcribe transcription
 `.trim());
 
+// Words that name 3D models. Beside words for code or other work they only add a pointer to the 3D answer
+const THREE_D = set('3d blender cad freecad openscad cadquery solidworks onshape autocad');
+
 // "Code" in these phrases has nothing to do with programs
 const NOT_CODE = new RegExp('\\b(?:dress|zip|post|postal|area|country|promo|discount|coupon|voucher|gift|access|door|building|secret|cheat|dial|team'
   + '|tax|penal|legal|civil|morse|qr|bar|medical|billing|diagnosis) cod(?:e|es|ing)\\b|\\bcodes? of (?:conduct|ethics|honou?r)\\b', 'g');
@@ -54,31 +57,39 @@ const LIMIT = /\$\s*\d|\b\d+(?:\.\d+)?\s*(?:dollars?|usd|cents?)\b|\b(?:max|min)
 
 const unique = (list) => [...new Set(list)];
 
-/** What the words say: { asked, kind, clear, because, limit }. `first` is the kind they started with, if any. */
+/** What the words say: { asked, kind, clear, because, limit, threeD }. `first` is the kind they started with, if any. */
 function readWords(words, first = null) {
   // Control characters would let pasted text repaint the terminal
   const asked = words.join(' ').replace(/[\p{Cc}\p{Cf}]+/gu, ' ').replace(/\s+/g, ' ').trim();
   const text = asked.toLowerCase();
   const limit = LIMIT.test(text);
-  if (first) return { asked, kind: first, clear: true, because: [first], limit };
-
   const rest = text.replace(NOT_CODE, ' ');
   const tokens = (rest.match(/[\p{L}\p{N}][\p{L}\p{N}+#.]*/gu) || []).map((t) => t.replace(/\.+$/, ''));
+  const solid = tokens.filter((t) => THREE_D.has(t));
+  const threeD = solid.length > 0;
+  if (first) return { asked, kind: first, clear: true, because: [first], limit, threeD };
+
   const code = [...(rest.match(PHRASES) || []), ...tokens.filter((t) => CODE.has(t))];
   if (tokens.some((t) => BUILD.has(t))) code.push(...tokens.filter((t) => BUILT.has(t)));
   if (tokens.some((t) => PARTS.has(t))) code.push(...tokens.filter((t) => TOOLS.has(t)));
   const other = tokens.filter((t) => OTHER.has(t));
 
-  if (code.length && !other.length) return { asked, kind: 'coding', clear: true, because: unique(code), limit };
-  if (other.length && !code.length) return { asked, kind: 'general', clear: true, because: unique(other), limit };
-  return { asked, kind: 'general', clear: false, because: unique([...code, ...other]), limit };
+  if (threeD && !code.length && !other.length) return { asked, kind: '3d', clear: true, because: unique(solid), limit, threeD };
+  if (code.length && !other.length) return { asked, kind: 'coding', clear: true, because: unique(code), limit, threeD };
+  // "a 3d logo" and "a post about 3d printing" look alike here, so neither reading is called clear
+  if (other.length && !code.length && !threeD) return { asked, kind: 'general', clear: true, because: unique(other), limit, threeD };
+  return { asked, kind: 'general', clear: false, because: unique([...code, ...other]), limit, threeD };
 }
 
 /** The lines above the answer: how the words were read, which figures that means, and how to get the other answer. */
 function explain(read, opts) {
   const quoted = read.because.slice(0, 3).map((w) => `"${w}"`).join(', ');
   const out = [`You asked about: ${read.asked}`];
-  if (read.kind === 'coding') {
+  if (read.kind === '3d') {
+    out.push(`Read as 3D work, because of ${quoted}.`,
+      'Figures used: prices only. There are no 3D test results here, so no model is picked.',
+      'If you are writing code, run: npx -y llm-pricing-mcp pick coding');
+  } else if (read.kind === 'coding') {
     out.push(`Read as coding work, because of ${quoted}.`,
       'Figures used: one published coding test. It did not test your own task.',
       'If this is not about writing code, run: npx -y llm-pricing-mcp pick general');
@@ -88,6 +99,7 @@ function explain(read, opts) {
     'Figures used: price and a general quality score. There are no test results here for this kind of work.',
     'If you are writing code, run: npx -y llm-pricing-mcp pick coding');
   }
+  if (read.threeD && read.kind !== '3d') out.push('If you want a 3D model made, run: npx -y llm-pricing-mcp pick 3d');
   if (read.limit && opts.maxCost === null && opts.minScore === null) {
     out.push('A limit in plain words is not applied. Set it with --max-cost 1 or --min-score 45.');
   }
