@@ -8,7 +8,7 @@ import logging
 import httpx
 from src.models.pricing import PricingMetrics
 from src.services.model_access import find_entry
-from src.services.price_oracle import registry_source_label
+from src.services.price_oracle import UNPRICED_DISCOVERY_NOTE, registry_source_label
 
 logger = logging.getLogger(__name__)
 
@@ -472,10 +472,7 @@ class BasePricingProvider(ABC):
                     unit="per_token",
                     source=f"{self.provider_name} live model list (pricing not yet confirmed)",
                     price_confirmed=False,
-                    best_for=(
-                        "Discovered from the provider's live model list. Pricing has not "
-                        "been confirmed, so this model is excluded from cost comparisons."
-                    ),
+                    best_for=UNPRICED_DISCOVERY_NOTE,
                 )
             )
 

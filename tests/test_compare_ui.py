@@ -119,3 +119,13 @@ class TestCompareUIMount:
         html_path = project_root / "static" / "compare" / "index.html"
         content = html_path.read_text(encoding="utf-8")
         assert "latency" in content.lower()
+
+    def test_compare_says_where_each_price_came_from(self):
+        content = (project_root / "static" / "compare" / "index.html").read_text(encoding="utf-8")
+        assert 'm.price_source_kind === "registry"' in content
+        assert "Not confirmed with the provider." in content
+
+    def test_compare_card_links_use_a_readable_color(self):
+        """Browser-default blue is nearly unreadable on the dark cards."""
+        content = (project_root / "static" / "compare" / "index.html").read_text(encoding="utf-8")
+        assert ".cost-label a { color: var(--accent2); }" in content
