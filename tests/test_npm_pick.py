@@ -179,3 +179,67 @@ def test_the_packed_package_answers(serve, tmp_path):
         packed.extractall(tmp_path)
     bridge = tmp_path / "package" / "bin" / "llm-pricing-mcp.js"
     assert "Start with" in pick(serve(_published()), bridge=bridge).stdout
+
+
+def _mixed():
+    return _published() + [_model("small", "A", 0.1, 0.5, quality_score=80), _model("big", "B", 4, 20, quality_score=87)]
+
+
+@pytest.mark.parametrize("words", ["fix a bug in my python script", "Refactor my React app", "build a website", "C# unit tests",
+                                   "zip code lookup in python", "coding a snake game"])
+def test_words_that_clearly_name_code_get_the_coding_figures(serve, words):
+    code, got = answer(serve(_mixed()), *words.split())
+    assert code == 0 and got["kind"] == "coding" and got["read_as"] == "coding" and got["asked"] == words
+
+
+@pytest.mark.parametrize("words,read_as", [
+    ("write a sales email", "general"), ("translate to French", "general"), ("general advice on python", "general"),
+    ("for 3d", "unclear"), ("write an email with python", "unclear"), ("write a script", "unclear"),
+    ("dress code for a wedding", "unclear"), ("remove rust from my car", "unclear"), ("medical coding", "unclear"),
+    ("react to a complaint", "unclear"), ("ein Gedicht", "unclear")])
+def test_all_other_words_never_get_the_coding_figures(serve, words, read_as):
+    url = serve(_mixed())
+    code, got = answer(url, *words.split())
+    assert code == 0 and got["kind"] == "general" and got["read_as"] == read_as and got["pick"]["model"] == "small"
+    out = pick(url, *words.split()).stdout
+    assert "There are no test results here for this kind of work." in out and TEST["test"] not in out
+    assert "run: npx -y llm-pricing-mcp pick coding" in out
+
+
+def test_words_are_shown_and_their_reading_is_explained(serve):
+    url = serve(_mixed())
+    out = pick(url, "fix a python bug").stdout
+    assert out.startswith('You asked about: fix a python bug\nRead as coding work, because of "fix a python bug", "python".')
+    assert "Figures used: one published coding test. It did not test your own task." in out
+    assert "\x1b" not in pick(url, "3d\x1b[31m\x07 scene").stdout
+
+
+def test_words_are_never_sent(serve):
+    pick(serve(_mixed()), "secret", "project", "falcon")
+    path, headers = serve.seen[0]
+    assert len(serve.seen) == 1 and path == "/performance" and "falcon" not in str(headers).lower()
+
+
+def test_no_words_or_one_kind_answers_as_before(serve):
+    url = serve(_mixed())
+    plain = pick(url).stdout
+    assert plain.startswith("For a coding task\n") and pick(url, "coding").stdout == plain == pick(url, "").stdout
+    assert pick(url, "general").stdout.startswith("For work other than coding\n")
+    assert "asked" not in answer(url)[1]
+
+
+@pytest.mark.parametrize("args", [["for", "3d", "--max-cots", "1"], ["for", "3d", "-m"], ["\u2013\u2013max-cost", "1"],
+                                  ["for", "3d", "\u2014max-cost", "1"], ["for", "3d", "--max-cost"]])
+def test_a_mistyped_option_is_an_error_even_with_words(serve, args):
+    result = pick(serve(_mixed()), *args)
+    assert result.returncode == 2 and not result.stdout and not serve.seen
+
+
+def test_a_limit_is_applied_or_said_to_be_missing(serve):
+    url = serve(_mixed())
+    notice = "A limit in plain words is not applied."
+    for words in ("fix a python bug under $1", "fix a python bug under ", "3d max-cost 1", "3d for 2 dollars"):
+        assert notice in pick(url, *words.split(" ")).stdout
+    limited = pick(url, "for", "3d", "--max-cost", "1").stdout
+    assert notice not in limited and "--max-cost 1 is read as the average price in USD per 1M tokens." in limited
+    assert "USD for one attempt" in pick(url, "python", "--max-cost=1").stdout

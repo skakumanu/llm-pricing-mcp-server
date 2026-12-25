@@ -14,8 +14,16 @@ npx -y llm-pricing-mcp pick
 
 `pick` says which model and effort level to start with for a coding task, and what each step up costs. It needs no sign-up and no key.
 
+You can also type what you want to do:
+
+```bash
+npx -y llm-pricing-mcp pick fix a python bug
+npx -y llm-pricing-mcp pick write a sales email
+```
+
 | Option | What it does |
 |---|---|
+| your own words | Only words that clearly name code get the coding figures. All others get the general answer, which says that no test here covers that work |
 | `pick general` | For work other than coding: price and quality score, with no effort level |
 | `--max-cost 1` | The highest score for $1 or less an attempt (`general`: average price per 1M tokens) |
 | `--min-score 45` | The cheapest that scores 45 or more |
@@ -23,7 +31,7 @@ npx -y llm-pricing-mcp pick
 
 - Coding costs and scores come from one published test, which the answer names and links. They cover the models in that test, not every model or every kind of work.
 - Without a limit, `pick` takes the cheapest option within 10% of the top score.
-- It reads only public prices and scores, and sends nothing about you or your code.
+- It reads only public prices and scores, and sends nothing about you or your code. The words you type are read on your computer and never sent.
 
 ## When to use the bridge
 
