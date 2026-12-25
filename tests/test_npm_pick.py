@@ -108,7 +108,8 @@ def test_restricted_models_are_left_out(serve):
                                  "levels": [{"effort": "low", "cost_usd": 0.01, "score": 99}]}])
     url = serve(_published() + [secret, _model("open-model", "Maker", 1, 1, quality_score=70)])
     for kind in ("coding", "general"):
-        assert "closed-model" not in pick(url, kind).stdout
+        result = pick(url, kind)
+        assert result.returncode == 0 and "closed-model" not in result.stdout
 
 
 def test_two_tests_are_never_mixed(serve):
