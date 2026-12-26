@@ -4,8 +4,9 @@ import re
 import shutil
 import subprocess
 import sys
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
+from unittest.mock import AsyncMock
 from urllib.parse import urlsplit
 
 import pytest
@@ -16,6 +17,7 @@ sys.path.insert(0, str(project_root))
 from mcp.tools.get_all_pricing import GetAllPricingTool  # noqa: E402
 from src.models.pricing import PricingMetrics  # noqa: E402
 from src.services import price_pages as pp  # noqa: E402
+from src.services.price_oracle import PriceOracle  # noqa: E402
 from src.services.pricing_aggregator import PROVIDER_FILTER_ALIASES  # noqa: E402
 
 DOC = json.loads((project_root / "data" / "price_pages.json").read_text(encoding="utf-8"))
@@ -90,6 +92,49 @@ class TestAttach:
             pp._cache.clear()
             monkeypatch.setattr(settings, "price_pages_path", str(bad))
             assert _attached(_model()).price_page_url is None
+
+
+class TestPageOutranksTheRegistry:
+    """A price read on the provider's own page is served when the registry disagrees (v1.111.0)."""
+
+    MISTRAL = ("@cf/mistral/mistral-7b-instruct-v0.1", "Cloudflare AI")
+    READ = date.fromisoformat(DOC["providers"]["Cloudflare AI"]["read_on"])
+
+    def _model(self, price=(0.11, 0.19)):
+        return _model(self.MISTRAL[0], self.MISTRAL[1], price)
+
+    @pytest.mark.parametrize("days,price,read", [
+        (0, (0.11, 0.19), True), (90, (0.11, 0.19), True),
+        (91, (0.11, 0.19), False),      # too long ago: the registry counts again
+        (0, (1.923, 1.923), False),     # not the price on the page
+    ])
+    def test_recently_read(self, days, price, read):
+        got = pp.recently_read([self._model(price)], today=self.READ + timedelta(days=days))
+        assert got == ({self.MISTRAL} if read else set())
+
+    def _oracle(self):
+        oracle = PriceOracle()
+        oracle.load_from_dict({"cloudflare/" + self.MISTRAL[0]: {
+            "litellm_provider": "cloudflare", "mode": "chat",
+            "input_cost_per_token": 1.923e-6, "output_cost_per_token": 1.923e-6}}, "test")
+        return oracle
+
+    def test_kept_only_when_read(self):
+        m = self._model()
+        assert self._oracle().demote_drifted([m], keep={self.MISTRAL}) == [] and m.price_confirmed
+        assert len(self._oracle().demote_drifted([m])) == 1 and not m.price_confirmed
+
+    @pytest.mark.asyncio
+    async def test_drift_tool_lists_it_apart(self, monkeypatch):
+        import mcp.tools.check_price_drift as tool
+        monkeypatch.setattr(tool, "get_price_oracle", self._oracle)
+        monkeypatch.setattr(tool, "recently_read", lambda models: {self.MISTRAL})
+        monkeypatch.setattr(PriceOracle, "load", AsyncMock())
+        service = AsyncMock()
+        service.get_all_pricing_async.return_value = ([self._model()], [])
+        result = await tool.CheckPriceDriftTool(service).execute({})
+        assert result["drift_count"] == 0 and result["findings"] == []
+        assert [d["model_name"] for d in result["registry_differs_from_provider_page"]] == [self.MISTRAL[0]]
 
 
 def test_curated_prices_still_match_their_page():

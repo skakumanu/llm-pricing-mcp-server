@@ -19,16 +19,6 @@ class PerplexityPricingService(BasePricingProvider):
     PRICE_AS_OF = "2026-05-10"
 
     STATIC_PRICING = {
-        "sonar-reasoning": {
-            "input": 0.001,
-            "output": 0.005,
-            "price_as_of": "2026-12-15",
-            "context_window": 127072,
-            "use_cases": ["Research with reasoning", "Complex analysis", "Search-augmented tasks", "Deep research"],
-            "strengths": ["Search integration", "Strong reasoning", "Up-to-date info", "Citations"],
-            "best_for": "Research tasks requiring reasoning and current information",
-            "is_reasoning_model": True,
-        },
         "sonar": {
             "input": 0.001,
             "output": 0.001,

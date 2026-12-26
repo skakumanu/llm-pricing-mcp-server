@@ -35,7 +35,7 @@ from src.services.vercel_ai_gateway_pricing import VercelAIGatewayPricingService
 from src.services.nebius_pricing import NebiusPricingService
 from src.services.databricks_pricing import DatabricksPricingService
 from src.services.model_access import attach_access
-from src.services.price_pages import attach_price_pages
+from src.services.price_pages import attach_price_pages, recently_read
 from src.services.speed_measurements import attach_speeds
 from src.services.model_notes import attach_model_notes
 from src.services.task_costs import attach_task_costs
@@ -226,7 +226,7 @@ class PricingAggregatorService:
             oracle = get_price_oracle()
             await oracle.load()
             oracle.fill_missing_prices(models)
-            oracle.demote_drifted(models)
+            oracle.demote_drifted(models, keep=recently_read(models))
             oracle.attach_cached_prices(models)
             # A model the provider has shut down is withheld the day the
             # registry's deprecation date passes (v1.74.0) — it stays listed

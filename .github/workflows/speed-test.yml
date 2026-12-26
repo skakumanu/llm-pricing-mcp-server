@@ -60,7 +60,6 @@ jobs:
           SPEED_TEST_GOOGLE_API_KEY: ${{ secrets.SPEED_TEST_GOOGLE_API_KEY }}
           SPEED_TEST_DEEPSEEK_API_KEY: ${{ secrets.SPEED_TEST_DEEPSEEK_API_KEY }}
           SPEED_TEST_MISTRAL_API_KEY: ${{ secrets.SPEED_TEST_MISTRAL_API_KEY }}
-          SPEED_TEST_XAI_API_KEY: ${{ secrets.SPEED_TEST_XAI_API_KEY }}
           RUNS: ${{ steps.runs.outputs.count }}
         run: |
           set -o pipefail

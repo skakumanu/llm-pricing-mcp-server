@@ -271,7 +271,7 @@ class TestAggregatorDemotesDrift:
             def fill_missing_prices(self, models):
                 return 0
 
-            def demote_drifted(self, models, threshold_pct=5.0):
+            def demote_drifted(self, models, threshold_pct=5.0, keep=()):
                 for m in models:
                     if m.model_name == "gpt-4o":
                         m.price_confirmed = False
@@ -298,7 +298,7 @@ class TestAggregatorDemotesDrift:
             def fill_missing_prices(self, models):
                 return 0
 
-            def demote_drifted(self, models, threshold_pct=5.0):
+            def demote_drifted(self, models, threshold_pct=5.0, keep=()):
                 for m in models:
                     if m.model_name == "gpt-4o":
                         m.price_confirmed = False
