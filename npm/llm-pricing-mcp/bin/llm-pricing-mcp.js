@@ -12,15 +12,17 @@
  * actual tool implementations and pricing data live entirely server-side,
  * so this bridge has nothing to keep in sync with them.
  *
- * `llm-pricing-mcp pick` (v1.2.0) is the exception: it answers a person in the
- * terminal instead of bridging. See ./pick.js. Any other argument is ignored
- * and the bridge starts, as before.
+ * `llm-pricing-mcp pick` (v1.2.0) and `ask` (v1.5.0) are the exceptions: they
+ * answer a person in the terminal instead of bridging. See ./pick.js and
+ * ./ask.js. Any other argument is ignored and the bridge starts, as before.
  */
 
 const readline = require('readline');
 
 const ENDPOINT = process.env.LLM_PRICING_MCP_URL || 'https://llm-pricing-api.fly.dev/mcp';
 const REQUEST_TIMEOUT_MS = Number(process.env.LLM_PRICING_MCP_TIMEOUT_MS) || 30000;
+// The chat may think for up to 120 seconds before the server gives up
+const ASK_TIMEOUT_MS = Number(process.env.LLM_PRICING_MCP_TIMEOUT_MS) || 125000;
 // Optional service API key (v1.1.0). Only the 7 org-scoped usage/budget tools need
 // it; the pricing tools work without it. Forwarded as the x-api-key header and
 // NEVER written to stdout, stderr or any error message.
@@ -120,13 +122,16 @@ function startBridge() {
 }
 
 const [command, ...args] = process.argv.slice(2);
-if (['pick', '--help', '-h'].includes(command)) {
-  const { run } = require('./pick.js');
-  run(command === 'pick' ? args : ['--help'], {
-    endpoint: ENDPOINT, timeoutMs: REQUEST_TIMEOUT_MS, stdout: process.stdout, stderr: process.stderr,
+if (command === 'pick' || command === 'ask') {
+  const { run } = require(command === 'pick' ? './pick.js' : './ask.js');
+  run(args, {
+    endpoint: ENDPOINT, timeoutMs: command === 'pick' ? REQUEST_TIMEOUT_MS : ASK_TIMEOUT_MS,
+    stdout: process.stdout, stderr: process.stderr,
   }).then((code) => {
     process.exitCode = code;
   });
+} else if (command === '--help' || command === '-h') {
+  process.stdout.write(`${require('./pick.js').USAGE}\n${require('./ask.js').USAGE}`);
 } else {
   if (process.stdin.isTTY) {
     // A person, not an MCP client: stdout stays reserved for the protocol.

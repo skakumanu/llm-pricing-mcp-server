@@ -40,8 +40,8 @@ from rag.pipeline import RAGPipeline
 from src.services import orchestrator_workflows as wfdef
 from src.services.secret_text import redact_secrets
 from src.services.support_budget import (
-    ANONYMOUS_TIER, SupportBudget, caller_key, estimate_turn_cost, get_support_budget,
-    next_utc_midnight_iso, support_action, tier_label,
+    ANONYMOUS_TIER, SupportBudget, caller_key, get_support_budget,
+    next_utc_midnight_iso, price_turn, support_action, tier_label,
 )
 from src.services.tiers import escalation_priority_for
 
@@ -300,7 +300,7 @@ class SupportAgent:
 
         tokens_in = int((result.usage or {}).get("input_tokens", 0) or 0)
         tokens_out = int((result.usage or {}).get("output_tokens", 0) or 0)
-        cost = await self._price(settings, tokens_in, tokens_out)
+        cost = await price_turn(settings, tokens_in, tokens_out)
         await self._budget.record(key, cost)
         try:
             await svc.record_agent_spend(SUPPORT_SPEND_WORKFLOW, SUPPORT_SPEND_AGENT, target, settings.agent_model,
@@ -453,16 +453,6 @@ class SupportAgent:
         if result.get("success"):
             return {"reference": result["reference"], "public_summary": result["public_summary"]}
         return None
-
-    async def _price(self, settings, tokens_in: int, tokens_out: int) -> float:
-        pricing: Any = None
-        try:
-            from src.services.pricing_aggregator import get_pricing_aggregator
-            aggregator = await get_pricing_aggregator()
-            pricing = await aggregator.find_model_pricing(settings.agent_model)
-        except Exception:
-            pricing = None
-        return estimate_turn_cost(tokens_in, tokens_out, pricing, settings)
 
     @staticmethod
     def _extract_sources(tool_calls: List[Dict[str, Any]]) -> List[str]:

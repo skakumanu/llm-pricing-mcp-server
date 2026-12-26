@@ -156,8 +156,32 @@
   </div>
 
   <!-- v1.90.4 -->
-  <!-- v1.104.0 -->
+  <!-- v1.105.0 -->
   <div class="release latest">
+    <div class="release-dot"></div>
+    <div class="release-header">
+      <span class="version-badge">v1.105.0</span>
+      <span class="release-date">Dec 26, 2026</span>
+      <span class="release-tag tag-feature">Feature</span>
+    </div>
+    <div class="release-body">
+      <div class="release-title">Ask a question in the terminal, and get answers that fit the work</div>
+      <div class="section-label">Added</div>
+      <ul class="change-list">
+        <li><code>npx -y llm-pricing-mcp ask "your question"</code> sends your question to the pricing chat and prints the answer (npm package 1.5.0). An AI model writes it, and questions are stored for up to 90 days. <code>pick</code> still keeps your words on your computer</li>
+        <li>The newest Claude, GPT and Gemini models now show what their makers say they are good for, with the source and date</li>
+      </ul>
+      <div class="section-label">Changed</div>
+      <ul class="change-list">
+        <li><code>pick</code> no longer gives one answer for everything except coding and 3D. It starts with quality for work such as research or contracts and with cost for everyday work such as emails, and shows both when it can't tell. The answer says that this is a rule of thumb</li>
+        <li>Making images, video or sound is now said to be outside what <code>pick</code> covers</li>
+        <li>The pricing chat has a daily allowance for each caller and in total. After that it answers 429 and says when it starts again</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- v1.104.0 -->
+  <div class="release">
     <div class="release-dot"></div>
     <div class="release-header">
       <span class="version-badge">v1.104.0</span>

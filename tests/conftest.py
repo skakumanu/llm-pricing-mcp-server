@@ -46,6 +46,13 @@ class _WebhookDNSStub(dict):
 
 
 @pytest.fixture(autouse=True)
+def fresh_chat_budget():
+    """Autouse: no test starts with what earlier ones spent of the pricing chat's daily allowance."""
+    from src.services.chat_budget import reset_chat_budget
+    reset_chat_budget()
+
+
+@pytest.fixture(autouse=True)
 def webhook_dns(monkeypatch):
     """Autouse: stub webhook_guard.resolve_host for every test (no real DNS)."""
     from src.services import webhook_guard
