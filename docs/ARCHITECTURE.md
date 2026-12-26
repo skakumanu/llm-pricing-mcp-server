@@ -12,7 +12,7 @@ FastAPI service that aggregates LLM pricing from 30 providers (600+ models) and 
 
 - **Deploy**: Fly.io app `llm-pricing-api` (shared-cpu-1x, 512 MB, volume at `/app/data`)
 - **CI/CD**: test → lint → OSV → bandit → gitleaks → Fly deploy (see [CI/CD](#cicd-pipeline))
-- **Price integrity**: drifted prices are withheld per request; weekly `price-audit.yml` PRs re-date, retire and pick up registry models
+- **Price integrity**: drifted prices are withheld per request; one weekly `price-audit.yml` PR re-dates, retires and picks up registry models
 - **Dispatch gateway**: `POST /v1/chat/completions` + `dispatch` object executes the best eligible model on the caller's own provider key
 - **Local currency**: 13 currencies, additive `local_*` fields; pricing data itself stays USD
 - **Dev tooling (not deployed)**: `/release-feature` phase-agent pipeline (see `CLAUDE.md`); `scripts/audit_repo.py` customer-run cost auditor
@@ -452,7 +452,7 @@ weekly → .github/dependabot.yml opens grouped minor+patch PRs for pip and gith
 push to master → sync-develop.yml opens a ci/sync-develop-* PR if develop lags
 push to master touching npm/llm-pricing-mcp/** → npm-publish.yml
 push to master touching server.json            → mcp-registry-publish.yml
-weekly → price-audit.yml (human-merged PRs) → report-run posts one schedule event to the orchestrator
+weekly → price-audit.yml (one human-merged PR) → report-run posts one schedule event to the orchestrator
 monthly (the 3rd) → refresh-ip-countries.yml (human-merged PR)
 weekly (Mon 07:00 UTC) → compliance-audit.yml: repo-checks job → report-run posts one `compliance-audit.requested` schedule event
 issues labeled · PR opened (same repo, develop) · push master · workflow_dispatch(run_id)
@@ -461,16 +461,18 @@ issues labeled · PR opened (same repo, develop) · push master · workflow_disp
 
 `orchestrator-intake.yml` runs with `contents: read`; only its `execute` job has `issues: write`. It uses `GITHUB_TOKEN` (no PAT), picks fields with `jq` from the event payload (never `${{ github.event.* }}` text in a script), guards PRs to the same repo, and exits 0 with a step-summary line when `ORCHESTRATOR_INTAKE_KEY` is absent. Pinned by `tests/test_orchestrator_intake_workflow.py`. `compliance-audit.yml` (v1.88.0) is `contents: read` throughout, uses no PAT, builds its payload with `jq` from fixed fields (`repo_checks`, `repo_version`, `sha`) and exits 0 when the intake key is absent; pinned by `tests/test_compliance_audit_workflow.py`.
 
-| Weekly job (`price-audit.yml`) | Does |
+`price-audit.yml` runs `scripts/weekly_price_update.py`: the parts below run in this order on one branch, a failing part is undone and named, the full test suite runs on the result, and one PR opens with the prices that need a person's judgment on top. Pinned by `tests/test_weekly_price_update.py`.
+
+| Weekly part | Does |
 |---|---|
-| drift audit | `check_price_drift` report; issue when prices are withheld |
-| snapshot refresh | new registry snapshot, gated by `validate_price_snapshot.py` (CI doesn't run on bot PRs) |
-| `reconfirm_stale_prices.py` | re-dates curated prices the registry still matches |
+| registry copy | new registry snapshot, gated by `validate_price_snapshot.py`; the next three parts wait a week when it is refused |
 | `retire_models.py` | deletes models ≥30 days past registry deprecation |
 | `pickup_registry_models.py` | adds/re-syncs registry-sourced models (five hosts, Anthropic, Google); never edits `*_pricing.py` |
-| `check_newest_models.py` | read-only; fails the run when Anthropic's or Google's newest model is not listed, warns for OpenAI and xAI and for who-can-use-it entries older than 90 days |
+| `reconfirm_stale_prices.py` | re-dates curated prices the registry still matches |
 | `refresh_exchange_rates.py` | refreshes `exchange_rates.json`; any failed check leaves it untouched |
 | `refresh_quality_scores.py` | refreshes `quality_scores.json` from Epoch AI; any failed check leaves it untouched |
+| judgment list | `check_price_drift` findings, registry prices that moved 50% or more, prices newly over 90 days old, retirements to do by hand; also one comment a week on the `price-drift` issue |
+| `check_newest_models.py` | read-only, on the finished update; fails the run when Anthropic's or Google's newest model is not listed, warns for OpenAI and xAI and for who-can-use-it entries older than 90 days |
 
 ### npm publishing (`npm-publish.yml`)
 - Trusted Publishing via OIDC (`id-token: write`); no token secret exists.

@@ -128,8 +128,8 @@ def render(result: Dict[str, Any], markdown: bool = False) -> str:
         lines.append(f"- Who can use {', '.join(map(code, entry['models']))}: last read {entry['as_of']}, "
                      f"re-check {entry['source']} (warning only)")
     if any(result["missing"].values()):
-        lines += ["", "To fix: merge this week's snapshot-refresh PR, then re-run the pickup job "
-                      "(or run `scripts/pickup_registry_models.py --apply --snapshot-only`)."]
+        lines += ["", "To fix: merge this week's price update. If the model is still missing there, "
+                      "`scripts/pickup_registry_models.py --markdown` says why it was skipped."]
     return "\n".join(lines)
 
 

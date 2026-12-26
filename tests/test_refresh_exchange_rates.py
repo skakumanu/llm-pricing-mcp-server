@@ -246,40 +246,14 @@ class TestCli:
         rx.validate(date.fromisoformat(raw["as_of"]), raw["rates"], None)
 
 
-class TestWorkflowJob:
-    text = (project_root / ".github" / "workflows" / "price-audit.yml").read_text(encoding="utf-8")
-
-    def test_job_exists_after_snapshot_and_before_reconfirm(self):
-        assert "refresh-exchange-rates:" in self.text
-        keys = ("refresh-snapshot:", "refresh-exchange-rates:", "reconfirm:")
-        snapshot, ours, reconfirm = (self.text.index(k) for k in keys)
-        assert snapshot < ours < reconfirm
-
-    def test_job_runs_script_and_currency_tests_before_opening_a_pr(self):
-        job = self.text.split("refresh-exchange-rates:", 1)[1].split("reconfirm:", 1)[0]
-        assert "python scripts/refresh_exchange_rates.py --apply" in job
-        assert "pytest tests/test_currency.py" in job
-        assert "gh pr create" in job
-        keys = ("refresh_exchange_rates.py --apply", "tests/test_currency.py", "gh pr create")
-        script, tests, pr = (job.index(k) for k in keys)
-        assert script < tests < pr
-        assert "git diff --quiet -- data/exchange_rates.json" in job
-        assert "ci/refresh-exchange-rates-" in job
-        assert "--base develop" in job
-        assert "Verified before this PR was opened" in job
-
-    def test_job_does_not_depend_on_the_snapshot_refresh(self):
-        # v1.77.1: refresh-snapshot had rejected three refreshes in a row, and this job
-        # sat behind it with `needs: refresh-snapshot`, so the placeholder rates were
-        # never replaced. It now only needs the audit job.
-        job = self.text.split("refresh-exchange-rates:", 1)[1].split("reconfirm:", 1)[0]
-        assert "needs: audit" in job
-        assert "needs: refresh-snapshot" not in job
-
-    def test_pickup_step_isolation_still_holds(self):
-        # tests/test_registry_pickup.py splits on "pickup:"; our job must not contain it
-        job = self.text.split("refresh-exchange-rates:", 1)[1].split("reconfirm:", 1)[0]
-        assert "pickup:" not in job
+class TestWeeklyUpdate:
+    def test_the_weekly_update_refreshes_the_table_whatever_happens_to_the_registry(self):
+        # v1.77.1: this refresh once sat behind the registry copy, which was refused three times in a
+        # row, so the placeholder rates were never replaced. It must not need any other part.
+        import weekly_price_update as weekly
+        part = weekly.BY_KEY["refresh-exchange-rates"]
+        assert part.paths == ("data/exchange_rates.json",) and part.guards == ("tests/test_currency.py",)
+        assert not part.needs
 
     def test_dockerfile_ships_the_table(self):
         docker = (project_root / "Dockerfile").read_text(encoding="utf-8")
