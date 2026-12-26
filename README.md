@@ -231,6 +231,7 @@ The chat agent binds 27 of the 32 MCP tools (all except `ask_agent`, `support_ch
 ### Data quality
 - `GET /data-quality` gives one trust score, `confirmed_pct`, plus counts of drift-withheld, never-priced and stale models.
 - Every price carries `price_source_kind`: `provider` (confirmed with the provider) or `registry` (taken from LiteLLM's open price list and not confirmed with the provider). `provider_confirmed` and `registry_sourced` count each kind.
+- `price_page_url` links a price to the provider's own pricing page, with `price_page_read_on`, the day we read it there. A price without them has not been seen on such a page.
 - The drift check compares prices with that same list, so it can catch a wrong `provider` price for a model on the list, but not a mistake in the list. `check_price_drift` gives per-model detail.
 
 ### Quality scores
@@ -337,7 +338,7 @@ Full list: `src/config/settings.py`. Production settings: [docs/DEPLOYMENT.md](d
 pytest tests/ -q
 ```
 
-- 4767 passing tests, CI/CD on every PR (test → lint → bandit → OSV → gitleaks → deploy); CodeQL and Dependabot run as additional scanners
+- 4791 passing tests, CI/CD on every PR (test → lint → bandit → OSV → gitleaks → deploy); CodeQL and Dependabot run as additional scanners
 - Git Flow: `feature/*` → `develop` → `master`. See [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md).
 - Internals, services, data stores and CI: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 - Deploys to Fly.io from `master` when all CI gates pass: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).

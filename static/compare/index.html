@@ -1113,13 +1113,17 @@ function fmtCtx(n) {
   return String(n);
 }
 
-// Says where a token price came from. Subscriptions and models without a usable price get no note.
+// Says where a token price came from, with a link when it was read on the provider's own page.
+// Subscriptions and models without a usable price get no note.
 function priceNote(m) {
   if (!m.price_confirmed || m.pricing_model !== "per_token") return "";
+  if (m.price_page_url) {
+    return `Price seen on <a href="${m.price_page_url}" target="_blank" rel="noopener">${m.provider}'s pricing page</a>, ${m.price_page_read_on}.`;
+  }
   const asOf = m.price_as_of ? `, ${m.price_as_of}` : "";
   return m.price_source_kind === "registry"
     ? `Price from LiteLLM's open price list${asOf}. Not confirmed with the provider.`
-    : `Price confirmed with the provider${asOf}.`;
+    : `Price from our own list${asOf}. We have not matched it to a provider page.`;
 }
 
 function renderAccessSection(access) {
