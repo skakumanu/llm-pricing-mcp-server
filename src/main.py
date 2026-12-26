@@ -105,7 +105,7 @@ from src.services.dispatch_service import (  # noqa: E402
 from src.services import dispatch_entry as _dispatch_entry  # noqa: E402
 from src.services import rate_limiter as _rate_limiter  # noqa: E402
 from src.services.chat_budget import ChatLimitReached  # noqa: E402
-from src.services.rate_limiter import (  # noqa: E402
+from src.services.rate_limiter import (  # noqa: E402, F401 (tests reach the store and lock through here)
     _rate_limit_lock, _rate_limit_store, cleanup_stale_rate_limit_entries,
 )
 from src.models.billing import (  # noqa: E402
@@ -4366,15 +4366,8 @@ async def admin_rate_limits():
     requests in the last 60 seconds.  Operator-only: requires the ``MCP_API_KEY``
     value in ``x-api-key`` (503 if unset).
     """
-    now = time.time()
-    window = 60.0
-    async with _rate_limit_lock:
-        consumers = []
-        for ip, bucket in _rate_limit_store.items():
-            recent = sum(1 for t in bucket if now - t < window)
-            if recent > 0:
-                consumers.append({"ip": ip, "requests_last_minute": recent})
-
+    counts = await _rate_limiter.recent_request_counts(settings)
+    consumers = [{"ip": key, "requests_last_minute": n} for key, n in counts.items()]
     consumers.sort(key=lambda c: c["requests_last_minute"], reverse=True)
     return {
         "tracked_ips": len(consumers),
