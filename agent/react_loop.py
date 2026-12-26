@@ -22,6 +22,11 @@ directly. Skip rag_retrieve for pure pricing questions — the live data is suff
 Never ask for the whole catalogue: it holds hundreds of models and the result is cut.
 - Capability / documentation questions (use cases, strengths, which model is best for \
 a task): call rag_retrieve to search the knowledge base.
+- "Which model should I use for ..." questions: also call recommend_model. It ranks by quality per \
+dollar, so for demanding work (research, legal, medical, financial, long agent runs) pass \
+min_quality_score=84, and for everyday work leave it out. Prefer a maker's current models over the ones \
+they replaced. Text about what a model is good for is a description by us or by its maker, not a test: \
+say so, and say when no test here covers that kind of work.
 - Mixed questions (e.g. "best cheap model for RAG"): call rag_retrieve AND \
 get_all_pricing, then combine both results.
 - Performance questions (latency, throughput, context window): use \
@@ -166,12 +171,14 @@ class ReActLoop:
         self._tool_schemas = [t.to_llm_schema() for t in tools]
         self._max_iterations = max_iterations
         self._system_prompt = system_prompt or SYSTEM_PROMPT
+        # Counted call by call, so a run that fails or is abandoned still tells what it used
+        self.usage: Dict[str, int] = {"input_tokens": 0, "output_tokens": 0}
 
     async def run(self, messages: List[Dict[str, Any]]) -> LoopResult:
         """Run the ReAct loop and return the final answer with a full tool-call log."""
         all_tool_calls: List[Dict[str, Any]] = []
         working_messages = list(messages)
-        usage: Dict[str, int] = {"input_tokens": 0, "output_tokens": 0}
+        usage = self.usage = {"input_tokens": 0, "output_tokens": 0}
 
         for iteration in range(self._max_iterations):
             logger.debug("ReAct iteration %d/%d", iteration + 1, self._max_iterations)
@@ -251,7 +258,7 @@ class ReActLoop:
         """
         all_tool_calls: List[Dict[str, Any]] = []
         working_messages = list(messages)
-        usage: Dict[str, int] = {"input_tokens": 0, "output_tokens": 0}
+        usage = self.usage = {"input_tokens": 0, "output_tokens": 0}
 
         for iteration in range(self._max_iterations):
             yield {"type": "thinking", "iteration": iteration + 1}

@@ -50,6 +50,15 @@ Your own tasks will cost something else, and other kinds of work may rank differ
 - Or type what you want to do, such as `pick fix a python bug` or `pick write a sales email`. The answer says how it read your words and which figures it used. The words stay on your computer.
 - `pick 3d` links to two public boards that test 3D work and lists what the models cost. It picks no model, because this data has no 3D test results.
 - `pick general` compares price and quality for other kinds of work. It gives no effort level, because the published costs cover coding only.
+- For other work, `pick` starts with quality when a wrong answer is costly, such as research or contracts, and with cost for everyday work, such as emails or translation. That is a rule of thumb, not a test, and the answer says so.
+
+For an answer about your own task, ask the pricing chat:
+
+```bash
+npx -y llm-pricing-mcp ask "which model should I use for deep research, and why?"
+```
+
+`ask` sends your question to the server, where an AI model answers it from the same prices and scores, so check what matters. Questions and answers are stored for up to 90 days, and there is a daily limit. It needs no key.
 
 The same figures are on the API, also without a key:
 
@@ -290,6 +299,7 @@ Set via environment variables or `.env`. An unknown key in `.env` stops startup 
 |---|---|
 | `AGENT_LLM_PROVIDER` / `AGENT_MODEL` | Chat agent backend: `anthropic` (default) or `openai` |
 | `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` | Key for the chosen agent backend |
+| `AGENT_DAILY_CAP_PER_CALLER_USD` / `AGENT_DAILY_CAP_USD` | Most the pricing chat may spend in a day (UTC) for one caller (0.25) and for everybody together (2.00); `0` turns the chat off |
 | `MCP_API_KEY` | Operator key; protected endpoints are open when unset |
 | `PROVIDER_KEY_ENCRYPTION_KEY` | Enables stored provider keys (unset = 503 on `/dispatch/keys`) |
 | `WEBHOOK_SECRET` | HMAC-SHA256 signing for alert webhooks |

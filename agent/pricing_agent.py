@@ -1,7 +1,9 @@
 """PricingAgent: high-level entry point for conversational and autonomous workflows."""
+import asyncio
 import logging
 import unicodedata
 import uuid
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from typing import Any, AsyncIterator, Dict, List, Optional, Tuple
 
@@ -13,7 +15,9 @@ from agent.conversation import (
 )
 from agent.react_loop import ReActLoop
 from mcp.caller import ANONYMOUS, McpCaller
+from mcp.tools.support_chat import client_address
 from rag.pipeline import RAGPipeline
+from src.services.chat_budget import get_chat_budget
 from src.services.secret_text import redact_for_model, redact_for_storage
 
 logger = logging.getLogger(__name__)
@@ -164,6 +168,8 @@ class PricingAgent:
 
         A customer ``caller`` (v1.99.5) links the conversation, and any price alert registered in it, to
         that account. It changes nothing else: the chat reads no account data.
+
+        Raises ChatLimitReached when today's allowance is used up (v1.105.0), before any LLM call.
         """
         await self._ensure_initialized()
 
@@ -177,7 +183,8 @@ class PricingAgent:
             tools=tools_for_caller(self._tools, self._tool_manager, caller),
             max_iterations=settings.agent_max_iterations,
         )
-        result = await loop.run(self._messages_for_turn(history, message))
+        async with self._paid_turn(loop, caller):
+            result = await loop.run(self._messages_for_turn(history, message))
 
         # v1.81.0 (Q6): the live reply keeps any alert_token; the stored turn never does.
         history.add("assistant", redact_for_storage(result.final_answer))
@@ -193,7 +200,7 @@ class PricingAgent:
     async def chat_stream(
         self, message: str, conversation_id: Optional[str] = None, caller: McpCaller = ANONYMOUS
     ) -> AsyncIterator[Dict[str, Any]]:
-        """Stream ReAct loop events for a conversational message."""
+        """Stream ReAct loop events for a conversational message. Raises ChatLimitReached like ``chat``."""
         await self._ensure_initialized()
 
         message = self._sanitize_input(message)
@@ -209,17 +216,18 @@ class PricingAgent:
 
         final_answer = ""
         all_tool_calls: List[Dict[str, Any]] = []
-        async for event in loop.stream(self._messages_for_turn(history, message)):
-            if event["type"] == "answer":
-                final_answer = event["text"]
-                all_tool_calls = event.get("tool_calls", [])
-                yield {
-                    **event,
-                    "conversation_id": conv_id,
-                    "sources": self._extract_sources(all_tool_calls),
-                }
-            else:
-                yield event
+        async with self._paid_turn(loop, caller):
+            async for event in loop.stream(self._messages_for_turn(history, message)):
+                if event["type"] == "answer":
+                    final_answer = event["text"]
+                    all_tool_calls = event.get("tool_calls", [])
+                    yield {
+                        **event,
+                        "conversation_id": conv_id,
+                        "sources": self._extract_sources(all_tool_calls),
+                    }
+                else:
+                    yield event
 
         if final_answer:
             # v1.81.0 (Q6): streamed events keep any alert_token; the stored turn never does.
@@ -237,7 +245,8 @@ class PricingAgent:
             tools=tools_for_caller(self._tools, self._tool_manager, caller),
             max_iterations=settings.agent_max_iterations,
         )
-        result = await loop.run([{"role": "user", "content": redact_for_model(task)}])
+        async with self._paid_turn(loop, caller):
+            result = await loop.run([{"role": "user", "content": redact_for_model(task)}])
 
         return AgentResponse(
             reply=result.final_answer,
@@ -249,6 +258,23 @@ class PricingAgent:
     # ------------------------------------------------------------------
     # Helpers
     # ------------------------------------------------------------------
+
+    @staticmethod
+    @asynccontextmanager
+    async def _paid_turn(loop: ReActLoop, caller: McpCaller) -> AsyncIterator[None]:
+        """Keep one question inside the daily limits, and count what it used even when it fails."""
+        from src.config.settings import settings
+        budget = get_chat_budget(settings)
+        key = await budget.start(caller, client_address.get())
+        abandoned = False
+        try:
+            yield
+        except (asyncio.CancelledError, GeneratorExit):  # timed out, or the reader left
+            abandoned = True
+            raise
+        finally:
+            # Shielded: a reader who leaves cancels this task, and the cost must still be counted
+            await asyncio.shield(asyncio.ensure_future(budget.finish(key, loop.usage, abandoned)))
 
     async def _open_conversation(
         self, conversation_id: Optional[str], caller: McpCaller = ANONYMOUS
