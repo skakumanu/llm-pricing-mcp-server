@@ -104,6 +104,7 @@ from src.services.dispatch_service import (  # noqa: E402
 )
 from src.services import dispatch_entry as _dispatch_entry  # noqa: E402
 from src.services import rate_limiter as _rate_limiter  # noqa: E402
+from src.services.chat_budget import ChatLimitReached  # noqa: E402
 from src.services.rate_limiter import (  # noqa: E402
     _rate_limit_lock, _rate_limit_store, cleanup_stale_rate_limit_entries,
 )
@@ -3629,6 +3630,7 @@ async def agent_chat(request: AgentChatRequest, http_request: Request):
 
     - Set `autonomous: true` to run a multi-step autonomous workflow (no history).
     - Provide `conversation_id` from a previous response to continue a conversation.
+    - Each caller, and the chat as a whole, has a daily allowance. Once it is used up the answer is 429.
     - No key is needed. With your service key in `x-api-key` the conversation, and any price alert you
       set up in it, is linked to your account: your account export and deletion cover it, and it can
       only be continued with your key.
@@ -3638,6 +3640,7 @@ async def agent_chat(request: AgentChatRequest, http_request: Request):
     except (ValueError, RuntimeError) as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     who = await _customer_kwargs(http_request)
+    _support_chat_tool.client_address.set(_client_ip_for_support(http_request))  # keys the daily limit
 
     try:
         if request.autonomous:
@@ -3654,6 +3657,8 @@ async def agent_chat(request: AgentChatRequest, http_request: Request):
             status_code=504,
             detail="The agent request timed out. Please try a simpler query or try again later.",
         )
+    except ChatLimitReached as exc:
+        raise HTTPException(status_code=429, detail=str(exc)) from exc
     except Exception as exc:
         # v1.81.0: no traceback — provider/tool text can quote a user's alert_token,
         # and exc_info would log str(exc) unredacted. Matches /agent/chat/stream.
@@ -3766,6 +3771,7 @@ async def agent_chat_stream(request: AgentChatRequest, http_request: Request):
     who = await _customer_kwargs(http_request)
 
     async def generate():
+        _support_chat_tool.client_address.set(_client_ip_for_support(http_request))  # keys the daily limit
         try:
             agent = await get_pricing_agent()
         except (ValueError, RuntimeError) as exc:
@@ -3779,6 +3785,8 @@ async def agent_chat_stream(request: AgentChatRequest, http_request: Request):
                 yield f"data: {json.dumps({'type': 'done'})}\n\n"
         except asyncio.TimeoutError:
             yield f"data: {json.dumps({'type': 'error', 'detail': 'Request timed out after 120s'})}\n\n"
+        except ChatLimitReached as exc:
+            yield f"data: {json.dumps({'type': 'error', 'detail': str(exc)})}\n\n"
         except Exception as exc:
             # v1.81.0: provider/tool text can quote a user's alert_token; redact it.
             logger.error("Stream error (%s): %s", type(exc).__name__, redact_for_storage(str(exc)))

@@ -1,6 +1,6 @@
 # Architecture — LLM Pricing MCP Server
 
-**Version**: v1.104.0 | **Last updated**: 2026-12-25
+**Version**: v1.105.0 | **Last updated**: 2026-12-26
 
 Canonical internals reference. Release history lives in `static/whats-new/`, not here.
 
@@ -107,6 +107,9 @@ src/
     tiers.py                single source of tier copy: prices, rate limits, support allowance, escalation
                             priority, entitlement strings, checkout/portal flags (v1.84.0)
     support_budget.py       per-caller daily LLM caps for the support agent + support_action() audit helper (v1.84.0)
+    chat_budget.py          daily LLM limits for the pricing chat, per caller and in total (ledger workflow
+                            `pricing_chat`); over the limit = 429 before any LLM call (v1.105.0)
+    model_notes.py          makers' own one-line descriptions for models that arrive without one (v1.105.0)
     orchestrator_workflows.py  finite workflow definitions (validated at import), route(), redaction, templates
     orchestrator_store.py   orchestrator.db: runs, steps, events, approvals, append-only actions, spend, settings
     orchestrator_service.py the run engine: intake/dedup, step loop, checkpoints, executors, budgets, pause
@@ -206,7 +209,7 @@ Checked in this order:
 
 ### MCP transports
 - **STDIO** (`mcp/server.py`) and **HTTP** (`POST /mcp`): JSON-RPC 2.0, protocol `2024-11-05`, 32 tools.
-- **npx bridge** (`npm/llm-pricing-mcp`): forwards stdin lines to `POST /mcp`; optional `LLM_PRICING_API_KEY` → `x-api-key`. No tool logic of its own. `llm-pricing-mcp pick` (`bin/pick.js`, npm 1.2.0) answers in the terminal instead: it reads the public `GET /performance` without a key and compares there. Plain words after `pick` are read locally (`bin/words.js`, npm 1.3.0) and never sent. `pick 3d` (npm 1.4.0) links to public 3D boards and lists prices; it copies no board result and picks no model.
+- **npx bridge** (`npm/llm-pricing-mcp`): forwards stdin lines to `POST /mcp`; optional `LLM_PRICING_API_KEY` → `x-api-key`. No tool logic of its own. `llm-pricing-mcp pick` (`bin/pick.js`, npm 1.2.0) answers in the terminal instead: it reads the public `GET /performance` without a key and compares there. Plain words after `pick` are read locally (`bin/words.js`, npm 1.3.0) and never sent. `pick 3d` (npm 1.4.0) links to public 3D boards and lists prices; it copies no board result and picks no model. Other work starts with quality or cost by a stated rule of thumb. `llm-pricing-mcp ask` (`bin/ask.js`, npm 1.5.0) sends the question to `POST /agent/chat`, without the service key, and says so first.
 - **Client inference (v1.85.0):** hosted `initialize` returns an `Mcp-Session-Id` header and remembers only `clientInfo.name` (in-memory, bounded, 24 h TTL, lost on restart; an unknown or missing session is never rejected). A `tools/call` that echoes it lets `recommend_model` / `optimize_workload` / `compare_costs` infer the client when `client` is omitted; STDIO keeps the name for the process. Precedence: explicit `client` > `ide_context` > handshake > none.
 - `ToolManager.execute_tool(name, args, caller)`; only HTTP `/mcp` resolves a caller, and only for non-PUBLIC tools. The resolved customer caller carries the *effective* tier.
 
@@ -226,7 +229,7 @@ Checked in this order:
 message → react_loop (think → tool → observe; system_prompt per agent) → llm_backend (Anthropic | OpenAI, AGENT_LLM_PROVIDER;
         LLMResponse.usage summed into LoopResult.usage) → conversation store (SQLite if CONVERSATION_DB_PATH, else memory)
 ```
-- **PricingAgent** (`/agent/chat*`, `ask_agent`): anonymous, pricing-scoped, SSE streaming. `agent/tools.py` binds 27 of the 32 MCP tools; excludes `ask_agent`, `support_chat`, `get_telemetry`, `get_cache_stats`, `dispatch`. Org-scoped and operator-only tools refuse at runtime. Messages pass through `redact_for_model()` before the model and `redact_for_storage()` before the store (`src/services/secret_text.py`, v1.99.3): known key shapes, labelled keys and passwords, and long random strings become `[redacted]`; an `alert_token` and the path of a web address reach the model for that turn only. Pricing and support conversations are separate; `sup-` ids belong to the support chat (v1.99.2). No key is needed; with a customer's key the conversation, and a price alert registered in it, are linked to that org, and only that key continues it (v1.99.5). The key changes nothing else: the other tools still run as anonymous.
+- **PricingAgent** (`/agent/chat*`, `ask_agent`): anonymous, pricing-scoped, SSE streaming. `agent/tools.py` binds 27 of the 32 MCP tools; excludes `ask_agent`, `support_chat`, `get_telemetry`, `get_cache_stats`, `dispatch`. Org-scoped and operator-only tools refuse at runtime. Messages pass through `redact_for_model()` before the model and `redact_for_storage()` before the store (`src/services/secret_text.py`, v1.99.3): known key shapes, labelled keys and passwords, and long random strings become `[redacted]`; an `alert_token` and the path of a web address reach the model for that turn only. Daily limits per caller and in total come first (`chat_budget.py`, v1.105.0). Pricing and support conversations are separate; `sup-` ids belong to the support chat (v1.99.2). No key is needed; with a customer's key the conversation, and a price alert registered in it, are linked to that org, and only that key continues it (v1.99.5). The key changes nothing else: the other tools still run as anonymous.
 - **SupportAgent** (v1.84.0, `agent/support_agent.py`; `POST /support/chat`, `support_chat`): sibling sharing the LLM backend and conversation store, own `SUPPORT_SYSTEM_PROMPT`, RAG over `SUPPORT_DOCS` (`FAQ.md`, `MCP_QUICK_START.md`, `CLAUDE_INTEGRATION.md`) only. Turn pipeline: server-minted `sup-<uuid4>` conversation id (400 if malformed) → `_sanitize_input` → `redact_secrets` (shared with the pricing chat, v1.99.3) + `redact_support_text` (keys, Stripe ids, alert tokens, 32+ char tokens → `[redacted]`; emails kept in the operator-only store) → `is_instruction_like` flag (advisory) → `support_enabled` → orchestrator store present (else fallback `ledger_unavailable`) → per-caller daily cap (`support_budget.py`) + `OrchestratorService.budget_gate('support_triage')` (else fallback `spend_cap`) → ReAct with per-request tools (`agent/support_tools.py`: `faq_search`, `get_plan_catalog`, public `get_all_pricing` / `estimate_cost` / `get_data_quality`, `get_my_account`, `escalate_to_owner`, `check_escalation`; the caller is baked in, no tool takes an org/customer/email argument) → cost from usage × catalogue price → `record_agent_spend` → redacted reply stored → `support.answer` action record. The deterministic fallback still escalates an explicit "talk to a human" / security report.
 - Identity: HTTP `_resolve_mcp_caller(request)`; MCP via ToolManager; the agent never reads `request.state`.
 

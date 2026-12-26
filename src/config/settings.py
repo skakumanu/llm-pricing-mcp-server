@@ -138,6 +138,10 @@ class Settings(BaseSettings):
     agent_model: str = "claude-sonnet-4-6"       # model name for the chosen provider
     agent_max_history_turns: int = 10            # max conversation turns to keep
     agent_max_iterations: int = 5               # max ReAct loop iterations
+    # v1.105.0: the most the pricing chat may cost in a UTC day on the operator's LLM key, for one
+    # caller and for everybody together (src/services/chat_budget.py). 0 stops the chat.
+    agent_daily_cap_per_caller_usd: float = 0.25
+    agent_daily_cap_usd: float = 2.00
     rag_top_k: int = 5                          # number of chunks to retrieve
     rag_docs_path: str = "docs"                 # path to markdown docs folder
     rag_use_embeddings: bool = False            # True = use OpenAI embeddings; False = TF-IDF

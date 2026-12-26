@@ -24,7 +24,7 @@ npx -y llm-pricing-mcp pick for 3d
 
 | Option | What it does |
 |---|---|
-| your own words | Only words that clearly name code get the coding figures, and words for 3D work get the 3D answer. All others get the general answer, which says that no test here covers that work |
+| your own words | Only words that clearly name code get the coding figures, and words for 3D work get the 3D answer. All others get the general answer, which says that no test here covers that work. It starts with quality for work such as research or contracts, with cost for everyday work such as emails, and shows both when the words don't tell |
 | `pick general` | For work other than coding: price and quality score, with no effort level |
 | `pick 3d` | For 3D models: links to two public boards that test 3D work, and what the models cost. It picks no model, because this data has no 3D test results |
 | `--max-cost 1` | The highest score for $1 or less an attempt (`general` and `3d`: average price per 1M tokens) |
@@ -32,8 +32,18 @@ npx -y llm-pricing-mcp pick for 3d
 | `--json` | The same answer as JSON |
 
 - Coding costs and scores come from one published test, which the answer names and links. They cover the models in that test, not every model or every kind of work.
-- Without a limit, `pick` takes the cheapest option within 10% of the top score.
-- It reads only public prices and scores, and sends nothing about you or your code. The words you type are read on your computer and never sent.
+- Without a limit, `pick` takes the cheapest option within 10% of the top score. For work where a wrong answer is costly it takes the top score instead. That is a rule of thumb, not a test, and the answer says so.
+- `pick` reads only public prices and scores, and sends nothing about you or your code. The words you type are read on your computer and never sent.
+
+## Ask a question
+
+```bash
+npx -y llm-pricing-mcp ask "which model should I use for deep research, and why?"
+```
+
+- `ask` sends your question to the server, where an AI model answers it from the same prices and scores. It can be wrong, so check what matters.
+- Questions and answers are stored for up to 90 days. Leave out private details.
+- It needs no key and never sends yours. There is a daily limit.
 
 ## When to use the bridge
 
@@ -66,7 +76,7 @@ npx -y llm-pricing-mcp pick for 3d
 | Variable | Default | Purpose |
 |---|---|---|
 | `LLM_PRICING_MCP_URL` | `https://llm-pricing-api.fly.dev/mcp` | Point at a self-hosted or local instance |
-| `LLM_PRICING_MCP_TIMEOUT_MS` | `30000` | Upstream timeout per request. Use `120000` for `dispatch` |
+| `LLM_PRICING_MCP_TIMEOUT_MS` | `30000` | Upstream timeout per request. Use `120000` for `dispatch`. `ask` waits 125 seconds unless you set this |
 | `LLM_PRICING_API_KEY` | unset | Your service key (free via `POST /billing/signup`). Sent as `x-api-key`, never logged |
 
 ## Tool access

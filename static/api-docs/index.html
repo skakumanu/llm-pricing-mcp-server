@@ -280,8 +280,8 @@
 
       <div class="endpoint-group">
         <h3>Agent</h3>
-        <div class="endpoint-row"><span class="method POST">POST</span><span class="ep-path">/agent/chat</span><span class="ep-desc">Blocking chat with the ReAct pricing agent. No key is needed; with your service key the chat is linked to your account (export and deletion) and continues only with that key</span></div>
-        <div class="endpoint-row"><span class="method POST">POST</span><span class="ep-path">/agent/chat/stream</span><span class="ep-desc">Streaming agent chat (SSE), with the same optional key</span></div>
+        <div class="endpoint-row"><span class="method POST">POST</span><span class="ep-path">/agent/chat</span><span class="ep-desc">Blocking chat with the ReAct pricing agent. No key is needed; with your service key the chat is linked to your account (export and deletion) and continues only with that key. There is a daily allowance for each caller and in total; after that it answers 429</span></div>
+        <div class="endpoint-row"><span class="method POST">POST</span><span class="ep-path">/agent/chat/stream</span><span class="ep-desc">Streaming agent chat (SSE), with the same optional key and daily allowance</span></div>
         <div class="endpoint-row"><span class="method GET">GET</span><span class="ep-path">/agent/conversations</span><span class="ep-desc">List conversation sessions</span><span class="ep-auth">Operator key</span></div>
         <div class="endpoint-row"><span class="method DELETE">DELETE</span><span class="ep-path">/agent/conversations/{id}</span><span class="ep-desc">Delete a conversation</span><span class="ep-auth">Operator key</span></div>
       </div>
