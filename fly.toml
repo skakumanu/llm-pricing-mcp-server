@@ -25,6 +25,7 @@ primary_region = 'iad'
   QUALITY_SCORES_PATH = "/app/vendored/data/quality_scores.json"
   SPEED_MEASUREMENTS_PATH = "/app/vendored/data/speed_measurements.json"
   TASK_COSTS_PATH = "/app/vendored/data/task_costs.json"
+  PRICE_PAGES_PATH = "/app/vendored/data/price_pages.json"
   IP_COUNTRIES_PATH = "/app/vendored/data/ip_countries.bin.xz"
   # Orchestrator core (v1.83.0): runs, approvals, action records, spend and settings.
   # ORCHESTRATOR_INTAKE_KEY is a Fly secret, never set here.

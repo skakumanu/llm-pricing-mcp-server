@@ -1,6 +1,6 @@
 # Architecture — LLM Pricing MCP Server
 
-**Version**: v1.105.0 | **Last updated**: 2026-12-26
+**Version**: v1.107.0 | **Last updated**: 2026-12-26
 
 Canonical internals reference. Release history lives in `static/whats-new/`, not here.
 
@@ -85,6 +85,7 @@ src/
     model_names.py          matches a maker's model name through host prefixes, dates and revisions
     recommendation_cache.py ~5 min decision cache + hit/miss stats
     speed_measurements.py   measured speeds from data/speed_measurements.json; older than 35 days counts as an estimate again
+    price_pages.py          links a price to the provider's own page while it is the price read there (data/price_pages.json)
     task_costs.py           published cost of one attempt at a task by effort level, from data/task_costs.json; shown, never ranks
     benchmark_service.py    quality scores from data/quality_scores.json (Epoch Capabilities Index / 2), each with its source
     task_profiles.py, portfolio_optimizer.py, token_counter.py, session_recommendation.py, quality_tradeoff_caveat.py
@@ -147,6 +148,7 @@ data/
   ip_countries.bin.xz         country of every address range, public domain (monthly refresh PR)
   quality_scores.json         Epoch Capabilities Index per model, CC BY 4.0 (weekly refresh PR)
   speed_measurements.json     speeds from our own test, empty until it is switched on (speed-test.yml PR)
+  price_pages.json            prices read on each provider's own page, entered by hand with the date
   task_costs.json             published test results, entered by hand from the page they cite
   registry_models/<slug>.json registry-sourced models per provider (written only by pickup script)
 scripts/                    weekly audit scripts, validate_price_snapshot.py, sync_nav.py, sync_faq.py,
@@ -199,6 +201,7 @@ Checked in this order:
 - Each of 30 LLM providers implements `BasePricingProvider.fetch_pricing_data()`; `get_pricing_with_status()` adds registry entries and live sync.
 - **Registry-sourced entries**: `data/registry_models/<slug>.json` merged at fetch time; curated `STATIC_PRICING` wins a name collision.
 - Every `PricingMetrics` carries `price_source_kind` (`provider` | `registry`) and `registry_key`.
+- `price_page_url` and `price_page_read_on` are set only while the served price equals the one read on the provider's own page. `provider` alone is weaker: a weekly job re-dates such prices when the registry agrees, without reading the page.
 - **Live model sync**: `/v1/models` per provider (6 h cache) drops delisted models; falls back to the static list. Enabled for 12 providers.
 - New provider = new `*_pricing.py` + one `PROVIDER_SERVICES` entry (+ `PROVIDER_FILTER_ALIASES`). `PROVIDER_COUNT` derives from the list; docs must agree (`tests/test_new_providers.py`).
 
@@ -369,7 +372,7 @@ Pages: `/` (landing), `/chat` (Pricing | Support toggle; the optional service ke
 - All `.db` files are gitignored and live on the Fly volume (`/app/data`). `billing.db`, `pricing_history.db`, `orchestrator.db` and `conversations.db` are replicated continuously to S3-compatible storage by Litestream (v1.86.0; `litestream.yml`, restore in `docs/DEPLOYMENT.md`); `scripts/check_replication.py` fails the build if a new `*_db_path` database is not on the volume and in `litestream.yml`. The mount hides the image's
   `data/` tree, so the registry snapshot, registry-sourced model files and exchange-rate table are read
   from the Dockerfile's copy under `/app/vendored` (`PRICE_SNAPSHOT_PATH`, `REGISTRY_MODELS_DIR`,
-  `EXCHANGE_RATES_PATH`, `QUALITY_SCORES_PATH`, `SPEED_MEASUREMENTS_PATH`, `TASK_COSTS_PATH`, `IP_COUNTRIES_PATH`; startup logs the registry-sourced model count, v1.84.1).
+  `EXCHANGE_RATES_PATH`, `QUALITY_SCORES_PATH`, `SPEED_MEASUREMENTS_PATH`, `TASK_COSTS_PATH`, `PRICE_PAGES_PATH`, `IP_COUNTRIES_PATH`; startup logs the registry-sourced model count, v1.84.1).
 - Never stored anywhere: prompts/completions, provider keys in plaintext, IPs, request headers.
 
 ---
