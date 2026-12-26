@@ -77,7 +77,7 @@ echo '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | python mcp/server.py
 
 | Tool | Required | Key optional | Access |
 |---|---|---|---|
-| `get_all_pricing` | — | `currency`, `country` | public |
+| `get_all_pricing` | — | `detail` (`short`/`full`), `provider`, `model_contains`, `currency`, `country` | public |
 | `estimate_cost` | `model_name`, `input_tokens`, `output_tokens` | `currency`, `country` | public |
 | `compare_costs` | `model_names[]` (1–50), `input_tokens`, `output_tokens` | `client`, `currency`, `country` | public |
 | `predict_cost` | `prompt` | `task_type`, `top_n`, `cache_hit_ratio`, `effort`, `require_vision`, `include_restricted` | public |
@@ -109,6 +109,13 @@ echo '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | python mcp/server.py
 | `delete_price_alert` | `alert_id` | — | operator |
 | `list_conversations` | — | `limit` | operator |
 | `delete_conversation` | `conversation_id` | — | operator |
+
+## `get_all_pricing`: short by default
+
+- With no arguments it lists every model once, grouped by provider, as `input / output` price per 1M tokens. It fits in one answer for assistants such as Claude Code, which accepts 25,000 tokens by default.
+- `*` after a price means it has not been checked recently. `approved_organizations_only` names restricted models. Coding-tool plans are named without a token price; `get_ide_pricing` has their monthly prices.
+- `detail: "full"` returns every field of every model: cached price, context window, speed, use cases, price source and date. Add `provider` or `model_contains`, because the whole catalogue in full is more than most assistants accept.
+- **Behaviour change (v1.109.0):** the full answer used to be the default. If your program reads `models` from this tool, pass `detail: "full"`, or use `GET /pricing`, which has not changed.
 
 ## Models sold by several providers
 

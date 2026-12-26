@@ -54,6 +54,7 @@ def compact_pricing_schema(base_schema: Dict[str, Any]) -> Dict[str, Any]:
     """The agent-facing input schema for get_all_pricing: the MCP schema plus filters."""
     schema = dict(base_schema or {"type": "object"})
     props = dict(schema.get("properties") or {})
+    props.pop("detail", None)  # the agent always gets this file's own compact rows
     props.update({
         "provider": {"type": "string", "description": "Only this provider (case-insensitive, e.g. 'OpenAI')"},
         "model_contains": {"type": "string", "description": "Only models whose name contains this text"},
@@ -419,6 +420,7 @@ def build_agent_tools(tool_manager, rag_pipeline) -> List[AgentTool]:
             def _make_compact_executor(name: str):
                 async def _executor(arguments: Dict[str, Any]) -> Dict[str, Any]:
                     passthrough = {k: v for k, v in arguments.items() if k in ("currency", "country")}
+                    passthrough["detail"] = "full"  # compact_pricing_result reads the full rows
                     raw = await tool_manager.execute_tool(name, passthrough)
                     return compact_pricing_result(raw, arguments)
                 return _executor
