@@ -10,11 +10,15 @@ import logging
 import math
 from datetime import UTC, date, datetime
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, NamedTuple, Optional, Tuple
+from typing import Any, Dict, Iterable, List, NamedTuple, Optional, Set, Tuple
 
 logger = logging.getLogger(__name__)
 
 DEFAULT_PRICE_PAGES_PATH = Path(__file__).resolve().parents[2] / "data" / "price_pages.json"
+
+# How long a price read on the provider's page outranks the registry. The same age at which a
+# price is reported as stale.
+PAGE_READ_VALID_DAYS = 90
 
 
 class SeenPrice(NamedTuple):
@@ -64,17 +68,35 @@ def _load() -> _Pages:
         return {}
 
 
+def _seen_at_this_price(model: Any, pages: _Pages, today: date) -> Optional[SeenPrice]:
+    seen = pages.get((model.provider, model.model_name))
+    if seen is None or (seen.until is not None and today > seen.until):
+        return None
+    now = (model.cost_per_input_token * 1e6, model.cost_per_output_token * 1e6)
+    return seen if all(math.isclose(a, b, rel_tol=1e-6) for a, b in zip(seen.price, now)) else None
+
+
+def recently_read(models: Iterable, today: Optional[date] = None) -> Set[Tuple[str, str]]:
+    """``(model_name, provider)`` of each price read on the provider's page in the last 90 days.
+
+    The provider's own page beats the registry, so such a price is not withheld when the two
+    disagree (v1.111.0). After 90 days the registry counts again until someone rereads the page.
+    """
+    pages = _load()
+    today = today or datetime.now(UTC).date()
+    out = set()
+    for m in models:
+        seen = _seen_at_this_price(m, pages, today)
+        if seen and (today - date.fromisoformat(seen.read_on)).days <= PAGE_READ_VALID_DAYS:
+            out.add((m.model_name, m.provider))
+    return out
+
+
 def attach_price_pages(models: Iterable, today: Optional[date] = None) -> None:
     """Set ``price_page_url`` and ``price_page_read_on`` where the served price was read on the page."""
     pages = _load()
     today = today or datetime.now(UTC).date()
     for m in models:
-        seen = pages.get((m.provider, m.model_name))
-        now = (m.cost_per_input_token * 1e6, m.cost_per_output_token * 1e6)
-        matches = bool(
-            seen and m.price_confirmed
-            and (seen.until is None or today <= seen.until)
-            and all(math.isclose(a, b, rel_tol=1e-6) for a, b in zip(seen.price, now))
-        )
-        m.price_page_url = seen.url if matches else None
-        m.price_page_read_on = seen.read_on if matches else None
+        seen = _seen_at_this_price(m, pages, today) if m.price_confirmed else None
+        m.price_page_url = seen.url if seen else None
+        m.price_page_read_on = seen.read_on if seen else None

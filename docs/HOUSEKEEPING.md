@@ -107,7 +107,7 @@ Additional to the five gates above; none of them is a deploy gate.
 `.github/workflows/speed-test.yml` runs Tuesdays 15:00 UTC (or `workflow_dispatch`) and is skipped until it is switched on. It spends money.
 
 1. Make a separate API key for this test with each provider to time, and set a spending limit there too.
-2. In the repository's Actions settings, add each key as a secret: `SPEED_TEST_ANTHROPIC_API_KEY`, `SPEED_TEST_OPENAI_API_KEY`, `SPEED_TEST_GOOGLE_API_KEY`, `SPEED_TEST_DEEPSEEK_API_KEY`, `SPEED_TEST_MISTRAL_API_KEY`, `SPEED_TEST_XAI_API_KEY`. A provider without one is skipped, and the server's own keys are never used.
+2. In the repository's Actions settings, add each key as a secret: `SPEED_TEST_ANTHROPIC_API_KEY`, `SPEED_TEST_OPENAI_API_KEY`, `SPEED_TEST_GOOGLE_API_KEY`, `SPEED_TEST_DEEPSEEK_API_KEY`, `SPEED_TEST_MISTRAL_API_KEY`. A provider without one is skipped, and the server's own keys are never used.
 3. Add the variable `SPEED_TEST_MONTHLY_LIMIT_USD`, above 0 and at most 10.
 
 - `python scripts/measure_speeds.py` lists the models and the highest possible cost, and sends nothing.
@@ -147,7 +147,7 @@ Fixing a drift issue:
 - Confirm the provider's current price on its pricing page, not just the registry.
 - Update `STATIC_PRICING` and `price_as_of` on a `feature/*` branch (patch bump).
 - Run CLAUDE.md step 7; `withheld_for_drift` should drop and `confirmed_pct` must not.
-- If the registry is wrong rather than the table, leave the model withheld and note it on the issue.
+- If the registry is wrong rather than the table, read the price on the provider's own page and record it with the date in `data/price_pages.json`; it is then served for 90 days. If the page has no price, leave the model withheld and note it on the issue.
 
 ## Dependency and security hygiene
 

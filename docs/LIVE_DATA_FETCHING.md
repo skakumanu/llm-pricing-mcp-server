@@ -43,7 +43,7 @@
 | Pass | Method | Rule |
 |---|---|---|
 | Gap-fill | `fill_missing_prices` | Prices unpriced models from the registry |
-| Drift withholding | `demote_drifted` | Curated price >5% off the registry → `price_confirmed=False` |
+| Drift withholding | `demote_drifted` | Curated price >5% off the registry → `price_confirmed=False`, unless it was read on the provider's own page in the last 90 days (`data/price_pages.json`) |
 | Retirement | `withhold_retired` | Registry `deprecation_date` ≤ today → withheld, `retired_on` set |
 
 - Retired models stay visible as retired rather than vanishing or being priced.

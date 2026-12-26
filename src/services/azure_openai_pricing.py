@@ -57,8 +57,8 @@ class AzureOpenAIPricingService(BasePricingProvider):
             "supports_vision": True, "supports_function_calling": True, "supports_json_mode": True,
         },
         "gpt-35-turbo": {
-            "input": 0.0005, "output": 0.0015,
-            "price_as_of": "2026-10-25",
+            "input": 0.00055, "output": 0.00165,
+            "price_as_of": "2026-12-26",
             "context_window": 16385,
             "use_cases": ["Chat", "Q&A", "Summarization", "Light coding"],
             "strengths": ["Very low cost", "Fast", "Reliable", "Wide availability"],
@@ -66,7 +66,8 @@ class AzureOpenAIPricingService(BasePricingProvider):
             "supports_function_calling": True, "supports_json_mode": True,
         },
         "text-embedding-3-large": {
-            "input": 0.00013, "output": 0.00013,
+            "input": 0.000143, "output": 0.000143,
+            "price_as_of": "2026-12-26",
             "context_window": 8191,
             "use_cases": ["Semantic search", "RAG", "Clustering", "Classification"],
             "strengths": ["High accuracy", "Azure integration", "Batch support"],
@@ -74,7 +75,8 @@ class AzureOpenAIPricingService(BasePricingProvider):
             "batch_available": True,
         },
         "text-embedding-3-small": {
-            "input": 0.00002, "output": 0.00002,
+            "input": 0.000022, "output": 0.000022,
+            "price_as_of": "2026-12-26",
             "context_window": 8191,
             "use_cases": ["Embeddings", "Search", "Similarity"],
             "strengths": ["Very cheap", "Fast", "Good quality"],

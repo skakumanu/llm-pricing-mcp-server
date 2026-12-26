@@ -156,8 +156,35 @@
   </div>
 
   <!-- v1.90.4 -->
-  <!-- v1.109.0 -->
+  <!-- v1.111.0 -->
   <div class="release latest">
+    <div class="release-dot"></div>
+    <div class="release-header">
+      <span class="version-badge">v1.111.0</span>
+      <span class="release-date">Dec 26, 2026</span>
+      <span class="release-tag tag-fix">Fix</span>
+    </div>
+    <div class="release-body">
+      <div class="release-title">Four prices corrected, 16 shut-down models removed, and Groq's current ones added</div>
+      <div class="section-label">Fixed</div>
+      <ul class="change-list">
+        <li>Cloudflare <code>mistral-7b-instruct-v0.1</code> is $0.11 in and $0.19 out per 1M tokens, not $1.923 for both</li>
+        <li>Azure OpenAI, East US: <code>gpt-35-turbo</code> is $0.55 in and $1.65 out, <code>text-embedding-3-large</code> $0.143 and <code>text-embedding-3-small</code> $0.022 per 1M tokens</li>
+        <li>A price read on the provider's own page in the last 90 days is no longer withheld because LiteLLM's open price list disagrees. <code>check_price_drift</code> lists it separately</li>
+      </ul>
+      <div class="section-label">Removed</div>
+      <ul class="change-list">
+        <li>Models their provider has shut down: all 7 older Groq entries, 7 at Oracle, xAI <code>grok-3</code> and Perplexity <code>sonar-reasoning</code></li>
+      </ul>
+      <div class="section-label">Added</div>
+      <ul class="change-list">
+        <li>Groq's current models, with prices from its own page: <code>openai/gpt-oss-120b</code>, <code>openai/gpt-oss-20b</code> and the preview model <code>qwen/qwen3.8-27b</code></li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- v1.109.0 -->
+  <div class="release">
     <div class="release-dot"></div>
     <div class="release-header">
       <span class="version-badge">v1.109.0</span>
