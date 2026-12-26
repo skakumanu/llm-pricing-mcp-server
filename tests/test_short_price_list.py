@@ -1,4 +1,4 @@
-"""v1.106.0: get_all_pricing answers short by default, and in full when asked.
+"""v1.109.0: get_all_pricing answers short by default, and in full when asked.
 
 The full catalogue passed 800,000 characters, more than an AI assistant accepts from one tool
 call, so the prices never reached it.

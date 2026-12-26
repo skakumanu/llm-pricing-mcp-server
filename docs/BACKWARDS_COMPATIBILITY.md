@@ -29,7 +29,7 @@ Data changes are **not** breaking: models added, retired or withheld, prices cor
 
 ## Exceptions so far
 
-- **v1.106.0, MCP tool `get_all_pricing`:** the default answer is now short, because the full one was too large for AI assistants to accept. `detail: "full"` returns the earlier answer with the same fields. `GET /pricing` is unchanged.
+- **v1.109.0, MCP tool `get_all_pricing`:** the default answer is now short, because the full one was too large for AI assistants to accept. `detail: "full"` returns the earlier answer with the same fields. `GET /pricing` is unchanged.
 
 ## Stable v1 surface
 

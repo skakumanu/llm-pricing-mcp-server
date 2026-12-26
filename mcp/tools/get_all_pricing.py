@@ -9,7 +9,7 @@ from src.services.pricing_aggregator import PROVIDER_FILTER_ALIASES, PricingAggr
 DETAIL_SHORT = "short"
 DETAIL_FULL = "full"
 DETAIL_LEVELS = (DETAIL_SHORT, DETAIL_FULL)
-# v1.106.0: the full answer passed 800,000 characters, several times what an AI assistant accepts
+# v1.109.0: the full answer passed 800,000 characters, several times what an AI assistant accepts
 # from one tool call (Claude Code: 25,000 tokens by default), so it has to be asked for.
 DEFAULT_DETAIL = DETAIL_SHORT
 
@@ -101,7 +101,7 @@ class GetAllPricingTool:
         Args:
             arguments: Tool arguments:
                 - detail: str (optional) — "short" (default): every model's input and output
-                  price; "full": every field of every model, as before v1.106.0
+                  price; "full": every field of every model, as before v1.109.0
                 - provider: str (optional) — only this provider
                 - model_contains: str (optional) — only models whose name contains this text
                 - currency: str (optional) — ISO-4217 code to convert into
