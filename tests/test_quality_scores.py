@@ -174,11 +174,8 @@ class TestRefresh:
         assert "WARNING" in refresh.describe({"X": 191.0}, {}) and "WARNING" not in refresh.describe({"X": 180.0}, {})
 
 
-def test_weekly_job_opens_a_pull_request():
-    text = (project_root / ".github" / "workflows" / "price-audit.yml").read_text(encoding="utf-8")
-    job = text.split("\n  refresh-quality-scores:", 1)[1].split("\n  reconfirm:", 1)[0]
-    assert "scripts/refresh_quality_scores.py --apply" in job and "ref: develop" in job and "--base develop" in job
-    assert "git add data/quality_scores.json" in job
-    report = text.split("\n  report-run:", 1)[1]
-    assert "refresh-quality-scores]" not in report and "refresh-quality-scores," in report
-    assert '"refresh-quality-scores": $quality' in report
+def test_the_weekly_update_refreshes_the_scores():
+    import weekly_price_update as weekly
+    part = weekly.BY_KEY["refresh-quality-scores"]
+    assert part.paths == ("data/quality_scores.json",) and part.guards == ("tests/test_quality_scores.py",)
+    assert not part.needs, "a refused registry copy must not hold back the quality scores"
