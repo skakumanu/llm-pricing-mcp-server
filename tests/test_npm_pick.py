@@ -206,6 +206,55 @@ def test_all_other_words_never_get_the_coding_figures(serve, words, read_as):
     assert "run: npx -y llm-pricing-mcp pick coding" in out
 
 
+@pytest.mark.parametrize("words,level,start", [
+    ("deep research", "demanding", "big"), ("summarize a contract", "demanding", "big"), ("write a sales email", "everyday", "small"),
+    ("translate to French", "everyday", "small"), ("a meeting", None, None), ("legal advice on python", None, None)])
+def test_the_answer_follows_how_hard_the_work_is(serve, words, level, start):
+    url = serve(_mixed())
+    _, got = answer(url, *words.split())
+    out = pick(url, *words.split()).stdout
+    assert got.get("level") == level
+    if level:
+        assert got["pick"]["model"] == start and "strongest" not in got
+        assert f"Our rule of thumb: this is {level} work" in out and f"Start with {start} " in out
+    else:
+        assert (got["pick"]["model"], got["strongest"]["model"]) == ("small", "big")
+        assert "Low cost:  small" in out and "Strongest: big" in out and "rule of thumb" not in out
+
+
+def test_a_limit_wins_over_the_rule_of_thumb(serve):
+    url = serve(_mixed())
+    assert answer(url, "deep", "research", "--max-cost", "1")[1]["pick"]["model"] == "small"
+    assert "strongest" not in answer(url, "general", "--max-cost", "1")[1]
+
+
+@pytest.mark.parametrize("words", ["make a video", "design a logo", "image generation", "edit photos"])
+def test_making_pictures_or_sound_is_said_to_be_missing(serve, words):
+    url = serve(_mixed())
+    code, got = answer(url, *words.split())
+    assert code == 1 and got["kind"] == "media" and got["pick"] is None and not serve.seen
+    assert "No answer: this command covers models that write text." in pick(url, *words.split()).stdout
+
+
+@pytest.mark.parametrize("words", ["describe an image", "write a video script", "create a video summary"])
+def test_text_about_pictures_gets_the_general_answer(serve, words):
+    assert answer(serve(_mixed()), *words.split())[1]["kind"] == "general"
+
+
+@pytest.mark.parametrize("words,page", [("deep research", "chat/search"), ("write a novel", "creative-writing"), ("a contract", "document")])
+def test_some_work_links_to_a_public_board(serve, words, page):
+    url = serve(_mixed())
+    assert page in answer(url, *words.split())[1]["board"]["url"] and page in pick(url, *words.split()).stdout
+
+
+def test_answers_without_test_results_point_to_ask(serve):
+    url = serve(_mixed())
+    for words in ("general", "3d", "write a sales email"):
+        out = pick(url, *words.split()).stdout
+        assert "This sends your question to the server:" in out and 'llm-pricing-mcp ask "your question"' in out
+    assert "llm-pricing-mcp ask" not in pick(url, "coding").stdout
+
+
 @pytest.mark.parametrize("words", ["3d", "3D", "for 3d", "design a bracket in CAD", "a castle in Blender", "3d print a vase"])
 def test_3d_work_gets_links_and_prices_but_no_pick(serve, words):
     url = serve(_mixed())
