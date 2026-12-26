@@ -727,7 +727,7 @@ class _NoOpPriceOracle:
     def fill_missing_prices(self, models):
         return 0
 
-    def demote_drifted(self, models, threshold_pct=None):
+    def demote_drifted(self, models, threshold_pct=None, keep=()):
         return []
 
 

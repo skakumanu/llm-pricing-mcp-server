@@ -122,12 +122,14 @@ class TestExitStatus:
         assert _cli(str(broken)).returncode == 2
 
 
-def test_workflow_runs_the_check_live_and_reports_it():
-    text = (project_root / ".github" / "workflows" / "price-audit.yml").read_text(encoding="utf-8")
-    job = text.split("\n  newest-models:", 1)[1].split("\n  report-run:", 1)[0]
-    cmd = next(line for line in job.splitlines() if "scripts/check_newest_models.py" in line)
-    assert "--snapshot-only" not in cmd
-    assert "set -o pipefail" in job, "tee would otherwise hide the failing exit status"
-    assert "contents: read" in job
-    report = text.split("\n  report-run:", 1)[1]
-    assert "newest-models]" in report and '"newest-models": $newest' in report
+def test_the_weekly_update_checks_the_catalogue_it_offers(tmp_path, monkeypatch):
+    """Against this week's registry download, on top of the models the update just added."""
+    import weekly_price_update as weekly
+    seen = {}
+    monkeypatch.setattr(check, "run", lambda **kw: seen.update(kw) or {
+        "date": kw["date"], "missing": {"Anthropic": ["claude-opus-99"]}, "warnings": {}, "stale_access": []})
+    monkeypatch.setattr("asyncio.run", lambda coro: coro.close() or {"success": False, "error": "not under test"})
+    (tmp_path / "registry.json").write_text("{}", encoding="utf-8")
+    data = weekly.judge(tmp_path, "2026-12-28")
+    assert seen == {"registry": str(tmp_path / "registry.json"), "date": "2026-12-28"}
+    assert data["missing_newest"] == [{"provider": "Anthropic", "model": "claude-opus-99"}]

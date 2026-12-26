@@ -23,59 +23,6 @@ class OraclePricingService(BasePricingProvider):
     PRICE_AS_OF = "2026-05-10"
 
     STATIC_PRICING = {
-        "meta.llama-3.1-405b-instruct": {
-            # v1.73.11: 2.85 -> 10.68 per 1M; the curated figure was ~4x under
-            # OCI's on-demand rate (registry oci/meta.llama-3.1-405b-instruct).
-            "input": 0.01068,
-            "output": 0.01068,
-            "price_as_of": "2026-10-25",
-            "context_window": 128000,
-            "use_cases": [
-                "Complex reasoning", "Advanced coding", "Long document analysis",
-                "Research", "Enterprise AI"
-            ],
-            "strengths": [
-                "Largest Llama model", "OCI sovereign cloud", "128K context",
-                "Enterprise compliance", "GDPR-ready regions"
-            ],
-            "best_for": "Enterprise workloads needing frontier open-source capability with Oracle cloud compliance",
-            "supports_function_calling": True,
-        },
-        "meta.llama-3.1-70b-instruct": {
-            # v1.73.11: 0.93 -> 0.72 per 1M (registry oci/meta.llama-3.1-70b-instruct).
-            "input": 0.00072,
-            "output": 0.00072,
-            "price_as_of": "2026-10-25",
-            "context_window": 128000,
-            "use_cases": [
-                "General purpose", "Code generation", "Data analysis",
-                "Customer support", "Content creation"
-            ],
-            "strengths": [
-                "Strong performance", "OCI integration", "Long context",
-                "Competitive pricing"
-            ],
-            "best_for": "General enterprise AI with strong Llama capability on Oracle infrastructure",
-            "supports_function_calling": True,
-        },
-        "meta.llama-3.2-90b-vision-instruct": {
-            # v1.73.11: 0.96 -> 2.00 per 1M (registry oci/meta.llama-3.2-90b-vision-instruct).
-            "input": 0.002,
-            "output": 0.002,
-            "price_as_of": "2026-10-25",
-            "context_window": 128000,
-            "use_cases": [
-                "Image understanding", "Visual data analysis", "Document processing",
-                "Multimodal enterprise tasks"
-            ],
-            "strengths": [
-                "Vision + text", "128K context", "OCI data residency",
-                "Enterprise security"
-            ],
-            "best_for": "Multimodal enterprise applications with Oracle cloud data governance",
-            "supports_vision": True,
-            "supports_function_calling": True,
-        },
         "meta.llama-3.2-11b-vision-instruct": {
             # v1.73.11: 0.18 -> 2.00 per 1M (registry oci/meta.llama-3.2-11b-vision-instruct).
             "input": 0.002,
@@ -92,66 +39,6 @@ class OraclePricingService(BasePricingProvider):
             "best_for": "High-volume, cost-effective multimodal tasks on Oracle OCI",
             "supports_vision": True,
             "supports_function_calling": True,
-        },
-        "cohere.command-r-plus": {
-            "input": 0.003,
-            "output": 0.015,
-            "context_window": 128000,
-            "use_cases": [
-                "RAG pipelines", "Enterprise search", "Complex reasoning",
-                "Multi-document analysis", "Tool use"
-            ],
-            "strengths": [
-                "Best-in-class RAG", "128K context", "Tool use", "Multilingual",
-                "OCI enterprise deployment"
-            ],
-            "best_for": "Enterprise RAG and search applications with Oracle's secure cloud infrastructure",
-            "supports_function_calling": True,
-        },
-        "cohere.command-r": {
-            "input": 0.0005,
-            "output": 0.0015,
-            "context_window": 128000,
-            "use_cases": [
-                "Retrieval-augmented generation", "Summarization", "Q&A",
-                "High-volume enterprise search"
-            ],
-            "strengths": [
-                "Affordable RAG", "128K context", "Multilingual",
-                "Cost-effective enterprise"
-            ],
-            "best_for": "High-volume enterprise RAG pipelines at low cost on Oracle OCI",
-            "supports_function_calling": True,
-        },
-        "cohere.command-r-08-2024": {
-            # v1.73.11: 0.50/1.50 -> 0.15/0.15 per 1M (registry oci/cohere.command-r-08-2024).
-            "input": 0.00015,
-            "output": 0.00015,
-            "price_as_of": "2026-10-25",
-            "context_window": 128000,
-            "use_cases": [
-                "Retrieval-augmented generation", "Enterprise Q&A",
-                "Summarization", "Classification"
-            ],
-            "strengths": [
-                "Latest Command R", "Improved reasoning", "128K context",
-                "OCI enterprise"
-            ],
-            "best_for": "Updated Command R for enterprise RAG with latest improvements on OCI",
-            "supports_function_calling": True,
-        },
-        "meta.llama-3-70b-instruct": {
-            "input": 0.00099,
-            "output": 0.00099,
-            "context_window": 8192,
-            "use_cases": [
-                "General purpose", "Coding", "Analysis", "Content generation"
-            ],
-            "strengths": [
-                "Proven Llama 3", "OCI integration", "Strong capability",
-                "Enterprise support"
-            ],
-            "best_for": "Proven Llama 3 quality for general enterprise tasks on Oracle OCI"
         },
     }
 

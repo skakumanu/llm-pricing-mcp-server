@@ -12,8 +12,8 @@ Two signals, reported separately because they carry different weight:
    provider. Often retired (Gemini 1.0/1.5, Jurassic-2 were found this way),
    sometimes just absent from the registry. Listed for a human; never deleted.
 
-Run weekly by .github/workflows/price-audit.yml, which opens a PR with the
-deletions and puts both lists in the rolling audit issue. By hand:
+Run weekly by scripts/weekly_price_update.py as one part of the weekly change
+a human merges. By hand:
 
     python scripts/retire_models.py                    # report
     python scripts/retire_models.py --apply            # delete retired entries
@@ -88,9 +88,12 @@ def remove_entry(text: str, key: str) -> Optional[str]:
     return text[:start] + text[end.end():]
 
 
-async def scan(grace_days: int, today: Optional[str] = None) -> Dict[str, List[Dict]]:
+async def scan(grace_days: int, today: Optional[str] = None, snapshot_only: bool = False) -> Dict[str, List[Dict]]:
     oracle = get_price_oracle()
-    await oracle.load()
+    if snapshot_only:
+        oracle.load_from_dict(oracle._read_snapshot() or {}, "vendored snapshot")
+    else:
+        await oracle.load()
     if not oracle.loaded:
         raise RuntimeError("price registry unavailable (no live fetch, no snapshot)")
     today_d = datetime.fromisoformat(today).date() if today else datetime.now(UTC).date()
@@ -160,7 +163,7 @@ def markdown(report: Dict, removed: Optional[List[Dict]]) -> str:
     out.append(f"### Retired models ({len(r)})")
     out.append("Same-provider registry entry carries a deprecation date that has passed. "
                "These are already withheld from cost math; entries past the "
-               f"{report['grace_days']}-day grace period are removed by the retirement PR.\n")
+               f"{report['grace_days']}-day grace period are removed by the weekly change.\n")
     if r:
         out.append("| Provider | Model | Registry key | Retired on | Removed |")
         out.append("|---|---|---|---|---|")
@@ -203,12 +206,17 @@ def main() -> int:
     ap.add_argument("--today", default=None, help="override today's date (YYYY-MM-DD), for tests")
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--markdown", action="store_true")
+    ap.add_argument("--snapshot-only", action="store_true", help="use the vendored snapshot, no registry download")
+    ap.add_argument("--report", default=None, metavar="FILE", help="also write the JSON report to FILE")
     args = ap.parse_args()
 
-    report = asyncio.run(scan(args.grace_days, args.today))
+    report = asyncio.run(scan(args.grace_days, args.today, args.snapshot_only))
     removed = apply_removals(report) if args.apply else None
     if removed is not None:
         report["removed"] = removed
+    if args.report:
+        with open(args.report, "w", encoding="utf-8") as fh:
+            json.dump(report, fh, indent=1, default=str)
     if args.json:
         print(json.dumps(report, indent=1, default=str))
     elif args.markdown:

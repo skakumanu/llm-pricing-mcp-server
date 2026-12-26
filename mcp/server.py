@@ -11,7 +11,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from mcp.tools._client import handshake_client  # noqa: E402
-from mcp.tools.tool_manager import TRANSPORT_STDIO, ToolManager  # noqa: E402
+from mcp.tools.tool_manager import TRANSPORT_STDIO, ToolManager, wants_short_list  # noqa: E402
 from src import __version__  # noqa: E402
 from src.services.pricing_aggregator import PricingAggregatorService, get_pricing_aggregator  # noqa: E402
 from src.services.telemetry import get_telemetry_service  # noqa: E402
@@ -28,7 +28,7 @@ logger = logging.getLogger(__name__)
 class MCPServer:
     """Model Context Protocol Server with JSON-RPC 2.0 over STDIO."""
 
-    def __init__(self, aggregator: Optional[PricingAggregatorService] = None):
+    def __init__(self, aggregator: Optional[PricingAggregatorService] = None, short_list: bool = False):
         """Initialize the MCP server.
 
         Args:
@@ -38,6 +38,8 @@ class MCPServer:
                 of each constructing its own. Defaults to None (each tool
                 builds its own instance), preserving prior behavior for
                 direct no-arg construction (e.g. in tests).
+            short_list: List only the short set of tools (v1.108.0, LLM_PRICING_TOOLS=short).
+                The others still run when called by name.
 
         The ToolManager is built with transport='stdio' (v1.80.0), so tools that need a
         connection credential (dispatch) return a structured hosted-only refusal here.
@@ -45,6 +47,7 @@ class MCPServer:
         self.version = __version__
         self.name = "LLM Pricing MCP Server"
         self.tool_manager = ToolManager(aggregator=aggregator, transport=TRANSPORT_STDIO)
+        self.short_list = short_list
         self.telemetry = get_telemetry_service()
         self.request_id_counter = 0
         # v1.85.0: clientInfo.name from `initialize` (the STDIO process serves one client)
@@ -171,7 +174,7 @@ class MCPServer:
 
         elif method == "tools/list":
             return self._success_response(request_id, {
-                "tools": self.tool_manager.list_tools()
+                "tools": self.tool_manager.list_tools(short=self.short_list)
             })
 
         elif method == "tools/call":
@@ -215,7 +218,7 @@ class MCPServer:
 
     def _get_initialization_response(self) -> Dict[str, Any]:
         """Get server initialization response."""
-        return {
+        response = {
             "protocolVersion": "2024-11-05",
             "capabilities": {
                 "tools": {}
@@ -225,6 +228,9 @@ class MCPServer:
                 "version": self.version
             }
         }
+        if self.short_list:
+            response["instructions"] = self.tool_manager.short_list_instructions()
+        return response
 
     def _success_response(
         self,
@@ -291,7 +297,10 @@ async def main():
     # tool call in this STDIO process shares one warm pricing cache instead of
     # each tool constructing (and re-fetching with) its own.
     aggregator = await get_pricing_aggregator()
-    server = MCPServer(aggregator=aggregator)
+    server = MCPServer(
+        aggregator=aggregator,
+        short_list=wants_short_list(os.environ.get("LLM_PRICING_TOOLS")),
+    )
 
     # Wire PricingAgent into ask_agent tool (requires API key)
     try:

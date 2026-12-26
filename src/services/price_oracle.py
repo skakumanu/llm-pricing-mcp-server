@@ -31,7 +31,7 @@ import logging
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Collection, Dict, List, Optional, Tuple
 
 import httpx
 
@@ -654,7 +654,10 @@ class PriceOracle:
     # -- drift withholding ---------------------------------------------------
 
     def demote_drifted(
-        self, models: List[Any], threshold_pct: float = DRIFT_THRESHOLD_PCT
+        self,
+        models: List[Any],
+        threshold_pct: float = DRIFT_THRESHOLD_PCT,
+        keep: Collection[Tuple[str, str]] = (),
     ) -> List[DriftFinding]:
         """Withhold curated prices that disagree with the registry from serving.
 
@@ -665,8 +668,14 @@ class PriceOracle:
         it does not silently replace it with the registry's. Returns the same
         findings ``find_drift()`` would, so callers can report what was
         withheld and why.
+
+        *keep* holds ``(model_name, provider)`` pairs whose price was read on the
+        provider's own page (``price_pages.recently_read``). The registry can be
+        wrong too, so those are neither withheld nor returned.
         """
-        findings = self.find_drift(models, threshold_pct=threshold_pct)
+        findings = self.find_drift(
+            [m for m in models if (m.model_name, m.provider) not in keep], threshold_pct=threshold_pct
+        )
         if not findings:
             return findings
 

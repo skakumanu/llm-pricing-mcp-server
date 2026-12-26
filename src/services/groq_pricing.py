@@ -14,72 +14,47 @@ class GroqPricingService(BasePricingProvider):
     """Service to fetch and manage Groq model pricing."""
 
     # Groq pricing data (per 1k tokens in USD)
-    # Source: https://groq.com/pricing/
+    # Source: https://console.groq.com/docs/models
     # Prices last confirmed against the provider's published rates on this date.
-    PRICE_AS_OF = "2026-05-10"
+    PRICE_AS_OF = "2026-12-26"
 
+    # Groq's general text models with a public per-token price. Left out on purpose: models it
+    # prices on request (Llama 3.1 8B, Llama 3.3 70B, Muse Spark Open, MiniMax M2.7), speech
+    # models, and safety classifiers, which would otherwise win on price for work they can't do.
     STATIC_PRICING = {
-        "llama-3.2-3b": {
-            "input": 0.00006,
-            "output": 0.00006,
-            "context_window": 8192,
-            "use_cases": ["Edge deployment", "Ultra-fast responses", "High-volume text"],
-            "strengths": ["Tiny model", "Ultra-fast", "Very cheap", "Latest Llama"],
-            "best_for": "Edge devices and ultra-high-volume text applications"
-        },
-        "llama-3.2-1b": {
-            "input": 0.00004,
-            "output": 0.00004,
-            "context_window": 8192,
-            "use_cases": ["IoT devices", "Extreme edge", "Real-time processing"],
-            "strengths": ["Smallest Llama", "Instant responses", "Minimal cost"],
-            "best_for": "IoT and extreme edge deployments requiring minimal resources"
-        },
-        "llama-3.1-70b": {
-            "input": 0.00059,
-            "output": 0.00079,
+        "openai/gpt-oss-120b": {
+            "input": 0.00033,
+            "output": 0.00071,
             "context_window": 131072,
-            "use_cases": ["General purpose", "Code generation", "Data analysis", "Creative writing"],
-            "strengths": ["Great balance", "Fast inference", "Long context"],
-            "best_for": "High-performance applications needing speed and quality",
+            "use_cases": ["Agents", "Math and coding", "Research", "Multilingual assistants"],
+            "strengths": ["Open weights", "Reasoning", "Tool use"],
+            "best_for": "Reasoning, coding and agent work on an open-weight model with fast replies",
             "supports_function_calling": True,
             "supports_json_mode": True,
+            "is_reasoning_model": True,
         },
-        "llama-3.1-8b": {
-            "input": 0.00005,
-            "output": 0.00008,
+        "openai/gpt-oss-20b": {
+            "input": 0.00017,
+            "output": 0.00036,
             "context_window": 131072,
-            "use_cases": ["High-volume tasks", "Real-time processing", "Simple Q&A", "Classification"],
-            "strengths": ["Ultra-fast", "Very affordable", "Long context"],
-            "best_for": "High-throughput applications with cost constraints",
+            "use_cases": ["Low-cost agents", "Coding", "Tool use", "Long documents"],
+            "strengths": ["Open weights", "Reasoning", "Low cost"],
+            "best_for": "High-volume reasoning and tool use where cost matters most",
             "supports_function_calling": True,
             "supports_json_mode": True,
+            "is_reasoning_model": True,
         },
-        "mixtral-8x7b": {
-            "input": 0.00024,
-            "output": 0.00024,
-            "context_window": 32768,
-            "use_cases": ["Code generation", "Multilingual tasks", "Reasoning"],
-            "strengths": ["Mixture of experts", "Fast", "Good quality"],
-            "best_for": "Applications needing balanced performance and speed",
+        "qwen/qwen3.8-27b": {
+            "input": 0.0008,
+            "output": 0.004,
+            "context_window": 131072,
+            "use_cases": ["Agentic coding", "Image and document understanding", "Math reasoning"],
+            "strengths": ["Vision", "Reasoning", "Tool use"],
+            "best_for": "Trying out coding agents and image understanding. Groq lists it as a preview, not for production",
+            "supports_vision": True,
             "supports_function_calling": True,
             "supports_json_mode": True,
-        },
-        "gemma-2-9b": {
-            "input": 0.0002,
-            "output": 0.0002,
-            "context_window": 8192,
-            "use_cases": ["Improved Gemma tasks", "Balanced performance", "Research"],
-            "strengths": ["Enhanced over Gemma", "Fast", "Open source"],
-            "best_for": "Next-gen Gemma applications with speed requirements"
-        },
-        "gemma-7b": {
-            "input": 0.00007,
-            "output": 0.00007,
-            "context_window": 8192,
-            "use_cases": ["Edge deployments", "Privacy-focused apps", "Research"],
-            "strengths": ["Open source", "Efficient", "Fast on Groq"],
-            "best_for": "Research and development with fast inference needs"
+            "is_reasoning_model": True,
         },
     }
 

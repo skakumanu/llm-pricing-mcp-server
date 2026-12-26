@@ -156,8 +156,137 @@
   </div>
 
   <!-- v1.90.4 -->
-  <!-- v1.106.0 -->
+  <!-- v1.112.0 -->
   <div class="release latest">
+    <div class="release-dot"></div>
+    <div class="release-header">
+      <span class="version-badge">v1.112.0</span>
+      <span class="release-date">Dec 26, 2026</span>
+      <span class="release-tag tag-feature">Feature</span>
+    </div>
+    <div class="release-body">
+      <div class="release-title">The pricing chat says when no test covers your kind of work</div>
+      <div class="section-label">Changed</div>
+      <ul class="change-list">
+        <li>Ask the chat, or <code>npx -y llm-pricing-mcp ask</code>, for a model for work other than coding, and the answer now ends by saying that no test here covers that work and what the pick rests on. The server adds the sentence, so it doesn't depend on the AI model</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- v1.111.0 -->
+  <div class="release">
+    <div class="release-dot"></div>
+    <div class="release-header">
+      <span class="version-badge">v1.111.0</span>
+      <span class="release-date">Dec 26, 2026</span>
+      <span class="release-tag tag-fix">Fix</span>
+    </div>
+    <div class="release-body">
+      <div class="release-title">Four prices corrected, 16 shut-down models removed, and Groq's current ones added</div>
+      <div class="section-label">Fixed</div>
+      <ul class="change-list">
+        <li>Cloudflare <code>mistral-7b-instruct-v0.1</code> is $0.11 in and $0.19 out per 1M tokens, not $1.923 for both</li>
+        <li>Azure OpenAI, East US: <code>gpt-35-turbo</code> is $0.55 in and $1.65 out, <code>text-embedding-3-large</code> $0.143 and <code>text-embedding-3-small</code> $0.022 per 1M tokens</li>
+        <li>A price read on the provider's own page in the last 90 days is no longer withheld because LiteLLM's open price list disagrees. <code>check_price_drift</code> lists it separately</li>
+      </ul>
+      <div class="section-label">Removed</div>
+      <ul class="change-list">
+        <li>Models their provider has shut down: all 7 older Groq entries, 7 at Oracle, xAI <code>grok-3</code> and Perplexity <code>sonar-reasoning</code></li>
+      </ul>
+      <div class="section-label">Added</div>
+      <ul class="change-list">
+        <li>Groq's current models, with prices from its own page: <code>openai/gpt-oss-120b</code>, <code>openai/gpt-oss-20b</code> and the preview model <code>qwen/qwen3.8-27b</code></li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- v1.109.0 -->
+  <div class="release">
+    <div class="release-dot"></div>
+    <div class="release-header">
+      <span class="version-badge">v1.109.0</span>
+      <span class="release-date">Dec 26, 2026</span>
+      <span class="release-tag tag-feature">Feature</span>
+    </div>
+    <div class="release-body">
+      <div class="release-title">AI assistants can read the whole price list</div>
+      <div class="section-label">Changed</div>
+      <ul class="change-list">
+        <li><code>get_all_pricing</code> now answers with a short list: every model's input and output price, grouped by provider. The full answer had grown to about 800,000 characters, more than assistants such as Claude Code accept, and the short one is about 32,000</li>
+        <li>If your program reads every field from this tool, pass <code>detail: "full"</code>. It returns the same fields as before. <code>GET /pricing</code> has not changed</li>
+      </ul>
+      <div class="section-label">Added</div>
+      <ul class="change-list">
+        <li><code>provider</code> and <code>model_contains</code> narrow either answer, so an assistant can get every detail for the models it needs</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- v1.108.0 -->
+  <div class="release">
+    <div class="release-dot"></div>
+    <div class="release-header">
+      <span class="version-badge">v1.108.0</span>
+      <span class="release-date">Dec 26, 2026</span>
+      <span class="release-tag tag-feature">Feature</span>
+    </div>
+    <div class="release-body">
+      <div class="release-title">A short tool list for AI assistants</div>
+      <div class="section-label">Added</div>
+      <ul class="change-list">
+        <li>Connect to <code>/mcp?tools=short</code> and your assistant sees the 8 main tools for choosing a model and working out its cost, instead of all 32. For the local server, set <code>LLM_PRICING_TOOLS=short</code></li>
+        <li>The <a href="/mcp-setup">setup page</a> now gives new users that address. To see every tool, leave out <code>?tools=short</code></li>
+      </ul>
+      <div class="section-label">Unchanged</div>
+      <ul class="change-list">
+        <li>Setups that already use <code>/mcp</code> keep all 32 tools, and every tool still runs by name on both addresses</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- v1.107.1 -->
+  <div class="release">
+    <div class="release-dot"></div>
+    <div class="release-header">
+      <span class="version-badge">v1.107.1</span>
+      <span class="release-date">Dec 26, 2026</span>
+      <span class="release-tag tag-fix">Fix</span>
+    </div>
+    <div class="release-body">
+      <div class="release-title">Requests per minute are counted in one place</div>
+      <div class="section-label">Changed</div>
+      <ul class="change-list">
+        <li>The whole server now keeps one count of each caller's requests per minute. The limits of the plans stay as they are, and past the limit the answer is still 429</li>
+        <li>The count is kept in memory only, like before, and is gone after a restart</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- v1.107.0 -->
+  <div class="release">
+    <div class="release-dot"></div>
+    <div class="release-header">
+      <span class="version-badge">v1.107.0</span>
+      <span class="release-date">Dec 26, 2026</span>
+      <span class="release-tag tag-feature">Feature</span>
+    </div>
+    <div class="release-body">
+      <div class="release-title">Check a price on the provider's own page</div>
+      <div class="section-label">Added</div>
+      <ul class="change-list">
+        <li>A price on the comparison page links to the provider's own pricing page when we have read the same price there, with the day we read it</li>
+        <li><code>/pricing</code> and <code>get_all_pricing</code> give the same link as <code>price_page_url</code> and <code>price_page_read_on</code></li>
+        <li>The link goes away by itself when our price changes, until someone reads the page again</li>
+      </ul>
+      <div class="section-label">Changed</div>
+      <ul class="change-list">
+        <li>The comparison page no longer says "confirmed with the provider" for a price we have not matched to the provider's page. It now says the price is from our own list</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- v1.106.0 -->
+  <div class="release">
     <div class="release-dot"></div>
     <div class="release-header">
       <span class="version-badge">v1.106.0</span>

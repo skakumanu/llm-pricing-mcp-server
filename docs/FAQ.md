@@ -5,7 +5,7 @@ Published answers about the LLM Pricing API service: plans, billing, service key
 ## What is this service?
 
 - Verified LLM pricing for 600+ models across 30 providers, served over REST, MCP (STDIO and `POST /mcp`) and browser tools (calculator, compare, trends, chat).
-- Every curated price is checked against an external registry; a price that drifts more than 5% is withheld rather than served. [/data-quality](/data-quality) shows the current confirmed percentage.
+- Every curated price is checked against an external registry; a price that drifts more than 5% is withheld rather than served, unless we read it on the provider's own page in the last 90 days. [/data-quality](/data-quality) shows the current confirmed percentage.
 - A routing engine recommends a model by cost and quality, and the dispatch gateway can run the best eligible model on your own provider keys.
 
 ## Plans and prices
@@ -73,7 +73,7 @@ Published answers about the LLM Pricing API service: plans, billing, service key
 
 ## Connecting a client
 
-- MCP: [/mcp-setup](/mcp-setup) has copy-paste configs for Claude Desktop, Cursor, VS Code and Perplexity. The hosted endpoint is `https://llm-pricing-api.fly.dev/mcp`; `npx -y llm-pricing-mcp` bridges STDIO-only clients.
+- MCP: [/mcp-setup](/mcp-setup) has copy-paste configs for Claude Desktop, Cursor, VS Code and Perplexity. The hosted endpoint is `https://llm-pricing-api.fly.dev/mcp`; add `?tools=short` to show your assistant only the 8 main tools; `npx -y llm-pricing-mcp` bridges STDIO-only clients.
 - REST: [/api-docs](/api-docs) lists every endpoint with its access level; [/docs](/docs) is the OpenAPI UI.
 
 ## What can the support assistant do, and what can't it?

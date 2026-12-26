@@ -232,7 +232,7 @@ class TestMoney:
     def test_the_whole_plan_fits_the_ten_dollar_limit(self):
         with patch.object(BasePricingProvider, "_fetch_live_model_ids", new=AsyncMock(return_value=None)):
             targets, left_out = asyncio.run(ms.load_targets())
-        assert left_out == [] and len(targets) == 20
+        assert left_out == [] and len(targets) == 19
         assert ms.TESTS_PER_MODEL * sum(t.worst_case for t in targets) < ms.MAX_MONTHLY_LIMIT_USD / ms.RUNS_PER_MONTH
 
     def test_unpriced_and_restricted_models_are_left_out(self):

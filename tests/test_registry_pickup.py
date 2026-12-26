@@ -465,24 +465,23 @@ class TestReport:
         # a backtick inside a key cannot close the code span
         assert "`acme/evil \\| \\[Approve\\](https://evil.example) \\`x\\``" in md
 
-    def test_workflow_runs_the_pickup_against_the_vendored_snapshot(self):
-        """The pickup job's guard tests price the catalogue against the vendored
-        snapshot (tests/test_pricing_integrity.py patches _fetch_remote to None),
-        so the pickup must read the same registry: run live, every genuinely new
-        key would be added and then fail the oracle round-trip guard, and the
-        job could only ever succeed when it had nothing to add."""
-        text = (project_root / ".github" / "workflows" / "price-audit.yml").read_text(encoding="utf-8")
-        step = text.split("pickup:", 1)[1]
-        cmd = next(line for line in step.splitlines() if "scripts/pickup_registry_models.py" in line)
-        assert "--snapshot-only" in cmd, cmd
-        assert "--apply" in cmd and "--markdown" in cmd
+    def test_the_weekly_update_picks_up_from_the_snapshot_it_just_validated(self, tmp_path, monkeypatch):
+        """The guard tests price the catalogue against the vendored snapshot, so the pickup
+        must read the same registry: run live, a new key would be added and then fail them."""
+        import weekly_price_update as weekly
+        calls = []
+        monkeypatch.setattr(weekly.Build, "script", lambda self, *args, **kw: calls.append(args) or "")
+        build = weekly.Build(tmp_path, "2026-12-28")
+        for key in ("retire", "pickup", "reconfirm"):
+            build.run_part(key)
+        assert [c[0] for c in calls] == ["retire_models.py", "pickup_registry_models.py", "reconfirm_stale_prices.py"]
+        assert all("--snapshot-only" in c and "--apply" in c for c in calls)
 
-    def test_workflow_pickup_covers_every_required_maker(self):
+    def test_the_weekly_pickup_covers_every_required_maker(self):
         """v1.92.0: the list held only hosts, so no new Claude or Gemini model was ever added."""
         from check_newest_models import REQUIRED_MAKERS
-        text = (project_root / ".github" / "workflows" / "price-audit.yml").read_text(encoding="utf-8")
-        listed = text.split("--providers '", 1)[1].split("'", 1)[0].split(",")
-        assert set(REQUIRED_MAKERS) <= set(listed), listed
+        from weekly_price_update import PICKUP_PROVIDERS
+        assert set(REQUIRED_MAKERS) <= set(PICKUP_PROVIDERS.split(","))
 
 
 class TestCommandLine:

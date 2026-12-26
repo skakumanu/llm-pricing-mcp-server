@@ -4,9 +4,8 @@
 The server never fetches a rate during a request: it converts with this file,
 flags it stale once ``as_of`` is more than 7 days old, and keeps serving the
 last known rates until a fresher table is merged. This script is that refresh.
-It runs weekly from ``.github/workflows/price-audit.yml`` (job
-``refresh-exchange-rates``), which opens a PR a human merges; it is also usable
-by hand:
+It runs weekly as one part of ``scripts/weekly_price_update.py``, whose change a
+human merges; it is also usable by hand:
 
     python scripts/refresh_exchange_rates.py                 # report only
     python scripts/refresh_exchange_rates.py --apply         # rewrite the table

@@ -1,10 +1,8 @@
 """Tests for the price-snapshot validator.
 
-This validator is the only verification the weekly snapshot-refresh PR gets:
-GitHub does not trigger workflow runs for PRs created with GITHUB_TOKEN, so
-that PR arrives with zero checks. The job runs this before opening it. If the
-validator is wrong, bad pricing data reaches a PR that looks clean — so it is
-worth testing properly rather than trusting it.
+The weekly update runs this validator on a new registry copy before it uses it.
+If the validator is wrong, bad pricing data reaches a PR that looks clean, so it
+is worth testing properly rather than trusting it.
 """
 import json
 import subprocess

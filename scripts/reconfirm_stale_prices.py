@@ -8,8 +8,8 @@ right and only its confirmation date is old — so stamp today's date on that
 one STATIC_PRICING entry. Prices with no first-party registry entry are left
 stale: there is no honest way to reconfirm them here.
 
-Run weekly by .github/workflows/price-audit.yml, which opens a PR with the
-result; a human merges it. Also usable by hand:
+Run weekly by scripts/weekly_price_update.py as one part of the weekly change
+a human merges. Also usable by hand:
 
     python scripts/reconfirm_stale_prices.py            # report only
     python scripts/reconfirm_stale_prices.py --apply    # edit provider files
@@ -77,10 +77,13 @@ def stamp(path: str, model: str, date: str) -> bool:
     return True
 
 
-async def classify(threshold_pct: float) -> Tuple[List[Dict], List[Dict]]:
+async def classify(threshold_pct: float, snapshot_only: bool = False) -> Tuple[List[Dict], List[Dict]]:
     """Split stale confirmed per-token models into (reconfirmable, not)."""
     oracle = get_price_oracle()
-    await oracle.load()
+    if snapshot_only:
+        oracle.load_from_dict(oracle._read_snapshot() or {}, "vendored snapshot")
+    else:
+        await oracle.load()
     if not oracle.loaded:
         raise RuntimeError("price registry unavailable (no live fetch, no snapshot)")
     models, _ = await PricingAggregatorService().get_all_pricing_async(include_unconfirmed=True)
@@ -121,9 +124,11 @@ def main() -> int:
     ap.add_argument("--json", action="store_true", help="print a JSON report instead of text")
     ap.add_argument("--date", default=datetime.now(UTC).date().isoformat(), help="date to stamp (default: today UTC)")
     ap.add_argument("--threshold-pct", type=float, default=DRIFT_THRESHOLD_PCT)
+    ap.add_argument("--snapshot-only", action="store_true", help="use the vendored snapshot, no registry download")
+    ap.add_argument("--report", default=None, metavar="FILE", help="also write the JSON report to FILE")
     args = ap.parse_args()
 
-    ok, no = asyncio.run(classify(args.threshold_pct))
+    ok, no = asyncio.run(classify(args.threshold_pct, args.snapshot_only))
     stamped, skipped = [], []
     for row in ok:
         path = provider_file(row["provider"], row["model"])
@@ -143,6 +148,9 @@ def main() -> int:
 
     report = {"date": args.date, "applied": args.apply, "stale_total": len(ok) + len(no),
               "reconfirmable": len(ok), "stamped": stamped, "skipped": skipped, "left_stale": no}
+    if args.report:
+        with open(args.report, "w", encoding="utf-8") as fh:
+            json.dump(report, fh, indent=1, default=str)
     if args.json:
         print(json.dumps(report, indent=1, default=str))
         return 0

@@ -1,0 +1,181 @@
+{
+ "note": "Prices read on each provider's own pricing page, as input and output USD per 1M tokens. Entered by hand, only after reading the price on that page; never copy a price here from our own catalogue or the open list. When a price we serve stops matching, its link is not shown.",
+ "providers": {
+  "OpenAI": {
+   "url": "https://developers.openai.com/api/docs/pricing?latest-pricing-expanded=true",
+   "read_on": "2026-12-26",
+   "prices": {
+    "gpt-6.3-astra": [8, 40],
+    "gpt-6.2-sol": [2, 10],
+    "gpt-6.1-terra": [1, 5],
+    "gpt-6-luna": [0.1, 0.5],
+    "gpt-6.2-astra": [8, 40],
+    "gpt-6-astra": [10, 50],
+    "gpt-6.1-sol": [2, 10],
+    "gpt-6-sol": [2, 10],
+    "gpt-5.6-sol": [5, 30],
+    "gpt-5.6-terra": [2, 12],
+    "gpt-5.6-luna": [0.2, 1.2],
+    "gpt-5.5": [5, 30],
+    "gpt-5.4": [2.5, 15],
+    "gpt-5.4-mini": [0.75, 4.5],
+    "gpt-5.4-nano": [0.2, 1.25],
+    "gpt-5.2": [1.75, 14],
+    "gpt-5.1": [1.25, 10],
+    "gpt-4.1": [2, 8],
+    "gpt-4.1-mini": [0.4, 1.6],
+    "gpt-4o": [2.5, 10],
+    "gpt-4o-mini": [0.15, 0.6]
+   }
+  },
+  "Anthropic": {
+   "url": "https://platform.claude.com/docs/en/about-claude/pricing",
+   "read_on": "2026-12-26",
+   "note": "Claude Haiku 5.5 costs more above 100,000 input tokens; this is the lower rate.",
+   "prices": {
+    "claude-fable-5-2": [8, 40],
+    "claude-opus-5-6": [4, 20],
+    "claude-sonnet-5-6": [2, 10],
+    "claude-haiku-5-5": [0.1, 0.5],
+    "claude-mythos-5-2": [8, 40],
+    "claude-fable-5-1": [10, 50],
+    "claude-mythos-5-1": [10, 50],
+    "claude-fable-5": [10, 50],
+    "claude-mythos-5": [10, 50],
+    "claude-opus-5-5": [4, 20],
+    "claude-opus-5": [5, 25],
+    "claude-opus-4-8": [5, 25],
+    "claude-opus-4-7": [5, 25],
+    "claude-opus-4-6": [5, 25],
+    "claude-opus-4-5": [5, 25],
+    "claude-sonnet-5-5": [2, 10],
+    "claude-sonnet-5": [2, 10],
+    "claude-sonnet-4-6": [3, 15],
+    "claude-sonnet-4-5": [3, 15],
+    "claude-haiku-4-5": [1, 5],
+    "claude-haiku-4-5-20251001": [1, 5]
+   }
+  },
+  "Google": {
+   "url": "https://aistudio.google.com/docs/pricing",
+   "read_on": "2026-12-26",
+   "note": "Gemini 3.6 Flash and 3.8 Flash double in price on 2027-01-01, so their entries end with 2026.",
+   "until": {"gemini-3.8-flash": "2026-12-31", "gemini-3.6-flash": "2026-12-31"},
+   "prices": {
+    "gemini-4-carbon": [4, 20],
+    "gemini-4-neon": [3, 15],
+    "gemini-helium": [1.5, 7.5],
+    "gemini-4-hydrogen": [1.5, 7.5],
+    "gemini-3.8-flash": [0.75, 3.75],
+    "gemini-3.6-flash": [0.75, 3.75],
+    "gemini-3.1-pro-preview": [2, 12],
+    "gemini-3-flash-preview": [0.5, 3],
+    "gemini-3.5-flash-lite": [0.3, 2.5],
+    "gemini-3.1-flash-lite": [0.25, 1.5]
+   }
+  },
+  "Cohere": {
+   "url": "https://cohere.com/pricing",
+   "read_on": "2026-11-12",
+   "prices": {
+    "command-r-plus-08-2024": [2.5, 10]
+   }
+  },
+  "Mistral AI": {
+   "url": "https://docs.mistral.ai/inference/pricing",
+   "read_on": "2026-12-26",
+   "prices": {
+    "mistral-large-latest": [0.7, 2.1],
+    "mistral-small-latest": [0.15, 0.6]
+   }
+  },
+  "xAI": {
+   "url": "https://docs.grok.com/developers/pricing",
+   "read_on": "2026-12-26",
+   "prices": {
+    "grok-4.7": [2, 6],
+    "grok-4.6": [2, 6],
+    "grok-4.5": [2, 6],
+    "grok-4.3": [1.25, 2.5]
+   }
+  },
+  "DeepSeek": {
+   "url": "https://api-docs.deepseek.com/quick_start/pricing/",
+   "read_on": "2026-12-25",
+   "note": "Peak-hour price. The page charges half of it outside peak hours.",
+   "prices": {
+    "deepseek-flash": [0.3, 1.2],
+    "deepseek-v4-pro": [1.32, 3.96]
+   }
+  },
+  "AI21 Labs": {
+   "url": "https://www.ai21.com/pricing",
+   "read_on": "2026-12-25",
+   "note": "The page names Jamba Large and Jamba Mini without a version.",
+   "prices": {
+    "jamba-1.5-large": [2, 8],
+    "jamba-1.5-mini": [0.2, 0.4]
+   }
+  },
+  "Fireworks AI": {
+   "url": "https://docs.fireworks.ai/serverless/pricing",
+   "read_on": "2026-11-18",
+   "note": "These models are priced by size on the page: more than 16B parameters, or a mixture-of-experts model up to 56B.",
+   "prices": {
+    "accounts/fireworks/models/llama-v3p3-70b-instruct": [0.9, 0.9],
+    "accounts/fireworks/models/llama-v3p2-90b-vision-instruct": [0.9, 0.9],
+    "accounts/fireworks/models/llama-v3p1-70b-instruct": [0.9, 0.9],
+    "accounts/fireworks/models/qwen2p5-72b-instruct": [0.9, 0.9],
+    "accounts/fireworks/models/mixtral-8x7b-instruct": [0.5, 0.5]
+   }
+  },
+  "Amazon Bedrock": {
+   "url": "https://aws.amazon.com/bedrock/pricing/",
+   "read_on": "2026-12-26",
+   "prices": {
+    "meta.llama3-1-70b-instruct-v1:0": [0.72, 0.72],
+    "meta.llama3-1-8b-instruct-v1:0": [0.22, 0.22],
+    "mistral.mistral-small-2402-v1:0": [1, 3],
+    "cohere.command-r-plus-v1:0": [3, 15],
+    "cohere.command-r-v1:0": [0.5, 1.5],
+    "amazon.titan-text-premier-v1:0": [0.5, 1.5],
+    "amazon.titan-text-express-v1": [0.2, 0.6]
+   }
+  },
+  "Azure OpenAI": {
+   "url": "https://azure.microsoft.com/en-us/pricing/details/azure-openai/",
+   "read_on": "2026-12-26",
+   "note": "Prices for East US. Global deployment price for the three GPT-4o and o1 rows, standard price for the others. gpt-35-turbo is version 0125. The page gives one price per embedding model, used here as input and output.",
+   "prices": {
+    "gpt-4o": [2.5, 10],
+    "gpt-4o-mini": [0.15, 0.6],
+    "o1-mini": [1.1, 4.4],
+    "gpt-4-turbo": [11, 33],
+    "gpt-35-turbo": [0.55, 1.65],
+    "text-embedding-3-large": [0.143, 0.143],
+    "text-embedding-3-small": [0.022, 0.022]
+   }
+  },
+  "Groq": {
+   "url": "https://console.groq.com/docs/models",
+   "read_on": "2026-12-26",
+   "note": "qwen/qwen3.8-27b is a preview model there, which Groq says is not for production.",
+   "prices": {
+    "openai/gpt-oss-120b": [0.33, 0.71],
+    "openai/gpt-oss-20b": [0.17, 0.36],
+    "qwen/qwen3.8-27b": [0.8, 4]
+   }
+  },
+  "Cloudflare AI": {
+   "url": "https://developers.cloudflare.com/workers-ai/platform/pricing/",
+   "read_on": "2026-12-26",
+   "note": "The page rounds Llama 3.2 3B input to $0.051; $0.0509 is the unrounded price.",
+   "prices": {
+    "@cf/meta/llama-3.2-1b-instruct": [0.027, 0.201],
+    "@cf/meta/llama-3.2-3b-instruct": [0.0509, 0.335],
+    "@cf/deepseek-ai/deepseek-r1-distill-qwen-32b": [0.497, 4.881],
+    "@cf/mistral/mistral-7b-instruct-v0.1": [0.11, 0.19]
+   }
+  }
+ }
+}

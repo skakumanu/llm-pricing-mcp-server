@@ -1,6 +1,6 @@
 # Architecture — LLM Pricing MCP Server
 
-**Version**: v1.106.0 | **Last updated**: 2026-12-26
+**Version**: v1.112.0 | **Last updated**: 2026-12-26
 
 Canonical internals reference. Release history lives in `static/whats-new/`, not here.
 
@@ -12,7 +12,7 @@ FastAPI service that aggregates LLM pricing from 30 providers (600+ models) and 
 
 - **Deploy**: Fly.io app `llm-pricing-api` (shared-cpu-1x, 512 MB, volume at `/app/data`)
 - **CI/CD**: test → lint → OSV → bandit → gitleaks → Fly deploy (see [CI/CD](#cicd-pipeline))
-- **Price integrity**: drifted prices are withheld per request; weekly `price-audit.yml` PRs re-date, retire and pick up registry models
+- **Price integrity**: drifted prices are withheld per request; one weekly `price-audit.yml` PR re-dates, retires and picks up registry models
 - **Dispatch gateway**: `POST /v1/chat/completions` + `dispatch` object executes the best eligible model on the caller's own provider key
 - **Local currency**: 13 currencies, additive `local_*` fields; pricing data itself stays USD
 - **Dev tooling (not deployed)**: `/release-feature` phase-agent pipeline (see `CLAUDE.md`); `scripts/audit_repo.py` customer-run cost auditor
@@ -85,6 +85,7 @@ src/
     model_names.py          matches a maker's model name through host prefixes, dates and revisions
     recommendation_cache.py ~5 min decision cache + hit/miss stats
     speed_measurements.py   measured speeds from data/speed_measurements.json; older than 35 days counts as an estimate again
+    price_pages.py          links a price to the provider's own page while it is the price read there (data/price_pages.json)
     task_costs.py           published cost of one attempt at a task by effort level, from data/task_costs.json; shown, never ranks
     benchmark_service.py    quality scores from data/quality_scores.json (Epoch Capabilities Index / 2), each with its source
     task_profiles.py, portfolio_optimizer.py, token_counter.py, session_recommendation.py, quality_tradeoff_caveat.py
@@ -98,7 +99,8 @@ src/
     dispatch_executors.py   9 executable providers, 3 httpx wire families, one error table
     dispatch_receipts.py    metadata-only receipts table + org-scoped export
     provider_key_store.py   encrypted per-org provider keys; CompositeKeyResolver
-    rate_limiter.py         the one sliding-window store, shared by HTTP and MCP dispatch
+    rate_limiter.py         the one sliding-window count for HTTP and MCP dispatch, kept for all worker processes in
+                            a memory-backed file (`RATE_LIMIT_SHARED_PATH`, set by entrypoint.sh, v1.107.1)
     billing_service.py      customers table (+ billing_status / past_due_since / first_paid_at; service keys stored as
                             SHA-256 hash + 8-char prefix, in-place migration), stripe_events dedup, key rotation,
                             deleted_accounts + billing_meta (suppression marker), cancel_stripe_subscription(),
@@ -147,6 +149,7 @@ data/
   ip_countries.bin.xz         country of every address range, public domain (monthly refresh PR)
   quality_scores.json         Epoch Capabilities Index per model, CC BY 4.0 (weekly refresh PR)
   speed_measurements.json     speeds from our own test, empty until it is switched on (speed-test.yml PR)
+  price_pages.json            prices read on each provider's own page, entered by hand with the date
   task_costs.json             published test results, entered by hand from the page they cite
   registry_models/<slug>.json registry-sourced models per provider (written only by pickup script)
 scripts/                    weekly audit scripts, validate_price_snapshot.py, sync_nav.py, sync_faq.py,
@@ -191,7 +194,7 @@ Checked in this order:
 | 4. Anonymous, rate-limited | `/agent/chat*`, `/support/chat`, `/support/escalations/status`, `/billing/signup`, POST `/pricing/alerts`, `/pricing/alerts/self/*`, `/cost-estimate*` | Per-IP limit + body cap; a customer key on `/cost-estimate*` and `/support/*` gets its tier limit (the support handlers resolve identity themselves via `_resolve_mcp_caller`) |
 | 5. Service key | everything else (incl. `/billing/me`, `/billing/key/rotate`, `/billing/account/export`, `/billing/account/delete`) | Billing customer key (tier from DB) or global key; 401 otherwise |
 
-- Rate limit: 60 s sliding window per bucket (customer id, else `ip:tier`); free / pro / enterprise = 30 / 120 / 600 req/min. The tier is the **effective** tier (`billing_service.effective_tier`): a `past_due` customer past `BILLING_PAST_DUE_GRACE_DAYS` is served as free.
+- Rate limit: 60 s sliding window per bucket (customer id, else `ip:tier`), one count per machine, in memory only (`/dev/shm`). While that file cannot be used, each worker process counts for itself, logs a warning and tries again after 5 s; free / pro / enterprise = 30 / 120 / 600 req/min. The tier is the **effective** tier (`billing_service.effective_tier`): a `past_due` customer past `BILLING_PAST_DUE_GRACE_DAYS` is served as free.
 - `X-Api-Key-Tier` is honoured only alongside a valid global key.
 - Handlers that need an org (`/dispatch/*`, dispatch mode) also require `request.state.customer`; the global key gets 403 there.
 
@@ -199,16 +202,18 @@ Checked in this order:
 - Each of 30 LLM providers implements `BasePricingProvider.fetch_pricing_data()`; `get_pricing_with_status()` adds registry entries and live sync.
 - **Registry-sourced entries**: `data/registry_models/<slug>.json` merged at fetch time; curated `STATIC_PRICING` wins a name collision.
 - Every `PricingMetrics` carries `price_source_kind` (`provider` | `registry`) and `registry_key`.
+- `price_page_url` and `price_page_read_on` are set only while the served price equals the one read on the provider's own page. `provider` alone is weaker: a weekly job re-dates such prices when the registry agrees, without reading the page.
 - **Live model sync**: `/v1/models` per provider (6 h cache) drops delisted models; falls back to the static list. Enabled for 12 providers.
 - New provider = new `*_pricing.py` + one `PROVIDER_SERVICES` entry (+ `PROVIDER_FILTER_ALIASES`). `PROVIDER_COUNT` derives from the list; docs must agree (`tests/test_new_providers.py`).
 
 ### Price oracle and data quality
-- Fills gaps from the reference registry; withholds a price that drifts >5% on input or output.
+- Fills gaps from the reference registry; withholds a price that drifts >5% on input or output, unless `data/price_pages.json` has it as read on the provider's own page in the last 90 days.
 - Withholds a model once its registry deprecation date passes (`retired_on`).
 - `get_data_quality` splits `confirmed_models` into `provider_confirmed` + `registry_sourced`; registry prices are never counted as provider-confirmed.
 
 ### MCP transports
 - **STDIO** (`mcp/server.py`) and **HTTP** (`POST /mcp`): JSON-RPC 2.0, protocol `2024-11-05`, 32 tools.
+- **Short list (v1.108.0):** `POST /mcp?tools=short` (or `LLM_PRICING_TOOLS=short` on STDIO) lists only `SHORT_LIST_TOOLS` (`mcp/tools/tool_manager.py`) and adds `instructions` to `initialize`. It is a display setting, not access control: `tools/call` is unchanged. Without it every tool is listed, so existing setups see no difference; the setup pages hand new users the short address.
 - **npx bridge** (`npm/llm-pricing-mcp`): forwards stdin lines to `POST /mcp`; optional `LLM_PRICING_API_KEY` → `x-api-key`. No tool logic of its own. `llm-pricing-mcp pick` (`bin/pick.js`, npm 1.2.0) answers in the terminal instead: it reads the public `GET /performance` without a key and compares there. Plain words after `pick` are read locally (`bin/words.js`, npm 1.3.0) and never sent. `pick 3d` (npm 1.4.0) links to public 3D boards and lists prices; it copies no board result and picks no model. Other work starts with quality or cost by a stated rule of thumb. `llm-pricing-mcp ask` (`bin/ask.js`, npm 1.5.0) sends the question to `POST /agent/chat`, without the service key, and says so first.
 - **Client inference (v1.85.0):** hosted `initialize` returns an `Mcp-Session-Id` header and remembers only `clientInfo.name` (in-memory, bounded, 24 h TTL, lost on restart; an unknown or missing session is never rejected). A `tools/call` that echoes it lets `recommend_model` / `optimize_workload` / `compare_costs` infer the client when `client` is omitted; STDIO keeps the name for the process. Precedence: explicit `client` > `ide_context` > handshake > none.
 - `ToolManager.execute_tool(name, args, caller)`; only HTTP `/mcp` resolves a caller, and only for non-PUBLIC tools. The resolved customer caller carries the *effective* tier.
@@ -229,7 +234,7 @@ Checked in this order:
 message → react_loop (think → tool → observe; system_prompt per agent) → llm_backend (Anthropic | OpenAI, AGENT_LLM_PROVIDER;
         LLMResponse.usage summed into LoopResult.usage) → conversation store (SQLite if CONVERSATION_DB_PATH, else memory)
 ```
-- **PricingAgent** (`/agent/chat*`, `ask_agent`): anonymous, pricing-scoped, SSE streaming. `agent/tools.py` binds 27 of the 32 MCP tools; excludes `ask_agent`, `support_chat`, `get_telemetry`, `get_cache_stats`, `dispatch`. Org-scoped and operator-only tools refuse at runtime. Messages pass through `redact_for_model()` before the model and `redact_for_storage()` before the store (`src/services/secret_text.py`, v1.99.3): known key shapes, labelled keys and passwords, and long random strings become `[redacted]`; an `alert_token` and the path of a web address reach the model for that turn only. Daily limits per caller and in total come first (`chat_budget.py`, v1.105.0). Pricing and support conversations are separate; `sup-` ids belong to the support chat (v1.99.2). No key is needed; with a customer's key the conversation, and a price alert registered in it, are linked to that org, and only that key continues it (v1.99.5). The key changes nothing else: the other tools still run as anonymous.
+- **PricingAgent** (`/agent/chat*`, `ask_agent`): anonymous, pricing-scoped, SSE streaming. `agent/tools.py` binds 27 of the 32 MCP tools; excludes `ask_agent`, `support_chat`, `get_telemetry`, `get_cache_stats`, `dispatch`. Org-scoped and operator-only tools refuse at runtime. Messages pass through `redact_for_model()` before the model and `redact_for_storage()` before the store (`src/services/secret_text.py`, v1.99.3): known key shapes, labelled keys and passwords, and long random strings become `[redacted]`; an `alert_token` and the path of a web address reach the model for that turn only. Daily limits per caller and in total come first (`chat_budget.py`, v1.105.0). When a question asks for a model for work that no published test covers, the server adds a sentence that says so (`agent/coverage_note.py`, v1.112.0). Pricing and support conversations are separate; `sup-` ids belong to the support chat (v1.99.2). No key is needed; with a customer's key the conversation, and a price alert registered in it, are linked to that org, and only that key continues it (v1.99.5). The key changes nothing else: the other tools still run as anonymous.
 - **SupportAgent** (v1.84.0, `agent/support_agent.py`; `POST /support/chat`, `support_chat`): sibling sharing the LLM backend and conversation store, own `SUPPORT_SYSTEM_PROMPT`, RAG over `SUPPORT_DOCS` (`FAQ.md`, `MCP_QUICK_START.md`, `CLAUDE_INTEGRATION.md`) only. Turn pipeline: server-minted `sup-<uuid4>` conversation id (400 if malformed) → `_sanitize_input` → `redact_secrets` (shared with the pricing chat, v1.99.3) + `redact_support_text` (keys, Stripe ids, alert tokens, 32+ char tokens → `[redacted]`; emails kept in the operator-only store) → `is_instruction_like` flag (advisory) → `support_enabled` → orchestrator store present (else fallback `ledger_unavailable`) → per-caller daily cap (`support_budget.py`) + `OrchestratorService.budget_gate('support_triage')` (else fallback `spend_cap`) → ReAct with per-request tools (`agent/support_tools.py`: `faq_search`, `get_plan_catalog`, public `get_all_pricing` / `estimate_cost` / `get_data_quality`, `get_my_account`, `escalate_to_owner`, `check_escalation`; the caller is baked in, no tool takes an org/customer/email argument) → cost from usage × catalogue price → `record_agent_spend` → redacted reply stored → `support.answer` action record. The deterministic fallback still escalates an explicit "talk to a human" / security report.
 - Identity: HTTP `_resolve_mcp_caller(request)`; MCP via ToolManager; the agent never reads `request.state`.
 
@@ -261,6 +266,7 @@ message → react_loop (think → tool → observe; system_prompt per agent) →
 - One dependency, `resolve_request_locale`: currency query > `X-Currency` > country query > `X-Country` > platform geo header > the country listed for the IP > USD.
 - Unsupported explicit currency → 400 `unsupported_currency`.
 - Conversion runs on per-request `model_copy()`s; `local_*` fields are omitted when nothing is stated or detected.
+- `get_all_pricing` (v1.109.0): `detail="short"` (default) groups every model's input and output price per 1M tokens by provider in one answer; `detail="full"` is the earlier answer with every field. `provider` and `model_contains` narrow either. The pricing agent asks for `full` and builds its own compact rows.
 - MCP tools take explicit `currency`/`country` only (no detection).
 - Responses send `Vary` on the locale headers; a detected locale is `Cache-Control: private`.
 - Rates: `data/exchange_rates.json`, read-only at request time, flagged stale after 7 days.
@@ -370,7 +376,7 @@ Pages: `/` (landing), `/chat` (Pricing | Support toggle; the optional service ke
 - All `.db` files are gitignored and live on the Fly volume (`/app/data`). `billing.db`, `pricing_history.db`, `orchestrator.db` and `conversations.db` are replicated continuously to S3-compatible storage by Litestream (v1.86.0; `litestream.yml`, restore in `docs/DEPLOYMENT.md`); `scripts/check_replication.py` fails the build if a new `*_db_path` database is not on the volume and in `litestream.yml`. The mount hides the image's
   `data/` tree, so the registry snapshot, registry-sourced model files and exchange-rate table are read
   from the Dockerfile's copy under `/app/vendored` (`PRICE_SNAPSHOT_PATH`, `REGISTRY_MODELS_DIR`,
-  `EXCHANGE_RATES_PATH`, `QUALITY_SCORES_PATH`, `SPEED_MEASUREMENTS_PATH`, `TASK_COSTS_PATH`, `IP_COUNTRIES_PATH`; startup logs the registry-sourced model count, v1.84.1).
+  `EXCHANGE_RATES_PATH`, `QUALITY_SCORES_PATH`, `SPEED_MEASUREMENTS_PATH`, `TASK_COSTS_PATH`, `PRICE_PAGES_PATH`, `IP_COUNTRIES_PATH`; startup logs the registry-sourced model count, v1.84.1).
 - Never stored anywhere: prompts/completions, provider keys in plaintext, IPs, request headers.
 
 ---
@@ -452,7 +458,7 @@ weekly → .github/dependabot.yml opens grouped minor+patch PRs for pip and gith
 push to master → sync-develop.yml opens a ci/sync-develop-* PR if develop lags
 push to master touching npm/llm-pricing-mcp/** → npm-publish.yml
 push to master touching server.json            → mcp-registry-publish.yml
-weekly → price-audit.yml (human-merged PRs) → report-run posts one schedule event to the orchestrator
+weekly → price-audit.yml (one human-merged PR) → report-run posts one schedule event to the orchestrator
 monthly (the 3rd) → refresh-ip-countries.yml (human-merged PR)
 weekly (Mon 07:00 UTC) → compliance-audit.yml: repo-checks job → report-run posts one `compliance-audit.requested` schedule event
 issues labeled · PR opened (same repo, develop) · push master · workflow_dispatch(run_id)
@@ -461,16 +467,18 @@ issues labeled · PR opened (same repo, develop) · push master · workflow_disp
 
 `orchestrator-intake.yml` runs with `contents: read`; only its `execute` job has `issues: write`. It uses `GITHUB_TOKEN` (no PAT), picks fields with `jq` from the event payload (never `${{ github.event.* }}` text in a script), guards PRs to the same repo, and exits 0 with a step-summary line when `ORCHESTRATOR_INTAKE_KEY` is absent. Pinned by `tests/test_orchestrator_intake_workflow.py`. `compliance-audit.yml` (v1.88.0) is `contents: read` throughout, uses no PAT, builds its payload with `jq` from fixed fields (`repo_checks`, `repo_version`, `sha`) and exits 0 when the intake key is absent; pinned by `tests/test_compliance_audit_workflow.py`.
 
-| Weekly job (`price-audit.yml`) | Does |
+`price-audit.yml` runs `scripts/weekly_price_update.py`: the parts below run in this order on one branch, a failing part is undone and named, the full test suite runs on the result, and one PR opens with the prices that need a person's judgment on top. Pinned by `tests/test_weekly_price_update.py`.
+
+| Weekly part | Does |
 |---|---|
-| drift audit | `check_price_drift` report; issue when prices are withheld |
-| snapshot refresh | new registry snapshot, gated by `validate_price_snapshot.py` (CI doesn't run on bot PRs) |
-| `reconfirm_stale_prices.py` | re-dates curated prices the registry still matches |
+| registry copy | new registry snapshot, gated by `validate_price_snapshot.py`; the next three parts wait a week when it is refused |
 | `retire_models.py` | deletes models ≥30 days past registry deprecation |
 | `pickup_registry_models.py` | adds/re-syncs registry-sourced models (five hosts, Anthropic, Google); never edits `*_pricing.py` |
-| `check_newest_models.py` | read-only; fails the run when Anthropic's or Google's newest model is not listed, warns for OpenAI and xAI and for who-can-use-it entries older than 90 days |
+| `reconfirm_stale_prices.py` | re-dates curated prices the registry still matches |
 | `refresh_exchange_rates.py` | refreshes `exchange_rates.json`; any failed check leaves it untouched |
 | `refresh_quality_scores.py` | refreshes `quality_scores.json` from Epoch AI; any failed check leaves it untouched |
+| judgment list | `check_price_drift` findings, registry prices that moved 50% or more, prices newly over 90 days old, retirements to do by hand; also one comment a week on the `price-drift` issue |
+| `check_newest_models.py` | read-only, on the finished update; fails the run when Anthropic's or Google's newest model is not listed, warns for OpenAI and xAI and for who-can-use-it entries older than 90 days |
 
 ### npm publishing (`npm-publish.yml`)
 - Trusted Publishing via OIDC (`id-token: write`); no token secret exists.

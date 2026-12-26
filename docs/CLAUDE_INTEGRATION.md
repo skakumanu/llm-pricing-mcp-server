@@ -13,9 +13,10 @@
 
 ## A. Connector (recommended)
 
-- Open **Settings → Connectors → Add custom connector** and paste `https://llm-pricing-api.fly.dev/mcp`.
+- Open **Settings → Connectors → Add custom connector** and paste `https://llm-pricing-api.fly.dev/mcp?tools=short`.
+- That address shows your assistant the 8 main tools. For all 32 (price history, alerts, usage and more), leave out `?tools=short`.
 - Remote servers go here only. A `url` entry in `claude_desktop_config.json` is ignored; that file only launches local commands.
-- The 19 public tools work immediately, and `support_chat` answers general support questions (with no key it cannot describe your account).
+- On the full address the 19 public tools work immediately, and `support_chat` answers general support questions (with no key it cannot describe your account).
 
 ## B. npx bridge (to pass your service key)
 
@@ -71,6 +72,8 @@ Add to `claude_desktop_config.json` (Settings → Developer → Edit Config), th
 - Recognised clients and the full override order: [MCP_QUICK_START.md § Client-aware recommendations](MCP_QUICK_START.md#client-aware-recommendations).
 
 ## Example prompts
+
+The last two need the [full address](MCP_QUICK_START.md#short-list-or-every-tool).
 
 - *"Cheapest model under $2/1M tokens for summarization?"*
 - *"Compare Claude Sonnet, GPT-4o and Gemini 2.5 Pro for 5k input, 2k output tokens."*

@@ -130,7 +130,7 @@ The summary stays empty until your tool or script reports its calls. Nothing is 
 
 It offers **32 MCP tools**, a REST API and browser UIs over pricing data from **30 LLM providers**.
 
-- **Prices that show their source**: each price is marked `provider` (confirmed with the provider) or `registry` (taken from [LiteLLM's open price list](https://github.com/BerriAI/litellm)). A `provider` price is withheld when that list has the same model at a price more than 5% away. See the [live counts](https://llm-pricing-api.fly.dev/data-quality).
+- **Prices that show their source**: each price is marked `provider` (confirmed with the provider) or `registry` (taken from [LiteLLM's open price list](https://github.com/BerriAI/litellm)). A `provider` price is withheld when that list has the same model at a price more than 5% away, unless we read it on the provider's own page in the last 90 days. See the [live counts](https://llm-pricing-api.fly.dev/data-quality).
 - **Routes, not just quotes**: picks a model by cost *and* quality for your task.
 - **Executes**: the dispatch gateway runs the best eligible model on your own provider keys.
 - **Tracks real spend**: records usage, analyzes sessions, fires budget alerts.
@@ -147,9 +147,10 @@ It offers **32 MCP tools**, a REST API and browser UIs over pricing data from **
 **Claude Desktop (remote, no install)**: open **Settings → Connectors → Add custom connector** and paste:
 
 ```
-https://llm-pricing-api.fly.dev/mcp
+https://llm-pricing-api.fly.dev/mcp?tools=short
 ```
 
+- That address shows your assistant the 8 main tools. For all 32 (price history, alerts, usage and more), leave out `?tools=short`.
 - Claude Desktop ignores a `url` entry in `claude_desktop_config.json`; that file only launches local commands.
 - A connector sends no custom headers. For tools that need your service key, use the npx bridge below.
 
@@ -182,6 +183,8 @@ uvicorn src.main:app --reload --port 8000   # REST + POST /mcp; STDIO server: py
 ## MCP tools
 
 All 32 tools are listed over `POST /mcp` and STDIO. MCP protocol version `2024-11-05`.
+
+Assistants choose better from a short list, so `POST /mcp?tools=short` lists only the 8 main tools: `recommend_model`, `compare_costs`, `estimate_cost`, `predict_cost`, `optimize_workload`, `get_all_pricing`, `get_pricing_trends` and `get_ide_pricing`. The setup instructions use that address. Existing setups on the plain address keep all 32. For the local STDIO server, set `LLM_PRICING_TOOLS=short`.
 
 | Group | Tools |
 |---|---|
@@ -231,7 +234,8 @@ The chat agent binds 27 of the 32 MCP tools (all except `ask_agent`, `support_ch
 ### Data quality
 - `GET /data-quality` gives one trust score, `confirmed_pct`, plus counts of drift-withheld, never-priced and stale models.
 - Every price carries `price_source_kind`: `provider` (confirmed with the provider) or `registry` (taken from LiteLLM's open price list and not confirmed with the provider). `provider_confirmed` and `registry_sourced` count each kind.
-- The drift check compares prices with that same list, so it can catch a wrong `provider` price for a model on the list, but not a mistake in the list. `check_price_drift` gives per-model detail.
+- `price_page_url` links a price to the provider's own pricing page, with `price_page_read_on`, the day we read it there. A price without them has not been seen on such a page.
+- The drift check compares prices with that same list, so it can catch a wrong `provider` price for a model on the list, but not a mistake in the list. A price read on the provider's own page in the last 90 days is kept when the list disagrees. `check_price_drift` gives per-model detail.
 
 ### Quality scores
 - `quality_score` (0-100) is half a model's Epoch Capabilities Index, which Epoch AI fits from more than 50 public benchmarks. GPT-5 is 75. `quality_source` names the result and its date; a model the index doesn't cover has no score.
@@ -337,7 +341,7 @@ Full list: `src/config/settings.py`. Production settings: [docs/DEPLOYMENT.md](d
 pytest tests/ -q
 ```
 
-- 4715 passing tests, CI/CD on every PR (test → lint → bandit → OSV → gitleaks → deploy); CodeQL and Dependabot run as additional scanners
+- 4834 passing tests, CI/CD on every PR (test → lint → bandit → OSV → gitleaks → deploy); CodeQL and Dependabot run as additional scanners
 - Git Flow: `feature/*` → `develop` → `master`. See [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md).
 - Internals, services, data stores and CI: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 - Deploys to Fly.io from `master` when all CI gates pass: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).

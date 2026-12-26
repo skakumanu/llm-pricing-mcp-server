@@ -16,6 +16,7 @@ import asyncio
 import json
 import re
 import sys
+from datetime import UTC, datetime
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
@@ -97,12 +98,15 @@ def snapshot_raw():
 
 
 def _registry_chat_count(raw, provider):
+    """Models the provider still sells: the pickup never adds a retired one, and the weekly update removes them."""
     aliases = _aliases_for(provider)
+    today = datetime.now(UTC).date().isoformat()
     return sum(
         1 for v in raw.values()
         if isinstance(v, dict) and str(v.get("litellm_provider", "")).lower() in aliases
         and v.get("mode") in (None, "chat")
         and v.get("input_cost_per_token") is not None and v.get("output_cost_per_token") is not None
+        and not (v.get("deprecation_date") and v["deprecation_date"] <= today)
     )
 
 
@@ -171,13 +175,14 @@ class TestHandConfirmedCore:
         assert len(confirmed) >= 5
 
     @pytest.mark.parametrize("provider", HAND_CONFIRMED_REQUIRED)
-    def test_core_has_at_least_five_entries_each_citing_its_registry_key(self, catalogue, aggregator, provider):
+    def test_every_core_entry_cites_its_registry_key(self, catalogue, aggregator, provider):
         """Until the rate cards are verified the core is registry-labelled: the
-        shortfall is visible per entry, never faked as provider-confirmed."""
+        shortfall is visible per entry, never faked as provider-confirmed. The core
+        started at five entries or more and shrinks as the provider retires models."""
         svc = next(s for s in (getattr(aggregator, attr) for attr, _ in pa.PROVIDER_SERVICES)
                    if s.provider_name == provider)
         core = svc.STATIC_PRICING
-        assert len(core) >= 5
+        assert core
         for name, info in core.items():
             if info.get("price_source_kind") == "registry":
                 assert info.get("registry_key"), f"{provider}/{name} registry-labelled without a key"
@@ -206,7 +211,7 @@ class TestCoverage:
     @pytest.mark.parametrize("provider", NEW_PROVIDERS)
     def test_catalogue_is_at_least_80pct_of_registry_chat_count(self, catalogue, snapshot_raw, provider):
         models, _ = catalogue
-        ours = sum(1 for m in models if m.provider == provider)
+        ours = sum(1 for m in models if m.provider == provider and not getattr(m, "retired_on", None))
         theirs = _registry_chat_count(snapshot_raw, provider)
         assert theirs > 0
         assert ours >= 0.8 * theirs, f"{provider}: {ours} listed vs {theirs} in the registry"
@@ -268,10 +273,11 @@ class TestProvenanceContract:
 
     def test_data_quality_not_regressed_against_pre_change_baseline(self, catalogue, snapshot_oracle):
         """AC13. Baseline measured against the same snapshot before this change:
-        confirmed_pct 95.5, withheld_for_drift 2, never_priced 5, registry_coverage 54.1."""
+        confirmed_pct 95.5, withheld_for_drift 2, never_priced 5, registry_coverage 54.1.
+        Retired models are left out of the share: their number grows with the calendar, not with a change."""
         models, _ = catalogue
         r = compute_data_quality_report(models, snapshot_oracle)
-        assert r.confirmed_pct >= 95.5
+        assert r.confirmed_models / (r.total_models - r.retired_listed) * 100 >= 95.5
         assert r.withheld_for_drift <= 2
         assert r.never_priced <= 5
         assert r.registry_coverage_pct >= 54.1

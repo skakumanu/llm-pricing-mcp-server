@@ -130,14 +130,11 @@ class TestPriceAuditReportRun:
         wf = yaml.safe_load(audit)
         jobs = wf["jobs"]
         report = jobs["report-run"]
-        others = sorted(j for j in jobs if j != "report-run")
-        assert sorted(report["needs"]) == others
+        assert set(jobs) == {"weekly-update", "report-run"}
+        assert report["needs"] == ["weekly-update"]
         assert report["if"] == "always()"
         assert report["permissions"] == {"contents": "read"}
-        # Every other job's result is forwarded.
+        # The result of every part is forwarded, and the job's own in case it stopped early.
         text = str(report["steps"])
-        for job in others:
-            assert f"needs.{job}.result" in text
-        # Seven jobs that end in human-merged PRs or an issue, plus the read-only
-        # newest-models check (v1.92.0).
-        assert len(others) == 8 and {"newest-models", "refresh-quality-scores"} <= set(others)
+        assert "needs.weekly-update.outputs.jobs" in text and "needs.weekly-update.result" in text
+        assert jobs["weekly-update"]["outputs"] == {"jobs": "${{ steps.build.outputs.jobs }}"}
