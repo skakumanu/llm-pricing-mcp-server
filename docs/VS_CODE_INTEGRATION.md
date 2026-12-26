@@ -16,13 +16,14 @@ Point any client at the hosted server; no install. Tools and access levels: [too
 Copilot:
 
 ```json
-{ "servers": { "llm-pricing": { "type": "http", "url": "https://llm-pricing-api.fly.dev/mcp" } } }
+{ "servers": { "llm-pricing": { "type": "http", "url": "https://llm-pricing-api.fly.dev/mcp?tools=short" } } }
 ```
 
 - Cline and Continue use the same entry under `mcpServers`, without `type`.
 - **Copilot**: open Chat, switch to **Agent**, click the tools icon, enable **llm-pricing**.
 - **Cline**: run **Cline: Reload MCP Servers**. **Continue**: restart VS Code.
-- To send a service key, add an `x-api-key` header, or use the [npx bridge](MCP_QUICK_START.md#npx-bridge-stdio-no-clone).
+- This shows the 8 main tools. Leave out `?tools=short` for all 32.
+- To send a service key, use the address without `?tools=short` and add an `x-api-key` header, or use the [npx bridge](MCP_QUICK_START.md#npx-bridge-stdio-no-clone).
 
 ## Develop the server
 

@@ -207,6 +207,9 @@ class GetAllPricingTool:
             "price_confirmed": pricing.price_confirmed,
             "price_source_kind": pricing.price_source_kind,
             "registry_key": pricing.registry_key,
+            # The provider's own page this price was read on; absent when we have not seen it there
+            **({"price_page_url": pricing.price_page_url, "price_page_read_on": pricing.price_page_read_on}
+               if pricing.price_page_url else {}),
         }
 
     @staticmethod
