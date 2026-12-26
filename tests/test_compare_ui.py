@@ -1,4 +1,7 @@
 """Tests for the /compare static UI endpoint."""
+import json
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -129,3 +132,52 @@ class TestCompareUIMount:
         """Browser-default blue is nearly unreadable on the dark cards."""
         content = (project_root / "static" / "compare" / "index.html").read_text(encoding="utf-8")
         assert ".cost-label a { color: var(--accent2); }" in content
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
+class TestCompareSearch:
+    """The page's own findModels(), run in node: what typing into a model box finds."""
+
+    MODELS = [
+        ("Azure OpenAI", "gpt-6.2-sol"), ("Databricks", "system.ai.claude-sonnet-5-6"), ("Groq", "llama-3.1-70b"),
+        ("Anthropic", "claude-sonnet-5"), ("Anthropic", "claude-sonnet-5-6"), ("OpenAI", "gpt-4o-256k"),
+        ("OpenAI", "gpt-6.2-sol"),
+    ]
+
+    def search(self, *queries):
+        page = (project_root / "static" / "compare" / "index.html").read_text(encoding="utf-8")
+        code = page[page.index("function dashed("):page.index("function showChoice(")]
+        models = json.dumps([{"provider": p, "model_name": n} for p, n in self.MODELS])
+        script = (f"const _allModels = {models};\n{code}\n"
+                  f"console.log(JSON.stringify({json.dumps(queries)}.map(q => findModels(q)"
+                  ".map(m => [m.provider, m.model_name]))))")
+        run = subprocess.run(["node", "-"], input=script, capture_output=True, text=True, encoding="utf-8", timeout=30)
+        assert run.returncode == 0, run.stderr
+        return [[tuple(m) for m in found] for found in json.loads(run.stdout)]
+
+    def test_spaces_dots_and_capitals_do_not_matter_and_the_closest_name_is_first(self):
+        expected = [("Anthropic", "claude-sonnet-5-6"), ("Databricks", "system.ai.claude-sonnet-5-6")]
+        assert self.search("sonnet 5.6", "Claude Sonnet 5.6", "sonnet-5-6") == [expected] * 3
+
+    def test_the_same_model_is_listed_once_per_provider(self):
+        both, one = self.search("gpt6.2", "azure sol")
+        assert both == [("Azure OpenAI", "gpt-6.2-sol"), ("OpenAI", "gpt-6.2-sol")]
+        assert one == [("Azure OpenAI", "gpt-6.2-sol")]
+
+    def test_a_provider_name_lists_its_own_models_first(self):
+        groq, openai = self.search("groq", "openai")
+        assert groq == [("Groq", "llama-3.1-70b")]
+        assert [p for p, _ in openai] == ["OpenAI", "OpenAI", "Azure OpenAI"]
+
+    def test_a_version_number_does_not_match_inside_another_number(self):
+        assert ("OpenAI", "gpt-4o-256k") not in self.search("5.6")[0]
+
+    def test_empty_text_lists_everything_and_nonsense_lists_nothing(self):
+        assert [len(found) for found in self.search("", "  ", "zzz", "??")] == [len(self.MODELS)] * 2 + [0, 0]
+
+
+def test_compare_search_boxes_are_labelled_for_screen_readers():
+    page = (project_root / "static" / "compare" / "index.html").read_text(encoding="utf-8")
+    for part in ('<label for="sel-${i}">', 'role="combobox"', 'role="listbox"', 'aria-controls="list-${i}"',
+                 '"aria-activedescendant"', 'id="search-status" role="status"'):
+        assert part in page, part
