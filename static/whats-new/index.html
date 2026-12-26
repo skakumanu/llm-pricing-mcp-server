@@ -180,6 +180,68 @@
     </div>
   </div>
 
+  <!-- v1.109.0 -->
+  <div class="release">
+    <div class="release-dot"></div>
+    <div class="release-header">
+      <span class="version-badge">v1.109.0</span>
+      <span class="release-date">Dec 26, 2026</span>
+      <span class="release-tag tag-feature">Feature</span>
+    </div>
+    <div class="release-body">
+      <div class="release-title">AI assistants can read the whole price list</div>
+      <div class="section-label">Changed</div>
+      <ul class="change-list">
+        <li><code>get_all_pricing</code> now answers with a short list: every model's input and output price, grouped by provider. The full answer had grown to about 800,000 characters, more than assistants such as Claude Code accept, and the short one is about 32,000</li>
+        <li>If your program reads every field from this tool, pass <code>detail: "full"</code>. It returns the same fields as before. <code>GET /pricing</code> has not changed</li>
+      </ul>
+      <div class="section-label">Added</div>
+      <ul class="change-list">
+        <li><code>provider</code> and <code>model_contains</code> narrow either answer, so an assistant can get every detail for the models it needs</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- v1.108.0 -->
+  <div class="release">
+    <div class="release-dot"></div>
+    <div class="release-header">
+      <span class="version-badge">v1.108.0</span>
+      <span class="release-date">Dec 26, 2026</span>
+      <span class="release-tag tag-feature">Feature</span>
+    </div>
+    <div class="release-body">
+      <div class="release-title">A short tool list for AI assistants</div>
+      <div class="section-label">Added</div>
+      <ul class="change-list">
+        <li>Connect to <code>/mcp?tools=short</code> and your assistant sees the 8 main tools for choosing a model and working out its cost, instead of all 32. For the local server, set <code>LLM_PRICING_TOOLS=short</code></li>
+        <li>The <a href="/mcp-setup">setup page</a> now gives new users that address. To see every tool, leave out <code>?tools=short</code></li>
+      </ul>
+      <div class="section-label">Unchanged</div>
+      <ul class="change-list">
+        <li>Setups that already use <code>/mcp</code> keep all 32 tools, and every tool still runs by name on both addresses</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- v1.107.1 -->
+  <div class="release">
+    <div class="release-dot"></div>
+    <div class="release-header">
+      <span class="version-badge">v1.107.1</span>
+      <span class="release-date">Dec 26, 2026</span>
+      <span class="release-tag tag-fix">Fix</span>
+    </div>
+    <div class="release-body">
+      <div class="release-title">Requests per minute are counted in one place</div>
+      <div class="section-label">Changed</div>
+      <ul class="change-list">
+        <li>The whole server now keeps one count of each caller's requests per minute. The limits of the plans stay as they are, and past the limit the answer is still 429</li>
+        <li>The count is kept in memory only, like before, and is gone after a restart</li>
+      </ul>
+    </div>
+  </div>
+
   <!-- v1.107.0 -->
   <div class="release">
     <div class="release-dot"></div>

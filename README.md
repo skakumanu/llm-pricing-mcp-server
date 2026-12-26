@@ -147,9 +147,10 @@ It offers **32 MCP tools**, a REST API and browser UIs over pricing data from **
 **Claude Desktop (remote, no install)**: open **Settings → Connectors → Add custom connector** and paste:
 
 ```
-https://llm-pricing-api.fly.dev/mcp
+https://llm-pricing-api.fly.dev/mcp?tools=short
 ```
 
+- That address shows your assistant the 8 main tools. For all 32 (price history, alerts, usage and more), leave out `?tools=short`.
 - Claude Desktop ignores a `url` entry in `claude_desktop_config.json`; that file only launches local commands.
 - A connector sends no custom headers. For tools that need your service key, use the npx bridge below.
 
@@ -182,6 +183,8 @@ uvicorn src.main:app --reload --port 8000   # REST + POST /mcp; STDIO server: py
 ## MCP tools
 
 All 32 tools are listed over `POST /mcp` and STDIO. MCP protocol version `2024-11-05`.
+
+Assistants choose better from a short list, so `POST /mcp?tools=short` lists only the 8 main tools: `recommend_model`, `compare_costs`, `estimate_cost`, `predict_cost`, `optimize_workload`, `get_all_pricing`, `get_pricing_trends` and `get_ide_pricing`. The setup instructions use that address. Existing setups on the plain address keep all 32. For the local STDIO server, set `LLM_PRICING_TOOLS=short`.
 
 | Group | Tools |
 |---|---|

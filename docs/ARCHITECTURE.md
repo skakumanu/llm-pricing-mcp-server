@@ -99,7 +99,8 @@ src/
     dispatch_executors.py   9 executable providers, 3 httpx wire families, one error table
     dispatch_receipts.py    metadata-only receipts table + org-scoped export
     provider_key_store.py   encrypted per-org provider keys; CompositeKeyResolver
-    rate_limiter.py         the one sliding-window store, shared by HTTP and MCP dispatch
+    rate_limiter.py         the one sliding-window count for HTTP and MCP dispatch, kept for all worker processes in
+                            a memory-backed file (`RATE_LIMIT_SHARED_PATH`, set by entrypoint.sh, v1.107.1)
     billing_service.py      customers table (+ billing_status / past_due_since / first_paid_at; service keys stored as
                             SHA-256 hash + 8-char prefix, in-place migration), stripe_events dedup, key rotation,
                             deleted_accounts + billing_meta (suppression marker), cancel_stripe_subscription(),
@@ -193,7 +194,7 @@ Checked in this order:
 | 4. Anonymous, rate-limited | `/agent/chat*`, `/support/chat`, `/support/escalations/status`, `/billing/signup`, POST `/pricing/alerts`, `/pricing/alerts/self/*`, `/cost-estimate*` | Per-IP limit + body cap; a customer key on `/cost-estimate*` and `/support/*` gets its tier limit (the support handlers resolve identity themselves via `_resolve_mcp_caller`) |
 | 5. Service key | everything else (incl. `/billing/me`, `/billing/key/rotate`, `/billing/account/export`, `/billing/account/delete`) | Billing customer key (tier from DB) or global key; 401 otherwise |
 
-- Rate limit: 60 s sliding window per bucket (customer id, else `ip:tier`); free / pro / enterprise = 30 / 120 / 600 req/min. The tier is the **effective** tier (`billing_service.effective_tier`): a `past_due` customer past `BILLING_PAST_DUE_GRACE_DAYS` is served as free.
+- Rate limit: 60 s sliding window per bucket (customer id, else `ip:tier`), one count per machine, in memory only (`/dev/shm`). While that file cannot be used, each worker process counts for itself, logs a warning and tries again after 5 s; free / pro / enterprise = 30 / 120 / 600 req/min. The tier is the **effective** tier (`billing_service.effective_tier`): a `past_due` customer past `BILLING_PAST_DUE_GRACE_DAYS` is served as free.
 - `X-Api-Key-Tier` is honoured only alongside a valid global key.
 - Handlers that need an org (`/dispatch/*`, dispatch mode) also require `request.state.customer`; the global key gets 403 there.
 
@@ -212,6 +213,7 @@ Checked in this order:
 
 ### MCP transports
 - **STDIO** (`mcp/server.py`) and **HTTP** (`POST /mcp`): JSON-RPC 2.0, protocol `2024-11-05`, 32 tools.
+- **Short list (v1.108.0):** `POST /mcp?tools=short` (or `LLM_PRICING_TOOLS=short` on STDIO) lists only `SHORT_LIST_TOOLS` (`mcp/tools/tool_manager.py`) and adds `instructions` to `initialize`. It is a display setting, not access control: `tools/call` is unchanged. Without it every tool is listed, so existing setups see no difference; the setup pages hand new users the short address.
 - **npx bridge** (`npm/llm-pricing-mcp`): forwards stdin lines to `POST /mcp`; optional `LLM_PRICING_API_KEY` → `x-api-key`. No tool logic of its own. `llm-pricing-mcp pick` (`bin/pick.js`, npm 1.2.0) answers in the terminal instead: it reads the public `GET /performance` without a key and compares there. Plain words after `pick` are read locally (`bin/words.js`, npm 1.3.0) and never sent. `pick 3d` (npm 1.4.0) links to public 3D boards and lists prices; it copies no board result and picks no model. Other work starts with quality or cost by a stated rule of thumb. `llm-pricing-mcp ask` (`bin/ask.js`, npm 1.5.0) sends the question to `POST /agent/chat`, without the service key, and says so first.
 - **Client inference (v1.85.0):** hosted `initialize` returns an `Mcp-Session-Id` header and remembers only `clientInfo.name` (in-memory, bounded, 24 h TTL, lost on restart; an unknown or missing session is never rejected). A `tools/call` that echoes it lets `recommend_model` / `optimize_workload` / `compare_costs` infer the client when `client` is omitted; STDIO keeps the name for the process. Precedence: explicit `client` > `ide_context` > handshake > none.
 - `ToolManager.execute_tool(name, args, caller)`; only HTTP `/mcp` resolves a caller, and only for non-PUBLIC tools. The resolved customer caller carries the *effective* tier.
@@ -264,6 +266,7 @@ message → react_loop (think → tool → observe; system_prompt per agent) →
 - One dependency, `resolve_request_locale`: currency query > `X-Currency` > country query > `X-Country` > platform geo header > the country listed for the IP > USD.
 - Unsupported explicit currency → 400 `unsupported_currency`.
 - Conversion runs on per-request `model_copy()`s; `local_*` fields are omitted when nothing is stated or detected.
+- `get_all_pricing` (v1.109.0): `detail="short"` (default) groups every model's input and output price per 1M tokens by provider in one answer; `detail="full"` is the earlier answer with every field. `provider` and `model_contains` narrow either. The pricing agent asks for `full` and builds its own compact rows.
 - MCP tools take explicit `currency`/`country` only (no detection).
 - Responses send `Vary` on the locale headers; a detected locale is `Cache-Control: private`.
 - Rates: `data/exchange_rates.json`, read-only at request time, flagged stale after 7 days.

@@ -178,7 +178,8 @@ class _FakeToolManager:
 
     def get_tool(self, name):
         if name == "get_all_pricing":
-            return {"input_schema": {"type": "object", "properties": {"currency": {"type": "string"}}}}
+            return {"input_schema": {"type": "object", "properties": {
+                "currency": {"type": "string"}, "detail": {"type": "string"}}}}
         return None
 
     async def execute_tool(self, name, arguments):
@@ -198,8 +199,9 @@ async def test_agent_get_all_pricing_is_the_compact_edition():
     tool = tools["get_all_pricing"]
     assert "limit" in tool.input_schema["properties"] and "narrow" in tool.description.lower()
     out = await tool.execute({"sort_by": "avg", "limit": 10, "provider": "Prov1", "currency": "EUR"})
-    # Only the MCP tool's own arguments reach it; the filters are applied here.
-    assert tm.calls == [("get_all_pricing", {"currency": "EUR"})]
+    # The MCP tool is asked for full rows in the caller's currency; the filters are applied here.
+    assert tm.calls == [("get_all_pricing", {"currency": "EUR", "detail": "full"})]
+    assert "detail" not in tool.input_schema["properties"]
     assert out["returned"] == 10 and all(r["provider"] == "Prov1" for r in out["models"])
     assert len(json.dumps(out)) < MAX_TOOL_RESULT_CHARS
 
