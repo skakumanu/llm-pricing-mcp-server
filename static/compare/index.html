@@ -64,17 +64,42 @@
     .selector-row { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end; }
     .model-slot { display: flex; flex-direction: column; gap: 6px; min-width: 200px; flex: 1; }
     .model-slot label { font-size: 12px; color: var(--muted); font-weight: 500; }
-    .model-slot select {
+    .selector-hint { font-size: 12px; color: var(--muted); margin: -6px 0 14px; }
+    .model-search { position: relative; }
+    .model-search::after { content: "▾"; position: absolute; right: 10px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
+    .model-search input {
       background: var(--surface2);
       color: var(--text);
       border: 1px solid var(--border);
       border-radius: 7px;
-      padding: 8px 10px;
+      padding: 8px 26px 8px 10px;
+      font: inherit;
       font-size: 13px;
-      cursor: pointer;
       width: 100%;
+      text-overflow: ellipsis;
     }
-    .model-slot select:focus { outline: none; border-color: var(--accent); }
+    .model-search input::placeholder { color: var(--muted); }
+    .model-search input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+    .model-list {
+      position: absolute;
+      top: calc(100% + 4px);
+      left: 0;
+      right: 0;
+      z-index: 50;
+      max-height: min(320px, 45vh);
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      background: var(--surface2);
+      border: 1px solid var(--accent);
+      border-radius: 7px;
+      box-shadow: 0 8px 24px rgba(0,0,0,.5);
+    }
+    .model-option { padding: 7px 10px; font-size: 13px; cursor: pointer; overflow-wrap: anywhere; }
+    .model-option small { display: block; font-size: 11px; color: var(--muted); }
+    .model-option:hover { background: var(--border); }
+    .model-option[aria-selected="true"] { background: var(--border); box-shadow: inset 3px 0 var(--accent); }
+    .model-list-empty { padding: 10px; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+    .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
     .slot-remove {
       background: none;
       border: 1px solid var(--border);
@@ -318,7 +343,10 @@
     /* ── Responsive ── */
     @media (max-width: 700px) {
       .selector-row { flex-direction: column; }
-      .model-slot { min-width: 100%; }
+      .model-slot { min-width: 100%; scroll-margin-top: 60px; }  /* clears the sticky nav */
+      .model-search input { font-size: 16px; padding-top: 10px; padding-bottom: 10px; }  /* iPhones zoom in on smaller text */
+      .model-option { padding: 10px; font-size: 14px; }
+      .model-option small { font-size: 12px; }
       .bar-model-label { width: 100px; }
       .volume-tabs { gap: 4px; }
       .volume-tab { padding: 5px 10px; font-size: 11px; }
@@ -525,9 +553,11 @@ window.LLMPCurrency = (function () {
   <!-- ── Model Selector ── -->
   <div class="selector-bar">
     <h2>Select Models to Compare (2–4)</h2>
+    <p class="selector-hint" id="selector-hint">Type part of a model or provider name, or open the list.</p>
     <div class="selector-row" id="slot-row">
       <!-- slots injected by JS -->
     </div>
+    <div class="sr-only" id="search-status" role="status"></div>
   </div>
 
   <!-- ── Token Volume Tabs ── -->
@@ -681,11 +711,15 @@ function renderSlots() {
     slot.className = "model-slot";
     slot.id = `slot-${i}`;
     slot.innerHTML = `
-      <label>Model ${i + 1}</label>
-      <select id="sel-${i}" onchange="onSlotChange(${i}, this.value)">
-        <option value="">— pick a model —</option>
-      </select>
+      <label for="sel-${i}">Model ${i + 1}</label>
+      <div class="model-search">
+        <input id="sel-${i}" type="text" role="combobox" placeholder="Find a model"
+               aria-autocomplete="list" aria-expanded="false" aria-controls="list-${i}" aria-describedby="selector-hint"
+               autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" />
+        <div class="model-list" id="list-${i}" role="listbox" aria-label="Models" tabindex="-1" hidden></div>
+      </div>
     `;
+    attachSearch(i, slot);
     if (_slotCount > 2) {
       const rmBtn = document.createElement("button");
       rmBtn.className = "slot-remove";
@@ -712,46 +746,166 @@ function renderSlots() {
   cmpBtn.onclick = runCompare;
   row.appendChild(cmpBtn);
 
-  // Re-populate selects with current model list & values
+  // Show the chosen models again
   populateSlots();
 }
 
 function populateSlots() {
-  for (let i = 0; i < _slotCount; i++) {
-    const sel = document.getElementById(`sel-${i}`);
-    if (!sel) continue;
-    const cur = _slotValues[i] || "";
-    sel.innerHTML = `<option value="">— pick a model —</option>`;
-
-    // Group by provider
-    const byProvider = {};
-    for (const m of _allModels) {
-      if (!byProvider[m.provider]) byProvider[m.provider] = [];
-      byProvider[m.provider].push(m);
-    }
-    for (const [prov, models] of Object.entries(byProvider)) {
-      const grp = document.createElement("optgroup");
-      grp.label = prov;
-      for (const m of models) {
-        const opt = document.createElement("option");
-        opt.value = modelKey(m);
-        opt.textContent = m.model_name;
-        if (modelKey(m) === cur) opt.selected = true;
-        grp.appendChild(opt);
-      }
-      sel.appendChild(grp);
-    }
-  }
+  for (let i = 0; i < _slotCount; i++) showChoice(i);
+  if (_openSlot >= 0) openList(_openSlot, _typed);  // the models arrived while a list was open
 }
 
 function setSlotValue(i, key) {
   _slotValues[i] = key;
-  const sel = document.getElementById(`sel-${i}`);
-  if (sel) sel.value = key;
+  showChoice(i);
 }
 
 function onSlotChange(i, val) {
   _slotValues[i] = val;
+}
+
+// ── Model search: a text box with a list under it (the ARIA combobox pattern) ──
+let _openSlot = -1;     // slot whose list is open, -1 for none
+let _matches  = [];     // models in the open list, in order
+let _active   = -1;     // highlighted row in the open list
+let _typed    = false;  // the visitor edited the text since the list opened
+
+const searchBox  = i => document.getElementById(`sel-${i}`);
+const searchList = i => document.getElementById(`list-${i}`);
+
+// "Claude Sonnet 5.6" and "claude-sonnet-5-6" become the same text
+function dashed(text) { return text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""); }
+
+// Every word must appear in the model or provider name; closest names come first.
+function findModels(query) {
+  if (!query.trim()) return _allModels;
+  const words = query.split(/\s+/).map(dashed).filter(Boolean);
+  if (!words.length) return [];
+  const phrase = words.join("-");
+  // "gpt6.2" also finds gpt-6.2. Not for bare numbers: "5.6" would find "256".
+  const has = (text, word) => text.includes(word)
+    || (/[a-z]/.test(word) && text.replaceAll("-", "").includes(word.replaceAll("-", "")));
+  const found = [];
+  for (const m of _allModels) {
+    const name = dashed(m.model_name), provider = dashed(m.provider);
+    if (!words.every(w => has(name, w) || has(provider, w))) continue;
+    const rank = name === phrase || provider === phrase ? 0 : name.startsWith(phrase) ? 1 : has(name, phrase) ? 2 : 3;
+    found.push({ m, rank, extra: rank === 1 || rank === 2 ? name.length : 0 });
+  }
+  return found.sort((a, b) => a.rank - b.rank || a.extra - b.extra).map(f => f.m);
+}
+
+function showChoice(i) {
+  const box = searchBox(i);
+  if (!box || i === _openSlot) return;  // never overwrite text while someone is typing
+  const m = _slotValues[i] && keyToModel(_slotValues[i]);
+  box.value = m ? `${m.model_name} · ${m.provider}` : "";
+}
+
+function openList(i, typed) {
+  const box = searchBox(i), list = searchList(i);
+  const query = typed ? box.value : "";
+  _openSlot = i;
+  _typed = typed;
+  _matches = findModels(query);
+  list.replaceChildren(..._matches.map((m, n) => {
+    const row = document.createElement("div");
+    row.className = "model-option";
+    row.id = `opt-${i}-${n}`;
+    row.setAttribute("role", "option");
+    row.setAttribute("aria-selected", "false");
+    row.append(m.model_name, " ");
+    row.appendChild(document.createElement("small")).textContent = m.provider;
+    row.onclick = () => choose(i, m);
+    return row;
+  }));
+  let status = `${_matches.length} ${_matches.length === 1 ? "model" : "models"}`;
+  if (!_matches.length) {
+    status = _allModels.length ? `No model matches "${query.trim()}".` : "The model list hasn't loaded yet.";
+    const empty = document.createElement("div");
+    empty.className = "model-list-empty";
+    empty.textContent = status;
+    list.appendChild(empty);
+  }
+  document.getElementById("search-status").textContent = status;
+  list.hidden = false;
+  list.scrollTop = 0;
+  box.setAttribute("aria-expanded", "true");
+  highlight(query.trim() ? 0 : typed ? -1 : _matches.findIndex(m => modelKey(m) === _slotValues[i]));
+}
+
+function closeList() {
+  if (_openSlot < 0) return;
+  const i = _openSlot, box = searchBox(i), list = searchList(i);
+  _openSlot = _active = -1;
+  _typed = false;
+  document.getElementById("search-status").textContent = "";
+  if (!box) return;
+  list.hidden = true;
+  list.replaceChildren();
+  box.setAttribute("aria-expanded", "false");
+  box.removeAttribute("aria-activedescendant");
+  showChoice(i);
+}
+
+function highlight(n) {
+  const box = searchBox(_openSlot), rows = searchList(_openSlot).querySelectorAll(".model-option");
+  rows[_active]?.setAttribute("aria-selected", "false");
+  _active = rows[n] ? n : -1;
+  if (_active < 0) { box.removeAttribute("aria-activedescendant"); return; }
+  rows[n].setAttribute("aria-selected", "true");
+  rows[n].scrollIntoView({ block: "nearest" });
+  box.setAttribute("aria-activedescendant", rows[n].id);
+}
+
+function choose(i, m) {
+  onSlotChange(i, m ? modelKey(m) : "");
+  closeList();
+  // On a touch screen put the keyboard away; elsewhere typing again replaces the text
+  if (matchMedia("(pointer: coarse)").matches) searchBox(i).blur(); else searchBox(i).select();
+}
+
+function attachSearch(i, slot) {
+  const box = slot.querySelector("input"), list = slot.querySelector(".model-list");
+  const open = () => {
+    openList(i, false);
+    box.select();
+    // On a phone the keyboard covers the lower half, so move the box to the top
+    if (matchMedia("(max-width: 700px)").matches) slot.scrollIntoView({ block: "start" });
+  };
+  box.onclick = () => {
+    if (_openSlot === i) return;
+    open();
+    // Clicking text that is already selected clears the selection just after this event, so select again
+    setTimeout(() => { if (_openSlot === i && !_typed) box.select(); });
+  };
+  box.oninput = () => openList(i, true);
+  box.onkeydown = e => {
+    if (e.isComposing) return;
+    const isOpen = _openSlot === i;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      if (!isOpen) return open();
+      const step = e.key === "ArrowDown" ? 1 : -1, last = _matches.length - 1;
+      highlight(_active < 0 ? (step > 0 ? 0 : last) : _active + step > last ? 0 : _active + step < 0 ? last : _active + step);
+    } else if (e.key === "Enter" && isOpen) {
+      e.preventDefault();
+      if (_active >= 0) choose(i, _matches[_active]);
+      else if (_typed && !box.value.trim()) choose(i, null);
+    } else if (e.key === "Escape" && isOpen) {
+      e.preventDefault();
+      closeList();
+      box.select();
+    }
+  };
+  // Leaving the box: empty text clears the slot, a single match is taken, anything else keeps the earlier choice
+  box.onblur = () => {
+    if (_openSlot !== i) return;
+    if (_typed && !box.value.trim()) onSlotChange(i, "");
+    else if (_typed && _matches.length === 1) onSlotChange(i, modelKey(_matches[0]));
+    closeList();
+  };
+  list.onmousedown = e => e.preventDefault();  // keep the cursor in the box while a row is clicked
 }
 
 function addSlot() {

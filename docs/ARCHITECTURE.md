@@ -356,6 +356,7 @@ Pages: `/` (landing), `/chat` (Pricing | Support toggle; the optional service ke
 
 - Font `'Segoe UI', system-ui, sans-serif`, 14px; sticky `.main-nav` (52px), hamburger at 760px. Admin page is the reference.
 - **Nav**: canonical in `scripts/sync_nav.py`; run it to stamp every page, never hand-edit (`tests/test_nav_consistency.py`).
+- **Model search on `/compare`**: each slot is a text box with a list (ARIA combobox pattern, no library); `findModels()` matches every typed word against the model and provider names.
 - **Currency control**: one identical `window.LLMPCurrency` block on `/calculator`, `/compare`, landing (`tests/test_currency_ui.py`).
 
 ---
