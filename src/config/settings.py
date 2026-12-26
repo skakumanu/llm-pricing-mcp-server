@@ -67,6 +67,9 @@ class Settings(BaseSettings):
     rate_limit_free: int = 30
     rate_limit_pro: int = 120
     rate_limit_enterprise: int = 600
+    # File in which several worker processes keep one request count (src/services/rate_limiter.py).
+    # Use a memory-backed path. entrypoint.sh sets it; unset, each process counts for itself.
+    rate_limit_shared_path: Optional[str] = None
 
     # Server Configuration
     server_host: str = "0.0.0.0"  # nosec B104

@@ -292,6 +292,14 @@ litestream restore -o /app/data/conversations.db "$LITESTREAM_REPLICA_URL/conver
 
 Record the drill's date in [LAUNCH_CHECKLIST.md](LAUNCH_CHECKLIST.md) (LC-10).
 
+## Request count (`RATE_LIMIT_SHARED_PATH`)
+
+- `entrypoint.sh` sets it to `/dev/shm/request-counts.db`, where the worker processes keep one count of
+  requests per minute. Keep it on a memory-backed path and out of `litestream.yml`: it holds network
+  addresses, and a count is worthless after a restart.
+- If the file cannot be used the log says `Shared request count not usable` and each process counts for
+  itself until it works again. Requests are still answered.
+
 ## Pricing chat (`AGENT_DAILY_CAP_*`)
 
 - `/agent/chat`, `/agent/chat/stream`, the `ask_agent` tool and the npm command `ask` share one daily
