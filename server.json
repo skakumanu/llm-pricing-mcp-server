@@ -7,7 +7,7 @@
     "url": "https://github.com/skakumanu/llm-pricing-mcp-server",
     "source": "github"
   },
-  "version": "1.106.0",
+  "version": "1.109.0",
   "remotes": [
     {
       "type": "streamable-http",

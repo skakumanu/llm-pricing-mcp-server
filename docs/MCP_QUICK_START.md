@@ -8,7 +8,7 @@
 
 | Transport | Endpoint | Use when |
 |---|---|---|
-| HTTP | `https://llm-pricing-api.fly.dev/mcp` | Client supports remote servers (Cursor, VS Code, Claude Code, Claude Desktop connectors) |
+| HTTP | `https://llm-pricing-api.fly.dev/mcp?tools=short` (8 main tools) or `https://llm-pricing-api.fly.dev/mcp` (all 32) | Client supports remote servers (Cursor, VS Code, Claude Code, Claude Desktop connectors) |
 | STDIO via npx | `npx -y llm-pricing-mcp` | STDIO-only client, or you need to pass a service key from Claude Desktop |
 | STDIO local | `python mcp/server.py` | Offline or developing the server; always anonymous |
 
@@ -22,8 +22,22 @@ curl -X POST https://llm-pricing-api.fly.dev/mcp -H "Content-Type: application/j
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"estimate_cost","arguments":{"model_name":"gpt-4o","input_tokens":1000,"output_tokens":500}}}'
 ```
 
-- Swap the method for `initialize` (expect `protocolVersion: "2024-11-05"`) or `tools/list` (expect 32 entries).
+- Swap the method for `initialize` (expect `protocolVersion: "2024-11-05"`) or `tools/list` (expect 32 entries, or 8 with `?tools=short` on the address).
 - `GET /mcp` returns server info; a notification (no `id`) returns HTTP 204.
+
+## Short list or every tool
+
+| Address | The assistant sees |
+|---|---|
+| `https://llm-pricing-api.fly.dev/mcp?tools=short` | The 8 main tools: `recommend_model`, `compare_costs`, `estimate_cost`, `predict_cost`, `optimize_workload`, `get_all_pricing`, `get_pricing_trends`, `get_ide_pricing` |
+| `https://llm-pricing-api.fly.dev/mcp` | All 32 tools, as before |
+
+- Use the plain address with a service key, so the usage, budget and `dispatch` tools show too.
+- To switch, change the address and reconnect. On the short list the server tells the assistant this at `initialize`.
+- The setting changes only what is listed. `tools/call` runs any tool by name on both addresses.
+- Any value other than `short` lists every tool.
+- npx bridge: all tools by default; for the short list set `LLM_PRICING_MCP_URL` to the first address.
+- Local STDIO server: all tools by default; for the short list set `LLM_PRICING_TOOLS=short`.
 
 ## npx bridge (STDIO, no clone)
 
@@ -63,7 +77,7 @@ echo '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | python mcp/server.py
 
 | Tool | Required | Key optional | Access |
 |---|---|---|---|
-| `get_all_pricing` | — | `currency`, `country` | public |
+| `get_all_pricing` | — | `detail` (`short`/`full`), `provider`, `model_contains`, `currency`, `country` | public |
 | `estimate_cost` | `model_name`, `input_tokens`, `output_tokens` | `currency`, `country` | public |
 | `compare_costs` | `model_names[]` (1–50), `input_tokens`, `output_tokens` | `client`, `currency`, `country` | public |
 | `predict_cost` | `prompt` | `task_type`, `top_n`, `cache_hit_ratio`, `effort`, `require_vision`, `include_restricted` | public |
@@ -95,6 +109,13 @@ echo '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | python mcp/server.py
 | `delete_price_alert` | `alert_id` | — | operator |
 | `list_conversations` | — | `limit` | operator |
 | `delete_conversation` | `conversation_id` | — | operator |
+
+## `get_all_pricing`: short by default
+
+- With no arguments it lists every model once, grouped by provider, as `input / output` price per 1M tokens. It fits in one answer for assistants such as Claude Code, which accepts 25,000 tokens by default.
+- `*` after a price means it has not been checked recently. `approved_organizations_only` names restricted models. Coding-tool plans are named without a token price; `get_ide_pricing` has their monthly prices.
+- `detail: "full"` returns every field of every model: cached price, context window, speed, use cases, price source and date. Add `provider` or `model_contains`, because the whole catalogue in full is more than most assistants accept.
+- **Behaviour change (v1.109.0):** the full answer used to be the default. If your program reads `models` from this tool, pass `detail: "full"`, or use `GET /pricing`, which has not changed.
 
 ## Models sold by several providers
 

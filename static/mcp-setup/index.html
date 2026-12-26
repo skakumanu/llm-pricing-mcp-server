@@ -216,7 +216,7 @@
 
     <!-- Remote HTTP -->
     <div class="tab-panel active" id="tab-remote">
-      <div class="callout"><strong>Recommended.</strong> No installation required — your client connects directly to the hosted server at <code>https://llm-pricing-api.fly.dev/mcp</code>.</div>
+      <div class="callout"><strong>Recommended.</strong> No installation required — your client connects directly to the hosted server at <code>https://llm-pricing-api.fly.dev/mcp?tools=short</code>. That address shows your assistant the <a href="#mcp-tool-lists">8 main tools</a>; without <code>?tools=short</code> it shows all 32.</div>
       <div class="steps">
         <div class="step">
           <div class="step-num">1</div>
@@ -226,7 +226,7 @@
             <div class="code-block solo" id="code-remote">{
   <span class="key">"mcpServers"</span>: {
     <span class="key">"llm-pricing"</span>: {
-      <span class="key">"url"</span>: <span class="str">"https://llm-pricing-api.fly.dev/mcp"</span>
+      <span class="key">"url"</span>: <span class="str">"https://llm-pricing-api.fly.dev/mcp?tools=short"</span>
     }
   }
 }</div>
@@ -237,7 +237,7 @@
           <div class="step-num">2</div>
           <div class="step-body" id="mcp-service-key">
             <h4>Optional: add your service key</h4>
-            <p>The 18 pricing and routing tools need no key. The four alert and conversation management tools marked <span style="color:var(--warn);font-weight:600">operator only</span> list or delete every subscriber's and visitor's data, so they need the server operator's key (<code>MCP_API_KEY</code>); anyone else gets <code>operator_key_required</code>. The 7 usage and budget tools marked <span style="color:var(--warn);font-weight:600">needs key</span> below read or write your org's data, so they need your service API key (free at <a href="/billing">/billing</a>, <code>POST /billing/signup</code>) sent on the MCP connection as <code>x-api-key</code> or <code>Authorization: Bearer</code>. They then act only on that key's org: <code>org_id</code> defaults to it, and another org's is refused (<code>org_mismatch</code>). Without a key they return <code>customer_key_required</code>. The <code>dispatch</code> tool also needs your service key, plus at least one provider key stored for your org (<code>POST /dispatch/keys</code>): it makes a real model call billed to those keys; without a customer key it returns <code>dispatch_requires_api_key</code>. The <code>support_chat</code> tool works without a key (general answers) and, with your service key, can describe your own plan, payment status and rate limit; it is the one tool that is identity-aware rather than key-gated.</p>
+            <p>Use the address without <code>?tools=short</code> here, so your assistant also sees the tools that need a key. The 18 pricing and routing tools need no key. The four alert and conversation management tools marked <span style="color:var(--warn);font-weight:600">operator only</span> list or delete every subscriber's and visitor's data, so they need the server operator's key (<code>MCP_API_KEY</code>); anyone else gets <code>operator_key_required</code>. The 7 usage and budget tools marked <span style="color:var(--warn);font-weight:600">needs key</span> below read or write your org's data, so they need your service API key (free at <a href="/billing">/billing</a>, <code>POST /billing/signup</code>) sent on the MCP connection as <code>x-api-key</code> or <code>Authorization: Bearer</code>. They then act only on that key's org: <code>org_id</code> defaults to it, and another org's is refused (<code>org_mismatch</code>). Without a key they return <code>customer_key_required</code>. The <code>dispatch</code> tool also needs your service key, plus at least one provider key stored for your org (<code>POST /dispatch/keys</code>): it makes a real model call billed to those keys; without a customer key it returns <code>dispatch_requires_api_key</code>. The <code>support_chat</code> tool works without a key (general answers) and, with your service key, can describe your own plan, payment status and rate limit; it is the one tool that is identity-aware rather than key-gated.</p>
             <div class="code-block solo">{
   <span class="key">"mcpServers"</span>: {
     <span class="key">"llm-pricing"</span>: {
@@ -254,7 +254,7 @@
           <div class="step-num">3</div>
           <div class="step-body">
             <h4>Restart your client</h4>
-            <p>After saving the config, restart VS Code / Cursor. The 32 tools will appear automatically. (Claude Desktop adds remote servers under Settings → Connectors instead — see its tab.)</p>
+            <p>After saving the config, restart VS Code / Cursor. The tools will appear automatically. (Claude Desktop adds remote servers under Settings → Connectors instead — see its tab.)</p>
           </div>
         </div>
         <div class="step">
@@ -311,7 +311,7 @@ LLM_PRICING_API_KEY=&lt;your-service-key&gt;                  <span class="cmt">
 
     <!-- Claude Desktop -->
     <div class="tab-panel" id="tab-claude">
-      <div class="callout"><strong>Option A (remote, easiest):</strong> in Claude Desktop open <strong>Settings → Connectors → Add custom connector</strong> and paste <code>https://llm-pricing-api.fly.dev/mcp</code>. Claude Desktop does not read a <code>url</code> entry from <code>claude_desktop_config.json</code>; that file only launches local commands. A connector carries no custom headers, so for the 7 usage/budget tools and <code>dispatch</code> use Option B with <code>LLM_PRICING_API_KEY</code> set. <strong>Option B (no Python):</strong> the npx tab — <code>npx -y llm-pricing-mcp</code> bridges STDIO to the hosted server. Option C below runs a local Python server — works offline.</div>
+      <div class="callout"><strong>Option A (remote, easiest):</strong> in Claude Desktop open <strong>Settings → Connectors → Add custom connector</strong> and paste <code>https://llm-pricing-api.fly.dev/mcp?tools=short</code> (leave out <code>?tools=short</code> to see all 32 tools). Claude Desktop does not read a <code>url</code> entry from <code>claude_desktop_config.json</code>; that file only launches local commands. A connector carries no custom headers, so for the 7 usage/budget tools and <code>dispatch</code> use Option B with <code>LLM_PRICING_API_KEY</code> set. <strong>Option B (no Python):</strong> the npx tab — <code>npx -y llm-pricing-mcp</code> bridges STDIO to the hosted server. Option C below runs a local Python server — works offline.</div>
       <div class="steps">
         <div class="step">
           <div class="step-num">1</div>
@@ -392,19 +392,19 @@ pip install -r requirements.txt</div>
   <span class="key">"servers"</span>: {
     <span class="key">"llm-pricing"</span>: {
       <span class="key">"type"</span>: <span class="str">"http"</span>,
-      <span class="key">"url"</span>: <span class="str">"https://llm-pricing-api.fly.dev/mcp"</span>
+      <span class="key">"url"</span>: <span class="str">"https://llm-pricing-api.fly.dev/mcp?tools=short"</span>
     }
   }
 }</div>
               <div class="copy-row"><button class="copy-btn" onclick="copyCode('vscode-copilot', this)">Copy JSON</button></div>
-              <p style="margin-top:.6rem">Optional, for the 7 usage and budget tools: add <code>"headers": { "x-api-key": "&lt;your-service-key&gt;" }</code> next to <code>"url"</code>. The pricing tools need no key.</p>
+              <p style="margin-top:.6rem">Optional, for the 7 usage and budget tools: add <code>"headers": { "x-api-key": "&lt;your-service-key&gt;" }</code> next to <code>"url"</code>, and take <code>?tools=short</code> off the address. The pricing tools need no key.</p>
             </div>
           </div>
           <div class="step">
             <div class="step-num">4</div>
             <div class="step-body">
               <h4>Enable the tools in Agent mode</h4>
-              <p>Open the Copilot Chat panel, switch to <em>Agent</em> mode, then click the tools icon and enable <strong>llm-pricing</strong>. All 32 tools become available to the agent.</p>
+              <p>Open the Copilot Chat panel, switch to <em>Agent</em> mode, then click the tools icon and enable <strong>llm-pricing</strong>. The 8 main tools become available to the agent.</p>
             </div>
           </div>
         </div>
@@ -427,7 +427,7 @@ pip install -r requirements.txt</div>
               <div class="code-block solo" id="code-vscode-cline">{
   <span class="key">"mcpServers"</span>: {
     <span class="key">"llm-pricing"</span>: {
-      <span class="key">"url"</span>: <span class="str">"https://llm-pricing-api.fly.dev/mcp"</span>
+      <span class="key">"url"</span>: <span class="str">"https://llm-pricing-api.fly.dev/mcp?tools=short"</span>
     }
   }
 }</div>
@@ -473,12 +473,12 @@ pip install -r requirements.txt</div>
             <div class="code-block solo" id="code-cursor">{
   <span class="key">"mcpServers"</span>: {
     <span class="key">"llm-pricing"</span>: {
-      <span class="key">"url"</span>: <span class="str">"https://llm-pricing-api.fly.dev/mcp"</span>
+      <span class="key">"url"</span>: <span class="str">"https://llm-pricing-api.fly.dev/mcp?tools=short"</span>
     }
   }
 }</div>
             <div class="copy-row"><button class="copy-btn" onclick="copyCode('cursor', this)">Copy JSON</button></div>
-            <p style="margin-top:.6rem">Optional, for the 7 usage and budget tools: add <code>"headers": { "x-api-key": "&lt;your-service-key&gt;" }</code> next to <code>"url"</code>. The pricing tools need no key.</p>
+            <p style="margin-top:.6rem">Optional, for the 7 usage and budget tools: add <code>"headers": { "x-api-key": "&lt;your-service-key&gt;" }</code> next to <code>"url"</code>, and take <code>?tools=short</code> off the address. The pricing tools need no key.</p>
           </div>
         </div>
         <div class="step">
@@ -506,7 +506,7 @@ pip install -r requirements.txt</div>
             <div class="code-block" id="code-perplexity">{
   <span class="key">"mcpServers"</span>: {
     <span class="key">"llm-pricing"</span>: {
-      <span class="key">"url"</span>: <span class="str">"https://llm-pricing-api.fly.dev/mcp"</span>
+      <span class="key">"url"</span>: <span class="str">"https://llm-pricing-api.fly.dev/mcp?tools=short"</span>
     }
   }
 }</div>
@@ -517,14 +517,14 @@ pip install -r requirements.txt</div>
           <div class="step-num">2</div>
           <div class="step-body">
             <h4>Restart Perplexity</h4>
-            <p>After saving, restart the desktop app. All 32 pricing tools will be available in your conversations.</p>
+            <p>After saving, restart the desktop app. The 8 main tools will be available in your conversations.</p>
           </div>
         </div>
         <div class="step">
           <div class="step-num">3</div>
           <div class="step-body">
             <h4>Verify</h4>
-            <p>Ask: <em>"What LLM pricing tools do you have available?"</em> — Perplexity should list all 32 tools.</p>
+            <p>Ask: <em>"What LLM pricing tools do you have available?"</em> — Perplexity should list the 8 main tools.</p>
           </div>
         </div>
       </div>
@@ -535,12 +535,13 @@ pip install -r requirements.txt</div>
   <!-- All 32 tools -->
   <div class="section">
     <div class="section-label">Available Tools</div>
+    <p id="mcp-tool-lists" style="color:var(--muted);font-size:.85rem;margin-bottom:1rem"><strong>Short list or all of them:</strong> <code>https://llm-pricing-api.fly.dev/mcp?tools=short</code> shows your assistant the 8 main tools: <code>recommend_model</code>, <code>compare_costs</code>, <code>estimate_cost</code>, <code>predict_cost</code>, <code>optimize_workload</code>, <code>get_all_pricing</code>, <code>get_pricing_trends</code> and <code>get_ide_pricing</code>. <code>https://llm-pricing-api.fly.dev/mcp</code> shows all 32. To switch, change the address and reconnect. Setups that already use the plain address keep every tool.</p>
     <p style="color:var(--muted);font-size:.85rem;margin-bottom:1rem">All 32 tools are accessible via MCP. <span style="color:var(--accent)">Purple</span> = required arg · <span style="color:var(--muted)">Grey</span> = optional · <span style="color:var(--warn)">needs key</span> = send your service key on the connection (<a href="#mcp-service-key">how</a>); these act only on your own org. <code>import_session_usage</code> needs the key too, and <code>dispatch</code> spends on your own stored provider keys.</p>
     <div class="tool-grid">
       <div class="tool-card">
         <div class="tool-name">get_all_pricing</div>
-        <div class="tool-desc">Live pricing for all 600+ models across 30 providers.</div>
-        <div class="tool-args">No arguments required</div>
+        <div class="tool-desc">Input and output price of all 600+ models across 30 providers, as one short list. Pass <code>detail: "full"</code> with a provider or model name for every field.</div>
+        <div class="tool-args"><span>detail</span><span>provider</span><span>model_contains</span><span>currency</span><span>country</span></div>
       </div>
       <div class="tool-card">
         <div class="tool-name">estimate_cost</div>
@@ -760,13 +761,13 @@ function showTab(name) {
 }
 
 var _configs = {
-  remote: '{\n  "mcpServers": {\n    "llm-pricing": {\n      "url": "https://llm-pricing-api.fly.dev/mcp"\n    }\n  }\n}',
+  remote: '{\n  "mcpServers": {\n    "llm-pricing": {\n      "url": "https://llm-pricing-api.fly.dev/mcp?tools=short"\n    }\n  }\n}',
   npx: '{\n  "mcpServers": {\n    "llm-pricing": {\n      "command": "npx",\n      "args": ["-y", "llm-pricing-mcp"]\n    }\n  }\n}',
   claude: '{\n  "mcpServers": {\n    "llm-pricing": {\n      "command": "python",\n      "args": ["-u", "/absolute/path/to/llm-pricing-mcp-server/mcp/server.py"],\n      "cwd": "/absolute/path/to/llm-pricing-mcp-server",\n      "env": { "PYTHONUNBUFFERED": "1" }\n    }\n  }\n}',
-  'vscode-copilot': '{\n  "servers": {\n    "llm-pricing": {\n      "type": "http",\n      "url": "https://llm-pricing-api.fly.dev/mcp"\n    }\n  }\n}',
-  'vscode-cline': '{\n  "mcpServers": {\n    "llm-pricing": {\n      "url": "https://llm-pricing-api.fly.dev/mcp"\n    }\n  }\n}',
-  cursor: '{\n  "mcpServers": {\n    "llm-pricing": {\n      "url": "https://llm-pricing-api.fly.dev/mcp"\n    }\n  }\n}',
-  perplexity: '{\n  "mcpServers": {\n    "llm-pricing": {\n      "url": "https://llm-pricing-api.fly.dev/mcp"\n    }\n  }\n}'
+  'vscode-copilot': '{\n  "servers": {\n    "llm-pricing": {\n      "type": "http",\n      "url": "https://llm-pricing-api.fly.dev/mcp?tools=short"\n    }\n  }\n}',
+  'vscode-cline': '{\n  "mcpServers": {\n    "llm-pricing": {\n      "url": "https://llm-pricing-api.fly.dev/mcp?tools=short"\n    }\n  }\n}',
+  cursor: '{\n  "mcpServers": {\n    "llm-pricing": {\n      "url": "https://llm-pricing-api.fly.dev/mcp?tools=short"\n    }\n  }\n}',
+  perplexity: '{\n  "mcpServers": {\n    "llm-pricing": {\n      "url": "https://llm-pricing-api.fly.dev/mcp?tools=short"\n    }\n  }\n}'
 };
 
 function copyCode(name, btn) {
@@ -814,7 +815,7 @@ function testConnection() {
 // version — that's why every install button sits next to the plain JSON
 // config as a guaranteed-to-work fallback.
 (function(){
-  var MCP_URL = 'https://llm-pricing-api.fly.dev/mcp';
+  var MCP_URL = 'https://llm-pricing-api.fly.dev/mcp?tools=short';
 
   var cursorConfig = JSON.stringify({ url: MCP_URL });
   var cursorLink = 'cursor://anysphere.cursor-deeplink/mcp/install?name=llm-pricing&config='

@@ -1,6 +1,6 @@
 # Architecture — LLM Pricing MCP Server
 
-**Version**: v1.106.0 | **Last updated**: 2026-12-26
+**Version**: v1.109.0 | **Last updated**: 2026-12-26
 
 Canonical internals reference. Release history lives in `static/whats-new/`, not here.
 
@@ -85,6 +85,7 @@ src/
     model_names.py          matches a maker's model name through host prefixes, dates and revisions
     recommendation_cache.py ~5 min decision cache + hit/miss stats
     speed_measurements.py   measured speeds from data/speed_measurements.json; older than 35 days counts as an estimate again
+    price_pages.py          links a price to the provider's own page while it is the price read there (data/price_pages.json)
     task_costs.py           published cost of one attempt at a task by effort level, from data/task_costs.json; shown, never ranks
     benchmark_service.py    quality scores from data/quality_scores.json (Epoch Capabilities Index / 2), each with its source
     task_profiles.py, portfolio_optimizer.py, token_counter.py, session_recommendation.py, quality_tradeoff_caveat.py
@@ -98,7 +99,8 @@ src/
     dispatch_executors.py   9 executable providers, 3 httpx wire families, one error table
     dispatch_receipts.py    metadata-only receipts table + org-scoped export
     provider_key_store.py   encrypted per-org provider keys; CompositeKeyResolver
-    rate_limiter.py         the one sliding-window store, shared by HTTP and MCP dispatch
+    rate_limiter.py         the one sliding-window count for HTTP and MCP dispatch, kept for all worker processes in
+                            a memory-backed file (`RATE_LIMIT_SHARED_PATH`, set by entrypoint.sh, v1.107.1)
     billing_service.py      customers table (+ billing_status / past_due_since / first_paid_at; service keys stored as
                             SHA-256 hash + 8-char prefix, in-place migration), stripe_events dedup, key rotation,
                             deleted_accounts + billing_meta (suppression marker), cancel_stripe_subscription(),
@@ -147,6 +149,7 @@ data/
   ip_countries.bin.xz         country of every address range, public domain (monthly refresh PR)
   quality_scores.json         Epoch Capabilities Index per model, CC BY 4.0 (weekly refresh PR)
   speed_measurements.json     speeds from our own test, empty until it is switched on (speed-test.yml PR)
+  price_pages.json            prices read on each provider's own page, entered by hand with the date
   task_costs.json             published test results, entered by hand from the page they cite
   registry_models/<slug>.json registry-sourced models per provider (written only by pickup script)
 scripts/                    weekly audit scripts, validate_price_snapshot.py, sync_nav.py, sync_faq.py,
@@ -191,7 +194,7 @@ Checked in this order:
 | 4. Anonymous, rate-limited | `/agent/chat*`, `/support/chat`, `/support/escalations/status`, `/billing/signup`, POST `/pricing/alerts`, `/pricing/alerts/self/*`, `/cost-estimate*` | Per-IP limit + body cap; a customer key on `/cost-estimate*` and `/support/*` gets its tier limit (the support handlers resolve identity themselves via `_resolve_mcp_caller`) |
 | 5. Service key | everything else (incl. `/billing/me`, `/billing/key/rotate`, `/billing/account/export`, `/billing/account/delete`) | Billing customer key (tier from DB) or global key; 401 otherwise |
 
-- Rate limit: 60 s sliding window per bucket (customer id, else `ip:tier`); free / pro / enterprise = 30 / 120 / 600 req/min. The tier is the **effective** tier (`billing_service.effective_tier`): a `past_due` customer past `BILLING_PAST_DUE_GRACE_DAYS` is served as free.
+- Rate limit: 60 s sliding window per bucket (customer id, else `ip:tier`), one count per machine, in memory only (`/dev/shm`). While that file cannot be used, each worker process counts for itself, logs a warning and tries again after 5 s; free / pro / enterprise = 30 / 120 / 600 req/min. The tier is the **effective** tier (`billing_service.effective_tier`): a `past_due` customer past `BILLING_PAST_DUE_GRACE_DAYS` is served as free.
 - `X-Api-Key-Tier` is honoured only alongside a valid global key.
 - Handlers that need an org (`/dispatch/*`, dispatch mode) also require `request.state.customer`; the global key gets 403 there.
 
@@ -199,6 +202,7 @@ Checked in this order:
 - Each of 30 LLM providers implements `BasePricingProvider.fetch_pricing_data()`; `get_pricing_with_status()` adds registry entries and live sync.
 - **Registry-sourced entries**: `data/registry_models/<slug>.json` merged at fetch time; curated `STATIC_PRICING` wins a name collision.
 - Every `PricingMetrics` carries `price_source_kind` (`provider` | `registry`) and `registry_key`.
+- `price_page_url` and `price_page_read_on` are set only while the served price equals the one read on the provider's own page. `provider` alone is weaker: a weekly job re-dates such prices when the registry agrees, without reading the page.
 - **Live model sync**: `/v1/models` per provider (6 h cache) drops delisted models; falls back to the static list. Enabled for 12 providers.
 - New provider = new `*_pricing.py` + one `PROVIDER_SERVICES` entry (+ `PROVIDER_FILTER_ALIASES`). `PROVIDER_COUNT` derives from the list; docs must agree (`tests/test_new_providers.py`).
 
@@ -209,6 +213,7 @@ Checked in this order:
 
 ### MCP transports
 - **STDIO** (`mcp/server.py`) and **HTTP** (`POST /mcp`): JSON-RPC 2.0, protocol `2024-11-05`, 32 tools.
+- **Short list (v1.108.0):** `POST /mcp?tools=short` (or `LLM_PRICING_TOOLS=short` on STDIO) lists only `SHORT_LIST_TOOLS` (`mcp/tools/tool_manager.py`) and adds `instructions` to `initialize`. It is a display setting, not access control: `tools/call` is unchanged. Without it every tool is listed, so existing setups see no difference; the setup pages hand new users the short address.
 - **npx bridge** (`npm/llm-pricing-mcp`): forwards stdin lines to `POST /mcp`; optional `LLM_PRICING_API_KEY` → `x-api-key`. No tool logic of its own. `llm-pricing-mcp pick` (`bin/pick.js`, npm 1.2.0) answers in the terminal instead: it reads the public `GET /performance` without a key and compares there. Plain words after `pick` are read locally (`bin/words.js`, npm 1.3.0) and never sent. `pick 3d` (npm 1.4.0) links to public 3D boards and lists prices; it copies no board result and picks no model. Other work starts with quality or cost by a stated rule of thumb. `llm-pricing-mcp ask` (`bin/ask.js`, npm 1.5.0) sends the question to `POST /agent/chat`, without the service key, and says so first.
 - **Client inference (v1.85.0):** hosted `initialize` returns an `Mcp-Session-Id` header and remembers only `clientInfo.name` (in-memory, bounded, 24 h TTL, lost on restart; an unknown or missing session is never rejected). A `tools/call` that echoes it lets `recommend_model` / `optimize_workload` / `compare_costs` infer the client when `client` is omitted; STDIO keeps the name for the process. Precedence: explicit `client` > `ide_context` > handshake > none.
 - `ToolManager.execute_tool(name, args, caller)`; only HTTP `/mcp` resolves a caller, and only for non-PUBLIC tools. The resolved customer caller carries the *effective* tier.
@@ -261,6 +266,7 @@ message → react_loop (think → tool → observe; system_prompt per agent) →
 - One dependency, `resolve_request_locale`: currency query > `X-Currency` > country query > `X-Country` > platform geo header > the country listed for the IP > USD.
 - Unsupported explicit currency → 400 `unsupported_currency`.
 - Conversion runs on per-request `model_copy()`s; `local_*` fields are omitted when nothing is stated or detected.
+- `get_all_pricing` (v1.109.0): `detail="short"` (default) groups every model's input and output price per 1M tokens by provider in one answer; `detail="full"` is the earlier answer with every field. `provider` and `model_contains` narrow either. The pricing agent asks for `full` and builds its own compact rows.
 - MCP tools take explicit `currency`/`country` only (no detection).
 - Responses send `Vary` on the locale headers; a detected locale is `Cache-Control: private`.
 - Rates: `data/exchange_rates.json`, read-only at request time, flagged stale after 7 days.
@@ -370,7 +376,7 @@ Pages: `/` (landing), `/chat` (Pricing | Support toggle; the optional service ke
 - All `.db` files are gitignored and live on the Fly volume (`/app/data`). `billing.db`, `pricing_history.db`, `orchestrator.db` and `conversations.db` are replicated continuously to S3-compatible storage by Litestream (v1.86.0; `litestream.yml`, restore in `docs/DEPLOYMENT.md`); `scripts/check_replication.py` fails the build if a new `*_db_path` database is not on the volume and in `litestream.yml`. The mount hides the image's
   `data/` tree, so the registry snapshot, registry-sourced model files and exchange-rate table are read
   from the Dockerfile's copy under `/app/vendored` (`PRICE_SNAPSHOT_PATH`, `REGISTRY_MODELS_DIR`,
-  `EXCHANGE_RATES_PATH`, `QUALITY_SCORES_PATH`, `SPEED_MEASUREMENTS_PATH`, `TASK_COSTS_PATH`, `IP_COUNTRIES_PATH`; startup logs the registry-sourced model count, v1.84.1).
+  `EXCHANGE_RATES_PATH`, `QUALITY_SCORES_PATH`, `SPEED_MEASUREMENTS_PATH`, `TASK_COSTS_PATH`, `PRICE_PAGES_PATH`, `IP_COUNTRIES_PATH`; startup logs the registry-sourced model count, v1.84.1).
 - Never stored anywhere: prompts/completions, provider keys in plaintext, IPs, request headers.
 
 ---

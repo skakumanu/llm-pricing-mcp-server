@@ -325,6 +325,15 @@ class PricingMetrics(BaseModel):
         None,
         description="The reference registry's key this price was taken from, when price_source_kind is 'registry'",
     )
+    # v1.107.0 — set only while the served price is the one read on the provider's own page.
+    price_page_url: Optional[str] = Field(
+        None, exclude_if=_omit_none,
+        description="The provider's own pricing page, where this price was read; omitted when we have not seen it there",
+    )
+    price_page_read_on: Optional[str] = Field(
+        None, exclude_if=_omit_none,
+        description="ISO date (YYYY-MM-DD) on which this price was read on price_page_url",
+    )
     # v1.95.0 — omitted when nobody has recorded who can use the model.
     access: Optional[ModelAccess] = Field(
         None,
