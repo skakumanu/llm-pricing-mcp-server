@@ -14,14 +14,49 @@ class GroqPricingService(BasePricingProvider):
     """Service to fetch and manage Groq model pricing."""
 
     # Groq pricing data (per 1k tokens in USD)
-    # Source: https://groq.com/pricing/
+    # Source: https://console.groq.com/docs/models
     # Prices last confirmed against the provider's published rates on this date.
-    PRICE_AS_OF = "2026-05-10"
+    PRICE_AS_OF = "2026-12-26"
 
-    # Empty since v1.111.0: Groq has shut down every model that was listed here
-    # (https://console.groq.com/docs/deprecations). With a Groq key set, the live
-    # model list still adds the models Groq serves now.
-    STATIC_PRICING: dict = {}
+    # Groq's general text models with a public per-token price. Left out on purpose: models it
+    # prices on request (Llama 3.1 8B, Llama 3.3 70B, Muse Spark Open, MiniMax M2.7), speech
+    # models, and safety classifiers, which would otherwise win on price for work they can't do.
+    STATIC_PRICING = {
+        "openai/gpt-oss-120b": {
+            "input": 0.00033,
+            "output": 0.00071,
+            "context_window": 131072,
+            "use_cases": ["Agents", "Math and coding", "Research", "Multilingual assistants"],
+            "strengths": ["Open weights", "Reasoning", "Tool use"],
+            "best_for": "Reasoning, coding and agent work on an open-weight model with fast replies",
+            "supports_function_calling": True,
+            "supports_json_mode": True,
+            "is_reasoning_model": True,
+        },
+        "openai/gpt-oss-20b": {
+            "input": 0.00017,
+            "output": 0.00036,
+            "context_window": 131072,
+            "use_cases": ["Low-cost agents", "Coding", "Tool use", "Long documents"],
+            "strengths": ["Open weights", "Reasoning", "Low cost"],
+            "best_for": "High-volume reasoning and tool use where cost matters most",
+            "supports_function_calling": True,
+            "supports_json_mode": True,
+            "is_reasoning_model": True,
+        },
+        "qwen/qwen3.8-27b": {
+            "input": 0.0008,
+            "output": 0.004,
+            "context_window": 131072,
+            "use_cases": ["Agentic coding", "Image and document understanding", "Math reasoning"],
+            "strengths": ["Vision", "Reasoning", "Tool use"],
+            "best_for": "Trying out coding agents and image understanding. Groq lists it as a preview, not for production",
+            "supports_vision": True,
+            "supports_function_calling": True,
+            "supports_json_mode": True,
+            "is_reasoning_model": True,
+        },
+    }
 
     def __init__(self, api_key: Optional[str] = None):
         """Initialize the Groq pricing service.

@@ -156,6 +156,16 @@
     "text-embedding-3-small": [0.022, 0.022]
    }
   },
+  "Groq": {
+   "url": "https://console.groq.com/docs/models",
+   "read_on": "2026-12-26",
+   "note": "qwen/qwen3.8-27b is a preview model there, which Groq says is not for production.",
+   "prices": {
+    "openai/gpt-oss-120b": [0.33, 0.71],
+    "openai/gpt-oss-20b": [0.17, 0.36],
+    "qwen/qwen3.8-27b": [0.8, 4]
+   }
+  },
   "Cloudflare AI": {
    "url": "https://developers.cloudflare.com/workers-ai/platform/pricing/",
    "read_on": "2026-12-26",
