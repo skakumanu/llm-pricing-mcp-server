@@ -146,15 +146,15 @@ class TestHelper:
 class TestGetAllPricing:
     @pytest.mark.asyncio
     async def test_omitted_equals_baseline_and_explicit_usd(self, pricing_tool):
-        base = await pricing_tool.execute({})
-        again = await pricing_tool.execute({})
-        usd = await pricing_tool.execute({"currency": "USD"})
+        base = await pricing_tool.execute({"detail": "full"})
+        again = await pricing_tool.execute({"detail": "full"})
+        usd = await pricing_tool.execute({"detail": "full", "currency": "USD"})
         assert base["success"] and base == again == usd
         assert not _has_local(base)
 
     @pytest.mark.asyncio
     async def test_eur_adds_local_prices_plus_usd_plus_metadata(self, pricing_tool):
-        r = await pricing_tool.execute({"currency": "EUR"})
+        r = await pricing_tool.execute({"detail": "full", "currency": "EUR"})
         assert r["success"] and r["currency_conversion"]["currency"] == "EUR"
         for m in r["models"]:
             assert m["currency"] == "USD" and "cost_per_input_token" in m
@@ -164,11 +164,11 @@ class TestGetAllPricing:
 
     @pytest.mark.asyncio
     async def test_unsupported(self, pricing_tool):
-        _assert_unsupported(await pricing_tool.execute({"currency": "XYZ"}))
+        _assert_unsupported(await pricing_tool.execute({"detail": "full", "currency": "XYZ"}))
 
     @pytest.mark.asyncio
     async def test_country_fallback(self, pricing_tool):
-        r = await pricing_tool.execute({"country": "ZW"})
+        r = await pricing_tool.execute({"detail": "full", "country": "ZW"})
         assert r["success"] and r["currency_conversion"]["fallback_to_usd"] is True
         assert r["models"][0]["local_prices"]["currency"] == "USD"
 

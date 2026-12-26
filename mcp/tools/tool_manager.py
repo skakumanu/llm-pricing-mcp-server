@@ -3,7 +3,7 @@ from typing import Dict, Any, Optional
 from src.services.client_models import recognised_client_ids
 from src.services.cost_calculator import MAX_COMPARE_MODELS
 from src.services.pricing_aggregator import PricingAggregatorService
-from mcp.tools.get_all_pricing import GetAllPricingTool
+from mcp.tools.get_all_pricing import DEFAULT_DETAIL, DETAIL_LEVELS, GetAllPricingTool
 from mcp.tools.estimate_cost import EstimateCostTool
 from mcp.tools.compare_costs import CompareCostsTool
 from mcp.tools.get_performance_metrics import GetPerformanceMetricsTool
@@ -204,10 +204,26 @@ class ToolManager:
             "get_all_pricing": {
                 "instance": GetAllPricingTool(aggregator=self.aggregator),
                 "name": "get_all_pricing",
-                "description": "Get current pricing for all LLM models from all providers",
+                "description": (
+                    "Get current pricing for all LLM models from all providers: input and output price "
+                    "per 1M tokens, as a short list. Narrow it with provider or model_contains. For every "
+                    "field (cached price, context window, speed, use cases, price source and date) pass "
+                    "detail='full' and narrow it too: the whole catalogue in full is too large for most "
+                    "AI assistants."
+                ),
                 "input_schema": {
                     "type": "object",
-                    "properties": {**_LOCALE_PROPERTIES},
+                    "properties": {
+                        "detail": {
+                            "type": "string", "enum": list(DETAIL_LEVELS), "default": DEFAULT_DETAIL,
+                            "description": "'short': input and output price only. 'full': every field of every model",
+                        },
+                        "provider": {"type": "string",
+                                     "description": "Only this provider (case-insensitive, e.g. 'OpenAI')"},
+                        "model_contains": {"type": "string",
+                                           "description": "Only models whose name contains this text"},
+                        **_LOCALE_PROPERTIES,
+                    },
                     "required": [],
                 },
             },

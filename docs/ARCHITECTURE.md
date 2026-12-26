@@ -1,6 +1,6 @@
 # Architecture — LLM Pricing MCP Server
 
-**Version**: v1.105.0 | **Last updated**: 2026-12-26
+**Version**: v1.106.0 | **Last updated**: 2026-12-26
 
 Canonical internals reference. Release history lives in `static/whats-new/`, not here.
 
@@ -261,6 +261,7 @@ message → react_loop (think → tool → observe; system_prompt per agent) →
 - One dependency, `resolve_request_locale`: currency query > `X-Currency` > country query > `X-Country` > platform geo header > the country listed for the IP > USD.
 - Unsupported explicit currency → 400 `unsupported_currency`.
 - Conversion runs on per-request `model_copy()`s; `local_*` fields are omitted when nothing is stated or detected.
+- `get_all_pricing` (v1.106.0): `detail="short"` (default) groups every model's input and output price per 1M tokens by provider in one answer; `detail="full"` is the earlier answer with every field. `provider` and `model_contains` narrow either. The pricing agent asks for `full` and builds its own compact rows.
 - MCP tools take explicit `currency`/`country` only (no detection).
 - Responses send `Vary` on the locale headers; a detected locale is `Cache-Control: private`.
 - Rates: `data/exchange_rates.json`, read-only at request time, flagged stale after 7 days.
