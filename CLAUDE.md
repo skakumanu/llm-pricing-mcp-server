@@ -20,6 +20,8 @@ feature/<short-name>  →  develop (PR)  →  master (PR)  →  deploy
 3. Name branches: `feature/<topic>-v<version>` (e.g. `feature/api-tiers-v1.36.0`)
 4. Commit on the feature branch, then push and open a PR targeting `develop`.
 5. Do not merge PRs yourself — leave that to the user.
+6. Release with `python scripts/release.py CHANGE VERSION "note"` instead of doing the steps and polling one by
+   one. It stops at every merge for the owner's typed yes (see `docs/HOUSEKEEPING.md`).
 
 ### At the start of every session
 - Run `git branch` to confirm you are NOT on `develop` or `master`.
