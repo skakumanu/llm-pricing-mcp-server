@@ -13,6 +13,7 @@ from agent.conversation import (
     SUPPORT_ID_PREFIX, ConversationHistory, ConversationStore, SQLiteConversationStore,
     init_conversation_store, get_conversation_store,
 )
+from agent.coverage_note import with_coverage_note
 from agent.react_loop import ReActLoop
 from mcp.caller import ANONYMOUS, McpCaller
 from mcp.tools.support_chat import client_address
@@ -185,13 +186,14 @@ class PricingAgent:
         )
         async with self._paid_turn(loop, caller):
             result = await loop.run(self._messages_for_turn(history, message))
+        reply = with_coverage_note(message, result.final_answer, result.tool_calls)
 
         # v1.81.0 (Q6): the live reply keeps any alert_token; the stored turn never does.
-        history.add("assistant", redact_for_storage(result.final_answer))
+        history.add("assistant", redact_for_storage(reply))
         await self._conversation_store.save(conv_id, history, org_id=_org(caller))
 
         return AgentResponse(
-            reply=result.final_answer,
+            reply=reply,
             conversation_id=conv_id,
             tool_calls=result.tool_calls,
             sources=self._extract_sources(result.tool_calls),
@@ -219,10 +221,13 @@ class PricingAgent:
         async with self._paid_turn(loop, caller):
             async for event in loop.stream(self._messages_for_turn(history, message)):
                 if event["type"] == "answer":
-                    final_answer = event["text"]
                     all_tool_calls = event.get("tool_calls", [])
+                    final_answer = with_coverage_note(message, event["text"], all_tool_calls)
+                    if final_answer != event["text"]:  # for readers who only collect tokens
+                        yield {"type": "token", "text": final_answer[len(event["text"].rstrip()):]}
                     yield {
                         **event,
+                        "text": final_answer,
                         "conversation_id": conv_id,
                         "sources": self._extract_sources(all_tool_calls),
                     }
@@ -247,9 +252,10 @@ class PricingAgent:
         )
         async with self._paid_turn(loop, caller):
             result = await loop.run([{"role": "user", "content": redact_for_model(task)}])
+        reply = with_coverage_note(task, result.final_answer, result.tool_calls)
 
         return AgentResponse(
-            reply=result.final_answer,
+            reply=reply,
             conversation_id=str(uuid.uuid4()),
             tool_calls=result.tool_calls,
             sources=self._extract_sources(result.tool_calls),
