@@ -145,6 +145,22 @@ def estimate_turn_cost(tokens_in: int, tokens_out: int, pricing: Any, settings: 
     return tokens_in * price_in + tokens_out * price_out
 
 
+async def price_turn(settings: Any, tokens_in: int, tokens_out: int) -> float:
+    """USD for one turn on the agent model, from the catalogue or else the fallback constants.
+
+    A catalogue price of zero means "not known", and would make every limit endless."""
+    pricing: Any = None
+    try:
+        from src.services.pricing_aggregator import get_pricing_aggregator
+        aggregator = await get_pricing_aggregator()
+        pricing = await aggregator.find_model_pricing(settings.agent_model)
+        if not float(pricing.cost_per_input_token) and not float(pricing.cost_per_output_token):
+            pricing = None
+    except Exception:
+        pricing = None
+    return estimate_turn_cost(tokens_in, tokens_out, pricing, settings)
+
+
 async def support_action(action: str, outcome: str, actor: str = "support_agent", target: Optional[str] = None,
                          trigger: Optional[str] = None, provenance: Optional[Dict[str, Any]] = None,
                          run_id: Optional[str] = None) -> Optional[str]:

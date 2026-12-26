@@ -5,7 +5,8 @@
  *
  * The published costs by effort level come from a coding test, so the words count as coding only
  * when they clearly name code. Words that name 3D work get the 3D answer, which has no figures of its
- * own. Words that name other work, several kinds or none get the general figures. Everything is matched here, on the user's computer; the words are never sent anywhere.
+ * own. Words that name other work, several kinds or none get the general figures. Everything is
+ * matched here, on the user's computer; the words are never sent anywhere.
  */
 
 const set = (words) => new Set(words.split(/\s+/));
@@ -43,6 +44,36 @@ const OTHER = set(`
   transcribe transcription
 `.trim());
 
+// Work where a wrong answer is costly, so the answer starts with quality. A rule of thumb, not a test
+const DEMANDING = set(`
+  research analysis analyze analyse strategy legal law contract contracts policy policies medical health finance accounting
+  tax taxes math maths
+`.trim());
+
+// Short, routine work that a low-cost model is usually tried on first
+const EVERYDAY = set(`
+  email emails mail newsletter post posts summary summaries summarize summarise summarizing translate translating translation
+  proofread proofreading rewrite rewriting description descriptions notes minutes classify classification extract extraction
+  support customer chat conversation recipe recipes
+`.trim());
+
+// Making these takes another kind of model. Reading or writing about them does not
+const MEDIA = set('image images picture pictures photo photos logo video videos audio music voice song songs');
+const MAKE = set('make making create creating generate generating generation generator draw drawing design designing edit editing produce compose');
+const ABOUT = set(`about describe description descriptions explain read caption captions analyze analyse analysis extract script lyrics title titles text copy
+  summarize summarise summarizing summary summaries transcribe transcription email emails post posts blog blogs article articles
+  speech lesson quiz questions ideas plan`);
+
+// Where people can see results for this kind of work. Nothing is copied from these pages
+const BOARDS = [
+  { words: set('research'), name: 'Arena, search', how: 'people vote between two answers that used web search',
+    url: 'https://arena.ai/leaderboard/chat/search' },
+  { words: set('story stories poem poems novel book books essay essays blog blogs article articles speech copywriting'),
+    name: 'Arena, creative writing', how: 'people vote between two texts', url: 'https://arena.ai/leaderboard/text/creative-writing' },
+  { words: set('contract contracts report reports docs documentation'), name: 'Arena, documents',
+    how: 'people vote between two answers about a document', url: 'https://arena.ai/leaderboard/document' },
+];
+
 // Words that name 3D models. Beside words for code or other work they only add a pointer to the 3D answer
 const THREE_D = set('3d blender cad freecad openscad cadquery solidworks onshape autocad');
 
@@ -57,7 +88,7 @@ const LIMIT = /\$\s*\d|\b\d+(?:\.\d+)?\s*(?:dollars?|usd|cents?)\b|\b(?:max|min)
 
 const unique = (list) => [...new Set(list)];
 
-/** What the words say: { asked, kind, clear, because, limit, threeD }. `first` is the kind they started with, if any. */
+/** What the words say: { asked, kind, clear, because, limit, threeD, level, board }. `first` is the kind they started with, if any. */
 function readWords(words, first = null) {
   // Control characters would let pasted text repaint the terminal
   const asked = words.join(' ').replace(/[\p{Cc}\p{Cf}]+/gu, ' ').replace(/\s+/g, ' ').trim();
@@ -67,7 +98,7 @@ function readWords(words, first = null) {
   const tokens = (rest.match(/[\p{L}\p{N}][\p{L}\p{N}+#.]*/gu) || []).map((t) => t.replace(/\.+$/, ''));
   const solid = tokens.filter((t) => THREE_D.has(t));
   const threeD = solid.length > 0;
-  if (first) return { asked, kind: first, clear: true, because: [first], limit, threeD };
+  if (first) return { asked, kind: first, clear: true, because: [first], limit, threeD, level: null, board: null };
 
   const code = [...(rest.match(PHRASES) || []), ...tokens.filter((t) => CODE.has(t))];
   if (tokens.some((t) => BUILD.has(t))) code.push(...tokens.filter((t) => BUILT.has(t)));
@@ -76,9 +107,17 @@ function readWords(words, first = null) {
 
   if (threeD && !code.length && !other.length) return { asked, kind: '3d', clear: true, because: unique(solid), limit, threeD };
   if (code.length && !other.length) return { asked, kind: 'coding', clear: true, because: unique(code), limit, threeD };
+  // Words for code too, or for 3D: it isn't clear which work this is, so nothing more is read into it
+  const level = code.length || threeD ? null
+    : tokens.some((t) => DEMANDING.has(t)) ? 'demanding' : tokens.some((t) => EVERYDAY.has(t)) ? 'everyday' : null;
+  const board = BOARDS.find((b) => tokens.some((t) => b.words.has(t))) || null;
+  const media = tokens.filter((t) => MEDIA.has(t));
+  if (media.length && !code.length && !threeD && tokens.some((t) => MAKE.has(t)) && !tokens.some((t) => ABOUT.has(t))) {
+    return { asked, kind: 'media', clear: true, because: unique(media), limit, threeD };
+  }
   // "a 3d logo" and "a post about 3d printing" look alike here, so neither reading is called clear
-  if (other.length && !code.length && !threeD) return { asked, kind: 'general', clear: true, because: unique(other), limit, threeD };
-  return { asked, kind: 'general', clear: false, because: unique([...code, ...other]), limit, threeD };
+  if (other.length && !code.length && !threeD) return { asked, kind: 'general', clear: true, because: unique(other), limit, threeD, level, board };
+  return { asked, kind: 'general', clear: false, because: unique([...code, ...other]), limit, threeD, level, board };
 }
 
 /** The lines above the answer: how the words were read, which figures that means, and how to get the other answer. */
@@ -98,6 +137,8 @@ function explain(read, opts) {
       : 'These words could mean writing code or other work, so this is the general answer.',
     'Figures used: price and a general quality score. There are no test results here for this kind of work.',
     'If you are writing code, run: npx -y llm-pricing-mcp pick coding');
+    if (read.level === 'demanding') out.push('Our rule of thumb: this is demanding work, so the answer starts with quality.');
+    if (read.level === 'everyday') out.push('Our rule of thumb: this is everyday work, so the answer starts with cost.');
   }
   if (read.threeD && read.kind !== '3d') out.push('If you want a 3D model made, run: npx -y llm-pricing-mcp pick 3d');
   if (read.limit && opts.maxCost === null && opts.minScore === null) {

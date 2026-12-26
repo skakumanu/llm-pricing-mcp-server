@@ -36,6 +36,7 @@ from src.services.nebius_pricing import NebiusPricingService
 from src.services.databricks_pricing import DatabricksPricingService
 from src.services.model_access import attach_access
 from src.services.speed_measurements import attach_speeds
+from src.services.model_notes import attach_model_notes
 from src.services.task_costs import attach_task_costs
 from src.services.price_oracle import get_price_oracle
 
@@ -236,6 +237,7 @@ class PricingAggregatorService:
         attach_access(models)
         attach_speeds(models)
         attach_task_costs(models)
+        attach_model_notes(models)
 
         return models if include_unconfirmed else [m for m in models if m.price_confirmed]
 

@@ -6,7 +6,8 @@
  * Reads the hosted server's public GET /performance, which needs no key, and does the
  * comparison here. For coding it uses the published cost and score of one attempt at each
  * effort level, one test at a time, because figures from two tests can't be compared. For
- * other work there are no such figures, so it compares price and quality score and says so.
+ * other work there are no such figures, so it compares price and quality score and says so:
+ * demanding work starts with quality, everyday work with cost, and anything else shows both ends.
  * For 3D work it picks nothing: it names public 3D boards and lists prices. It links to those boards
  * and copies no result from them, because their terms don't allow it or don't say.
  * Plain words, such as `pick for 3d`, are read in ./words.js.
@@ -41,6 +42,15 @@ const BOARDS_3D = [
     url: 'https://benchcad.com/leaderboard.html' },
 ];
 const PRICES_SHOWN = 10;
+
+const MEDIA_ANSWER = (read) => `You asked about: ${read.asked}
+Read as making images, video or sound, because of ${read.because.slice(0, 3).map((w) => `"${w}"`).join(', ')}.
+
+No answer: this command covers models that write text. It has no prices or tests for this kind of work.
+If you want text about it, run: npx -y llm-pricing-mcp pick general`;
+
+const ASK = 'For an answer about your own task, an AI model can help. This sends your question to the server:\n'
+  + 'npx -y llm-pricing-mcp ask "your question"';
 
 class UsageError extends Error {}
 
@@ -81,12 +91,13 @@ function worthConsidering(options) {
   return sorted.filter((o) => o.score > best && ((best = o.score), true));
 }
 
-function choose(options, { maxCost, minScore }) {
+function choose(options, { maxCost, minScore, read }) {
   const list = worthConsidering(options);
   const affordable = maxCost === null ? list : list.filter((o) => o.cost <= maxCost);
   if (minScore !== null) return affordable.find((o) => o.score >= minScore) || null;
   if (maxCost !== null) return affordable[affordable.length - 1] || null;
   const top = list[list.length - 1];
+  if (read && read.level === 'demanding') return top;
   return list.find((o) => o.score >= top.score * NEAR_TOP);
 }
 
@@ -142,8 +153,11 @@ function table(rows) {
 function answer(options, opts) {
   const list = worthConsidering(options);
   const pick = choose(options, opts);
-  if (pick) pick.isTop = pick === list[list.length - 1];
-  return { list, pick };
+  const top = list[list.length - 1];
+  if (pick) pick.isTop = pick === top;
+  // Nothing says how hard the work is: a single pick would only show the rule, so both ends are given
+  const unsure = opts.kind === 'general' && opts.maxCost === null && opts.minScore === null && !(opts.read && opts.read.level);
+  return { list, pick, strongest: unsure && pick && pick !== top ? top : null };
 }
 
 function nothingFits(list, what) {
@@ -174,19 +188,23 @@ function renderCoding(test, opts) {
 }
 
 function renderGeneral(options, opts) {
-  const { list, pick } = answer(options, opts);
+  const { list, pick, strongest } = answer(options, opts);
+  const about = (o) => `${o.model} from ${o.provider}: ${usd(o.input)} in and ${usd(o.output)} out per 1M tokens, quality ${o.score.toFixed(1)}`;
   const source = (list.find((o) => o.source) || {}).source;
   const out = [opts.read && !opts.read.clear ? 'General answer' : 'For work other than coding'];
-  if (pick) {
-    out.push('', `  Start with ${pick.model} from ${pick.provider}: ${usd(pick.input)} in and ${usd(pick.output)} out per 1M tokens, quality ${pick.score.toFixed(1)}`,
-      `  (${reason(opts, pick)})`);
+  if (strongest) {
+    out.push('', `  Low cost:  ${about(pick)}`, `  Strongest: ${about(strongest)}`,
+      '  Try the first for simple, repeated work and the second where a wrong answer is costly.');
+  } else if (pick) {
+    out.push('', `  Start with ${about(pick)}`, `  (${reason(opts, pick)})`);
   } else out.push('', `  ${nothingFits(list, 'average price per 1M tokens')}`);
   out.push('', 'Paying more only helps in these steps:', '',
     table([['', 'IN', 'OUT', 'QUALITY', 'MODEL', 'PROVIDER'],
-      ...list.map((o) => [o === pick ? '>' : '', usd(o.input), usd(o.output), o.score.toFixed(1), o.model, o.provider])]), '',
+      ...list.map((o) => [o === pick || o === strongest ? '>' : '', usd(o.input), usd(o.output), o.score.toFixed(1), o.model, o.provider])]), '',
+    ...(opts.read && opts.read.board ? [`See how people rate models at this work: ${opts.read.board.name} (${opts.read.board.how})`, opts.read.board.url, ''] : []),
     'No effort level here: no published test in this data covers other kinds of work.',
     'A higher effort level means more thinking, and thinking is billed as output.',
-    `Quality is out of 100${source ? `, from the ${source.name} (${source.url}), read ${source.as_of}` : ''}. Prices are per 1M tokens in USD.`);
+    `Quality is out of 100${source ? `, from the ${source.name} (${source.url}), read ${source.as_of}` : ''}. Prices are per 1M tokens in USD.`, '', ASK);
   return out.join('\n');
 }
 
@@ -207,14 +225,15 @@ function render3d(list) {
   out.push('Then check what it costs, per 1M tokens in USD:', '',
     table([['IN', 'OUT', 'MODEL', 'PROVIDER'], ...list.map((o) => [usd(o.input), usd(o.output), o.model, o.provider])]), '',
     `Shown: up to ${PRICES_SHOWN} models with the highest general quality scores here, cheapest first. This is not a 3D ranking.`,
-    'The boards are run by others and can change. Their results are not copied here.');
+    'The boards are run by others and can change. Their results are not copied here.', '', ASK);
   return out.join('\n');
 }
 
 function asJson(options, opts, extra) {
-  const { list, pick } = answer(options, opts);
+  const { list, pick, strongest } = answer(options, opts);
   const clean = ({ isTop, source, ...o }) => o;
-  return { ...extra, pick: pick ? { ...clean(pick), reason: reason(opts, pick) } : null, steps: list.map(clean) };
+  return { ...extra, pick: pick ? { ...clean(pick), reason: reason(opts, pick) } : null,
+    ...(strongest ? { strongest: clean(strongest) } : {}), steps: list.map(clean) };
 }
 
 async function fetchModels(endpoint, timeoutMs) {
@@ -239,6 +258,11 @@ async function run(argv, { endpoint, timeoutMs, stdout, stderr }) {
       stdout.write(USAGE);
       return 0;
     }
+    if (opts.kind === 'media') {
+      const asked = { asked: opts.read.asked, read_as: 'media', kind: 'media', pick: null };
+      stdout.write((opts.json ? JSON.stringify([asked], null, 2) : MEDIA_ANSWER(opts.read)) + '\n');
+      return 1;
+    }
     const models = await fetchModels(endpoint, timeoutMs);
     const asked = opts.read ? { asked: opts.read.asked, read_as: opts.read.clear ? opts.kind : 'unclear' } : {};
     let results, text;
@@ -257,7 +281,10 @@ async function run(argv, { endpoint, timeoutMs, stdout, stderr }) {
       text = () => render3d(list);
     } else {
       const options = generalOptions(models);
-      results = options.length ? [asJson(options, opts, { ...asked, kind: 'general', cost: 'average USD per 1M tokens' })] : [];
+      results = options.length ? [asJson(options, opts, { ...asked, kind: 'general',
+        ...(opts.read && opts.read.level ? { level: opts.read.level } : {}),
+        ...(opts.read && opts.read.board ? { board: { name: opts.read.board.name, how: opts.read.board.how, url: opts.read.board.url } } : {}),
+        cost: 'average USD per 1M tokens' })] : [];
       text = () => renderGeneral(options, opts);
     }
     if (!results.length) {

@@ -292,6 +292,15 @@ litestream restore -o /app/data/conversations.db "$LITESTREAM_REPLICA_URL/conver
 
 Record the drill's date in [LAUNCH_CHECKLIST.md](LAUNCH_CHECKLIST.md) (LC-10).
 
+## Pricing chat (`AGENT_DAILY_CAP_*`)
+
+- `/agent/chat`, `/agent/chat/stream`, the `ask_agent` tool and the npm command `ask` share one daily
+  allowance (UTC): `AGENT_DAILY_CAP_PER_CALLER_USD` (0.25) for each account or address, and
+  `AGENT_DAILY_CAP_USD` (2.00) for everybody together. After that callers get a 429 that says when it
+  starts again. `0` turns the chat off.
+- The total is kept in the orchestrator spend ledger under workflow `pricing_chat`, so it holds across
+  worker processes and restarts. The count for each caller is per worker process.
+
 ## Support assistant (`SUPPORT_*`)
 
 - The support agent runs on the same LLM key as the pricing agent (`ANTHROPIC_API_KEY` /
