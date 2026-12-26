@@ -1,6 +1,6 @@
 # Architecture — LLM Pricing MCP Server
 
-**Version**: v1.107.0 | **Last updated**: 2026-12-26
+**Version**: v1.107.1 | **Last updated**: 2026-12-26
 
 Canonical internals reference. Release history lives in `static/whats-new/`, not here.
 
@@ -99,7 +99,8 @@ src/
     dispatch_executors.py   9 executable providers, 3 httpx wire families, one error table
     dispatch_receipts.py    metadata-only receipts table + org-scoped export
     provider_key_store.py   encrypted per-org provider keys; CompositeKeyResolver
-    rate_limiter.py         the one sliding-window store, shared by HTTP and MCP dispatch
+    rate_limiter.py         the one sliding-window count for HTTP and MCP dispatch, kept for all worker processes in
+                            a memory-backed file (`RATE_LIMIT_SHARED_PATH`, set by entrypoint.sh, v1.107.1)
     billing_service.py      customers table (+ billing_status / past_due_since / first_paid_at; service keys stored as
                             SHA-256 hash + 8-char prefix, in-place migration), stripe_events dedup, key rotation,
                             deleted_accounts + billing_meta (suppression marker), cancel_stripe_subscription(),
@@ -193,7 +194,7 @@ Checked in this order:
 | 4. Anonymous, rate-limited | `/agent/chat*`, `/support/chat`, `/support/escalations/status`, `/billing/signup`, POST `/pricing/alerts`, `/pricing/alerts/self/*`, `/cost-estimate*` | Per-IP limit + body cap; a customer key on `/cost-estimate*` and `/support/*` gets its tier limit (the support handlers resolve identity themselves via `_resolve_mcp_caller`) |
 | 5. Service key | everything else (incl. `/billing/me`, `/billing/key/rotate`, `/billing/account/export`, `/billing/account/delete`) | Billing customer key (tier from DB) or global key; 401 otherwise |
 
-- Rate limit: 60 s sliding window per bucket (customer id, else `ip:tier`); free / pro / enterprise = 30 / 120 / 600 req/min. The tier is the **effective** tier (`billing_service.effective_tier`): a `past_due` customer past `BILLING_PAST_DUE_GRACE_DAYS` is served as free.
+- Rate limit: 60 s sliding window per bucket (customer id, else `ip:tier`), one count per machine, in memory only (`/dev/shm`). While that file cannot be used, each worker process counts for itself, logs a warning and tries again after 5 s; free / pro / enterprise = 30 / 120 / 600 req/min. The tier is the **effective** tier (`billing_service.effective_tier`): a `past_due` customer past `BILLING_PAST_DUE_GRACE_DAYS` is served as free.
 - `X-Api-Key-Tier` is honoured only alongside a valid global key.
 - Handlers that need an org (`/dispatch/*`, dispatch mode) also require `request.state.customer`; the global key gets 403 there.
 

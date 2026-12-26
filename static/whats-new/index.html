@@ -156,8 +156,26 @@
   </div>
 
   <!-- v1.90.4 -->
-  <!-- v1.107.0 -->
+  <!-- v1.107.1 -->
   <div class="release latest">
+    <div class="release-dot"></div>
+    <div class="release-header">
+      <span class="version-badge">v1.107.1</span>
+      <span class="release-date">Dec 26, 2026</span>
+      <span class="release-tag tag-fix">Fix</span>
+    </div>
+    <div class="release-body">
+      <div class="release-title">Requests per minute are counted in one place</div>
+      <div class="section-label">Changed</div>
+      <ul class="change-list">
+        <li>The whole server now keeps one count of each caller's requests per minute. The limits of the plans stay as they are, and past the limit the answer is still 429</li>
+        <li>The count is kept in memory only, like before, and is gone after a restart</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- v1.107.0 -->
+  <div class="release">
     <div class="release-dot"></div>
     <div class="release-header">
       <span class="version-badge">v1.107.0</span>

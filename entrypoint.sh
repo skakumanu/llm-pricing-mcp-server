@@ -9,6 +9,11 @@ set -eu
 
 APP_CMD="python -m uvicorn src.main:app --host 0.0.0.0 --port 8000 --workers 2"
 
+# The workers keep one request count between them, in memory only: buckets hold network addresses.
+if [ -z "${RATE_LIMIT_SHARED_PATH:-}" ] && [ -d /dev/shm ] && [ -w /dev/shm ]; then
+    export RATE_LIMIT_SHARED_PATH=/dev/shm/request-counts.db
+fi
+
 if [ -n "${LITESTREAM_REPLICA_URL:-}" ]; then
     # On an empty volume (lost or replaced), restore every replicated database that is missing
     # BEFORE the app starts. Otherwise the app would create empty databases and Litestream would
