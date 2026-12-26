@@ -1,9 +1,90 @@
 """MCP Tool: Get All Pricing Data"""
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
 from mcp.tools._locale import resolve_tool_locale
-from src.services.currency import conversion_metadata, local_prices_for
-from src.services.pricing_aggregator import PricingAggregatorService
+from src.services.currency import LocaleContext, conversion_metadata, convert, local_prices_for
+from src.services.model_access import is_restricted
+from src.services.pricing_aggregator import PROVIDER_FILTER_ALIASES, PricingAggregatorService
+
+DETAIL_SHORT = "short"
+DETAIL_FULL = "full"
+DETAIL_LEVELS = (DETAIL_SHORT, DETAIL_FULL)
+# v1.109.0: the full answer passed 800,000 characters, several times what an AI assistant accepts
+# from one tool call (Claude Code: 25,000 tokens by default), so it has to be asked for.
+DEFAULT_DETAIL = DETAIL_SHORT
+
+STALE_MARK = " *"
+
+
+def _same_provider(name: str, wanted: str) -> bool:
+    """True when *wanted* is this provider's name, or one of the short forms GET /pricing accepts."""
+    name, wanted = name.lower(), wanted.lower()
+    if name == wanted:
+        return True
+    service = PROVIDER_FILTER_ALIASES.get(wanted)
+    return service is not None and service == PROVIDER_FILTER_ALIASES.get(name)
+
+
+def _narrow(models: List[Any], provider: str, contains: str) -> List[Any]:
+    if provider:
+        models = [m for m in models if _same_provider(m.provider, provider)]
+    if contains:
+        models = [m for m in models if contains.lower() in m.model_name.lower()]
+    return models
+
+
+def _amount(value: float) -> str:
+    """A price without trailing zeros or an exponent: 0.15, 5, 1250000."""
+    return f"{value:.6f}".rstrip("0").rstrip(".")
+
+
+def _short_answer(models: List[Any], statuses: List[Any], locale: LocaleContext) -> Dict[str, Any]:
+    """Every model's price in about 45 characters, grouped by provider.
+
+    Coding-tool plans (Cursor, Copilot, ...) are paid per month and carry no real per-token price,
+    so they are named without one. A price is never cut from the list to save room.
+    """
+    prices: Dict[str, Dict[str, str]] = {}
+    plans: Dict[str, List[str]] = {}
+    any_stale = False
+    for m in models:
+        if m.pricing_model == "subscription":
+            plans.setdefault(m.provider, []).append(m.model_name)
+            continue
+        pair = [m.cost_per_input_token * 1_000_000, m.cost_per_output_token * 1_000_000]
+        if locale.active:
+            pair = [round(convert(v, locale), 4) for v in pair]
+        any_stale = any_stale or bool(m.price_is_stale)
+        prices.setdefault(m.provider, {})[m.model_name] = (
+            " / ".join(_amount(v) for v in pair) + (STALE_MARK if m.price_is_stale else "")
+        )
+
+    result: Dict[str, Any] = {
+        "success": True,
+        "detail": DETAIL_SHORT,
+        "total_models": len(models),
+        "unit": f"{locale.currency if locale.active else 'USD'} per 1M tokens, input / output",
+        "prices": prices,
+    }
+    if any_stale:
+        result["stale_mark"] = "* = this price has not been checked recently"
+    restricted = sorted({m.model_name for m in models if is_restricted(m)})
+    if restricted:
+        result["approved_organizations_only"] = restricted
+    if plans:
+        result["monthly_plans"] = plans
+        result["monthly_plans_note"] = "Paid per month, not per token. Call get_ide_pricing for their prices."
+    unavailable = [s.provider_name for s in statuses if not s.is_available]
+    if unavailable:
+        result["providers_unavailable"] = unavailable
+    if locale.active:
+        result["currency_conversion"] = conversion_metadata(locale)
+    result["more"] = (
+        "Pass detail='full' with provider or model_contains for cached prices, context window, "
+        "speed, use cases, price source and date."
+    )
+    result["timestamp"] = str(models[0].last_updated) if models else None
+    return result
 
 
 class GetAllPricingTool:
@@ -19,20 +100,43 @@ class GetAllPricingTool:
 
         Args:
             arguments: Tool arguments:
+                - detail: str (optional) — "short" (default): every model's input and output
+                  price; "full": every field of every model, as before v1.109.0
+                - provider: str (optional) — only this provider
+                - model_contains: str (optional) — only models whose name contains this text
                 - currency: str (optional) — ISO-4217 code to convert into
                 - country: str (optional) — ISO-3166 alpha-2 whose currency to use
-              Omitted -> exactly the USD-only output.
+              Currency and country omitted -> exactly the USD-only output.
 
         Returns:
             Dictionary with pricing data and provider status
         """
         try:
+            detail = str(arguments.get("detail") or DEFAULT_DETAIL).strip().lower()
+            if detail not in DETAIL_LEVELS:
+                return {
+                    "success": False,
+                    "error": f"Unknown detail '{detail}'. Use one of: {', '.join(DETAIL_LEVELS)}",
+                    "error_type": "invalid_detail",
+                }
             locale = resolve_tool_locale(arguments)
             if isinstance(locale, dict):
                 return locale
 
             # Fetch pricing data asynchronously
-            pricing_data, provider_statuses = await self.service.get_all_pricing_async()
+            catalogue, provider_statuses = await self.service.get_all_pricing_async()
+            provider = str(arguments.get("provider") or "").strip()
+            contains = str(arguments.get("model_contains") or "").strip()
+            pricing_data = _narrow(catalogue, provider, contains)
+            note = None
+            if not pricing_data and (provider or contains):
+                note = "No model matches. Providers: " + ", ".join(sorted({p.provider for p in catalogue}))
+
+            if detail == DETAIL_SHORT:
+                result = _short_answer(pricing_data, provider_statuses, locale)
+                if note:
+                    result["note"] = note
+                return result
 
             # Convert to JSON-serializable format
             models = [self._serialize_pricing(p) for p in pricing_data]
@@ -48,6 +152,8 @@ class GetAllPricingTool:
             }
             if locale.active:
                 result["currency_conversion"] = conversion_metadata(locale)
+            if note:
+                result["note"] = note
             return result
         except Exception as e:
             return {
@@ -101,6 +207,9 @@ class GetAllPricingTool:
             "price_confirmed": pricing.price_confirmed,
             "price_source_kind": pricing.price_source_kind,
             "registry_key": pricing.registry_key,
+            # The provider's own page this price was read on; absent when we have not seen it there
+            **({"price_page_url": pricing.price_page_url, "price_page_read_on": pricing.price_page_read_on}
+               if pricing.price_page_url else {}),
         }
 
     @staticmethod

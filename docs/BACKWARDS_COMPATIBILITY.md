@@ -21,11 +21,16 @@ Allowed in any v1 release:
 ## What counts as breaking
 
 - Removing or renaming an endpoint, MCP tool, query param or response field
+- Hiding an MCP tool from `tools/list` on the plain `/mcp` address (the short list is opt-in: `/mcp?tools=short`)
 - Making an optional input required, or changing a field's type or meaning
 - Changing an endpoint's HTTP method or response shape (e.g. `/pricing`'s object → bare array)
 - Tightening auth on a public route without a deprecation window
 
 Data changes are **not** breaking: models added, retired or withheld, prices corrected, counts changing.
+
+## Exceptions so far
+
+- **v1.109.0, MCP tool `get_all_pricing`:** the default answer is now short, because the full one was too large for AI assistants to accept. `detail: "full"` returns the earlier answer with the same fields. `GET /pricing` is unchanged.
 
 ## Stable v1 surface
 

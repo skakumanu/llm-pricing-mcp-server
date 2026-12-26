@@ -62,7 +62,6 @@ MODELS: Dict[str, Tuple[str, ...]] = {
     "Google": ("gemini-4-carbon", "gemini-4-neon", "gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.5-flash-lite"),
     "DeepSeek": ("deepseek-v4-pro", "deepseek-flash"),
     "Mistral AI": ("mistral-medium-latest", "mistral-small-latest"),
-    "xAI": ("grok-3",),
 }
 
 

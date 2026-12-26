@@ -524,7 +524,7 @@ npx -y llm-pricing-mcp pick
     <div class="mcp-step-label">Step 1 — Pick a connection</div>
     <div class="demo-block">
       <span class="comment"># Option A — clients that speak HTTP: point them at the hosted server</span><br>
-      <span class="url">https://llm-pricing-api.fly.dev/mcp</span><br><br>
+      <span class="url">https://llm-pricing-api.fly.dev/mcp?tools=short</span><br><br>
       <span class="comment"># Option B — STDIO-only clients: the npm bridge (Node 22.23.4+ / 24.22.1+ / 26.12.1+)</span><br>
       <span class="str">npx -y llm-pricing-mcp</span>
     </div>
@@ -610,7 +610,7 @@ npx -y llm-pricing-mcp pick
 
   <!-- Available tools -->
   <div class="mcp-step" style="margin-bottom:0">
-    <div class="mcp-step-label">32 tools available</div>
+    <div class="mcp-step-label">32 tools available, 8 of them shown at the Option A address</div>
     <div class="mcp-tool-chips">
       <span class="mcp-tool-chip">support_chat</span>
       <span class="mcp-tool-chip">get_all_pricing</span>

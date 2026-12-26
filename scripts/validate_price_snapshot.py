@@ -3,16 +3,13 @@
 
 Why this is a standalone script rather than only a test
 -------------------------------------------------------
-The weekly audit opens its snapshot-refresh PR using ``GITHUB_TOKEN``, and
-GitHub deliberately does not trigger workflow runs for events created with that
-token. The PR therefore arrives with **no CI**, which is a bad way to receive a
-data change — silently-wrong pricing data is exactly the failure this repo has
-already had once.
+The weekly update (``scripts/weekly_price_update.py``) opens its PR using
+``GITHUB_TOKEN``, and GitHub does not start checks for events created with that
+token. Silently wrong pricing data is a failure this repo has already had once.
 
-So the job that produces the file validates it before opening the PR, and the
-same checks run in the normal test suite against the committed snapshot. The
-data is verified either way, without depending on GitHub's trigger semantics or
-on a long-lived personal access token.
+So the update validates the file before it uses it, and the same checks run in
+the normal test suite against the committed snapshot. The data is verified
+either way, without a long-lived personal access token.
 
 Exit code 0 = usable, 1 = reject. Prints a Markdown summary on stdout so the
 workflow can paste it straight into the PR body.

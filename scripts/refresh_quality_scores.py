@@ -3,8 +3,7 @@
 
 Every ``quality_score`` the server shows comes from this file (see
 ``src/services/benchmark_service.py``); nothing is fetched while serving a request. The script
-runs weekly from ``.github/workflows/price-audit.yml`` (job ``refresh-quality-scores``), which
-opens a PR a human merges. By hand:
+runs weekly as one part of ``scripts/weekly_price_update.py``, whose change a human merges. By hand:
 
     python scripts/refresh_quality_scores.py                          # report only
     python scripts/refresh_quality_scores.py --apply                  # rewrite the file

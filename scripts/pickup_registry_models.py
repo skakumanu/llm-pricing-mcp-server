@@ -30,11 +30,10 @@ keys the catalogue already covers (by name or via oracle matching); prices
 outside the plausibility band; names the oracle would not resolve back to the
 same registry key.
 
-Run weekly by .github/workflows/price-audit.yml with ``--snapshot-only``: the
-guard tests the job runs before opening the PR price the catalogue against
-the vendored snapshot, so the pickup must read the same registry or every
-genuinely new key would fail the guards. New registry data reaches this
-script through the (validated, human-merged) snapshot-refresh PR. By hand:
+Run weekly by scripts/weekly_price_update.py with ``--snapshot-only``: the
+guard tests price the catalogue against the vendored snapshot, so the pickup
+must read the same registry or every genuinely new key would fail the guards.
+The weekly update refreshes and validates that snapshot first. By hand:
 
     python scripts/pickup_registry_models.py                       # report only (live registry)
     python scripts/pickup_registry_models.py --apply               # write JSON files
@@ -713,16 +712,20 @@ def main() -> int:
     ap.add_argument("--registry", default=None, help="local registry JSON to pick from (tests)")
     ap.add_argument("--snapshot-only", action="store_true", help="use the vendored snapshot, no network")
     ap.add_argument("--out-dir", default=DEFAULT_OUT_DIR)
+    ap.add_argument("--report", default=None, metavar="FILE", help="also write the JSON report to FILE")
     args = ap.parse_args()
 
     providers = args.providers.split(",") if args.providers else None
     report = run(registry=args.registry, snapshot_only=args.snapshot_only, providers=providers,
                  out_dir=os.path.abspath(args.out_dir), date=args.date, apply=args.apply)
 
+    slim = dict(report)
+    internal = ("doc", "rendered", "catalogue_names")
+    slim["providers"] = [{k: v for k, v in p.items() if k not in internal} for p in report["providers"]]
+    if args.report:
+        with open(args.report, "w", encoding="utf-8") as fh:
+            json.dump(slim, fh, indent=1, default=str)
     if args.json:
-        slim = dict(report)
-        internal = ("doc", "rendered", "catalogue_names")
-        slim["providers"] = [{k: v for k, v in p.items() if k not in internal} for p in report["providers"]]
         print(json.dumps(slim, indent=1, default=str))
     elif args.markdown:
         print(markdown(report))

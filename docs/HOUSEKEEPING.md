@@ -9,12 +9,12 @@ lives in [CLAUDE.md](../CLAUDE.md) and is not repeated here.
 | Branch | Created by | Merges into | Notes |
 |---|---|---|---|
 | `feature/<topic>-v<version>` | you, from `develop` | `develop` (PR) | The only hand-made branch type; fixes and docs too |
-| `promote-*` | `scripts/promote_branch_content.sh` | `master` (PR) | Ships `develop`'s content |
+| `release/promote-develop-v<version>`, `promote-*` | `scripts/release.py`, or by hand with `scripts/promote_branch_content.sh` | `master` (PR) | Ships `develop`'s content |
 | `ci/sync-develop-*` | `sync-develop.yml` | `develop` (PR) | Back-syncs `master` after a push |
-| `ci/<audit-job>-<date>` | `price-audit.yml` | `develop` (PR) | Weekly data PRs |
+| `ci/weekly-price-update-<date>-<run>` | `price-audit.yml` | `develop` (PR) | The one weekly data PR |
 | `develop` / `master` | — | — | Protected; never commit directly |
 
-- No `hotfix/*`, `release/*` or `fix/*`. Urgent and security fixes take the same path.
+- No `hotfix/*`, `fix/*` or hand-made `release/*`. Urgent and security fixes take the same path.
 - **The owner merges every PR.** Agents open PRs and stop (CLAUDE.md Git Flow rule 5).
 - Both `develop` and `master` are squash-merge targets, so their histories diverge.
 
@@ -31,9 +31,29 @@ git push -u origin feature/<topic>-v<version>   # open PR → develop
 - Conventional commits: `feat`, `fix`, `style`, `refactor`, `test`, `docs`, `chore`, `ci`.
 - For non-trivial features, use the phase-agent pipeline: `/release-feature <description>`.
 
-## Promoting develop to master
+## Releasing with one command
 
-A direct `develop` → `master` PR shows the full diverged history. Build a clean branch instead:
+`scripts/release.py` takes one open change to the live server and checks the result:
+
+```bash
+python scripts/release.py CHANGE VERSION "one-line note"      # Windows PowerShell: py scripts/release.py ...
+python scripts/release.py 123 1.2.3 "A note" --dry-run      # read and report, change nothing
+```
+
+- It fills in the version pages if the change has no number yet, waits for the checks, merges into `develop`,
+  opens the release change, merges it into `master`, then checks the deploy, live version, GitHub release, npm and
+  the MCP Registry.
+- It stops for a typed `yes` before each merge, and before it writes the version pages. No option skips a stop.
+- It shows at each merge whether anybody approved the change, and before the last one what gets published.
+- Run the same command again after any stop: it carries on from there.
+- Agents: run it in place of the separate steps and polling. It stops at each question with exit code 3, because
+  only a person can type the answer. Ask the owner, merge only on their word, then run the command again.
+- It needs git, Python 3.9 or later and GitHub's command-line tool (`gh auth login` once). It checks out no branch.
+- By hand: the npm package's own number, README's test count, ARCHITECTURE details, a failed check, the sync change.
+
+## Promoting develop to master by hand
+
+`scripts/release.py` does this for you. To do it yourself: a direct `develop` → `master` PR shows the full diverged history. Build a clean branch instead:
 
 ```bash
 git fetch origin master develop
@@ -87,7 +107,7 @@ Additional to the five gates above; none of them is a deploy gate.
 `.github/workflows/speed-test.yml` runs Tuesdays 15:00 UTC (or `workflow_dispatch`) and is skipped until it is switched on. It spends money.
 
 1. Make a separate API key for this test with each provider to time, and set a spending limit there too.
-2. In the repository's Actions settings, add each key as a secret: `SPEED_TEST_ANTHROPIC_API_KEY`, `SPEED_TEST_OPENAI_API_KEY`, `SPEED_TEST_GOOGLE_API_KEY`, `SPEED_TEST_DEEPSEEK_API_KEY`, `SPEED_TEST_MISTRAL_API_KEY`, `SPEED_TEST_XAI_API_KEY`. A provider without one is skipped, and the server's own keys are never used.
+2. In the repository's Actions settings, add each key as a secret: `SPEED_TEST_ANTHROPIC_API_KEY`, `SPEED_TEST_OPENAI_API_KEY`, `SPEED_TEST_GOOGLE_API_KEY`, `SPEED_TEST_DEEPSEEK_API_KEY`, `SPEED_TEST_MISTRAL_API_KEY`. A provider without one is skipped, and the server's own keys are never used.
 3. Add the variable `SPEED_TEST_MONTHLY_LIMIT_USD`, above 0 and at most 10.
 
 - `python scripts/measure_speeds.py` lists the models and the highest possible cost, and sends nothing.
@@ -96,35 +116,38 @@ Additional to the five gates above; none of them is a deploy gate.
 - Add a new model to `MODELS` in the script by hand.
 - To switch it off, delete the variable. Speeds go back to estimates after 35 days.
 
-## Weekly price-audit PRs
+## Weekly price update
 
-`.github/workflows/price-audit.yml` runs Mondays 06:00 UTC (or `workflow_dispatch`).
-Pipeline details: [LIVE_DATA_FETCHING.md](LIVE_DATA_FETCHING.md#weekly-price-audit).
+`.github/workflows/price-audit.yml` runs Mondays 06:00 UTC (or `workflow_dispatch`) and opens **one** PR,
+`ci/weekly-price-update-<date>-<run>`. Parts and scripts: [LIVE_DATA_FETCHING.md](LIVE_DATA_FETCHING.md#weekly-price-audit).
 
-| Output | Branch / title | What changes | How to handle |
-|---|---|---|---|
-| `price-drift` issue | rolling issue | nothing | Fix `STATIC_PRICING` on a `feature/*` branch (below) |
-| Snapshot refresh | `ci/refresh-price-snapshot-*` | `data/model_prices_snapshot.json` | Read the validation report in the body, merge |
-| Exchange rates | `ci/refresh-exchange-rates-*` | `data/exchange_rates.json` | Merge; rates older than 7 days are served flagged stale |
-| Quality scores | `ci/refresh-quality-scores-*` | `data/quality_scores.json` | Read the list of changed scores in the body, merge; recommendations can change |
-| Reconfirm | `ci/reconfirm-prices-*` | `price_as_of` dates only | Check no price value moved, merge |
-| Retire | `ci/retire-models-*` | removes entries retired >30 days | Check each has a same-provider deprecation date, merge |
-| Pickup | `ci/pickup-registry-models-*` | `data/registry_models/*.json` | Check only registry files changed, merge |
-| `newest-models` summary says "last read" | warning, no PR | nothing | A who-can-use-it entry is over 90 days old: re-read the maker's page and update `src/services/model_access.py` |
-| `newest-models` job fails | red job, no PR | nothing | Anthropic or Google released a model we do not list: merge the snapshot refresh, then re-run the workflow and merge its pickup PR |
+1. Read **Prices that need your judgment** at the top of the PR. The same list is one comment on the rolling `price-drift` issue.
+2. Read which parts were left out, and why.
+3. Merge. The prices reach production with the next promotion.
 
-- **These PRs arrive with no CI run** (opened with `GITHUB_TOKEN`). Each job validates its own
-  output before opening the PR; merge only if the body shows that step passed.
-- If you need CI, push an empty commit to the branch or close and reopen the PR.
-- `gh pr create blocked` in the log means the branch was pushed but no PR opened.
-  Open it by hand, or enable *Settings → Actions → Allow GitHub Actions to create and approve pull requests*.
-- They target `develop`; they reach production with the next promotion.
+| What you see | What it means | What to do |
+|---|---|---|
+| Not shown to customers, because we and the registry disagree | The price is withheld on every request | Fix `STATIC_PRICING` on a `feature/*` branch (below) |
+| Moved by 50% or more | A registry-sourced price jumped in this PR | Read the provider's page before merging |
+| Newly over 90 days old | No registry entry can confirm the price | Read the provider's page, then correct or re-date it |
+| Left out | The part failed, or the full test suite failed with it | The run is red; its summary has the reason. The rest of the PR is good to merge |
+| Waits for next week | The registry copy was refused, so parts that read it did not run | Read the refusal; nothing else to do |
+| Not updated, old data kept | A source did not answer or sent odd data | Nothing; it is tried again next week. Exchange rates older than 7 days are served flagged stale |
+| A who-can-use-it entry "last read" over 90 days ago | A warning under Newest models | Re-read the maker's page and update `src/services/model_access.py` |
+
+- **Tests:** the job runs the full suite before it opens the PR. It then starts `ci-cd.yml` on the branch, because
+  GitHub starts no checks for a PR opened with `GITHUB_TOKEN`; deploy never runs on a branch.
+- **Older PRs:** the job closes its own older weekly PRs (and their branches) when the new one covers every file in them.
+  It leaves one open when anyone else added commits to it, or when it holds a part this week lacks.
+- "The branch was pushed, but its pull request was not opened" in the log: open it by hand, or enable
+  *Settings → Actions → Allow GitHub Actions to create and approve pull requests*.
+- Try it without GitHub, in a clean checkout: `python scripts/weekly_price_update.py build --work /tmp/weekly`.
 
 Fixing a drift issue:
 - Confirm the provider's current price on its pricing page, not just the registry.
 - Update `STATIC_PRICING` and `price_as_of` on a `feature/*` branch (patch bump).
 - Run CLAUDE.md step 7; `withheld_for_drift` should drop and `confirmed_pct` must not.
-- If the registry is wrong rather than the table, leave the model withheld and note it on the issue.
+- If the registry is wrong rather than the table, read the price on the provider's own page and record it with the date in `data/price_pages.json`; it is then served for 90 days. If the page has no price, leave the model withheld and note it on the issue.
 
 ## Dependency and security hygiene
 
@@ -165,8 +188,8 @@ Fixing a drift issue:
 | `mcp/` | MCP server, transport and `tools/` |
 | `agent/`, `rag/` | ReAct agent and its retrieval pipeline |
 | `static/` | Browser UI pages (incl. `whats-new/`, `api-docs/`, `mcp-setup/`) |
-| `data/` | Vendored price snapshot, `registry_models/`, `exchange_rates.json`, `quality_scores.json`, `speed_measurements.json`, `task_costs.json`, `ip_countries.bin.xz` |
-| `scripts/` | Promotion, price-audit scripts, `sync_nav.py`, `sync_faq.py`, `sync_legal.py`, `check_replication.py`, `launch_checklist.py`, `quick_validate.py` (MCP STDIO smoke test) |
+| `data/` | Vendored price snapshot, `registry_models/`, `exchange_rates.json`, `quality_scores.json`, `speed_measurements.json`, `task_costs.json`, `price_pages.json`, `ip_countries.bin.xz` |
+| `scripts/` | Promotion, `weekly_price_update.py` and its part scripts, `sync_nav.py`, `sync_faq.py`, `sync_legal.py`, `check_replication.py`, `launch_checklist.py`, `quick_validate.py` (MCP STDIO smoke test) |
 | `npm/llm-pricing-mcp/` | npm wrapper, versioned separately |
 | `.claude/` | Phase agents, `/release-feature` skill, `release-feature.js` workflow |
 | `docs/` | [INDEX.md](INDEX.md), [ARCHITECTURE.md](ARCHITECTURE.md); superseded docs in `archive/` |

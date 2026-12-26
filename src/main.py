@@ -105,7 +105,7 @@ from src.services.dispatch_service import (  # noqa: E402
 from src.services import dispatch_entry as _dispatch_entry  # noqa: E402
 from src.services import rate_limiter as _rate_limiter  # noqa: E402
 from src.services.chat_budget import ChatLimitReached  # noqa: E402
-from src.services.rate_limiter import (  # noqa: E402
+from src.services.rate_limiter import (  # noqa: E402, F401 (tests reach the store and lock through here)
     _rate_limit_lock, _rate_limit_store, cleanup_stale_rate_limit_entries,
 )
 from src.models.billing import (  # noqa: E402
@@ -135,7 +135,7 @@ from src.services.geolocation import GeolocationService  # noqa: E402
 from src.services.ip_country import country_table  # noqa: E402
 from agent.pricing_agent import PricingAgent  # noqa: E402
 from agent.support_agent import SupportAgent  # noqa: E402
-from mcp.tools.tool_manager import ToolManager  # noqa: E402
+from mcp.tools.tool_manager import ToolManager, wants_short_list  # noqa: E402
 from mcp.tools import support_chat as _support_chat_tool  # noqa: E402
 from mcp.caller import ANONYMOUS, PUBLIC, McpCaller  # noqa: E402
 from mcp.sessions import McpSessionStore  # noqa: E402
@@ -4366,15 +4366,8 @@ async def admin_rate_limits():
     requests in the last 60 seconds.  Operator-only: requires the ``MCP_API_KEY``
     value in ``x-api-key`` (503 if unset).
     """
-    now = time.time()
-    window = 60.0
-    async with _rate_limit_lock:
-        consumers = []
-        for ip, bucket in _rate_limit_store.items():
-            recent = sum(1 for t in bucket if now - t < window)
-            if recent > 0:
-                consumers.append({"ip": ip, "requests_last_minute": recent})
-
+    counts = await _rate_limiter.recent_request_counts(settings)
+    consumers = [{"ip": key, "requests_last_minute": n} for key, n in counts.items()]
     consumers.sort(key=lambda c: c["requests_last_minute"], reverse=True)
     return {
         "tracked_ips": len(consumers),
@@ -5448,6 +5441,10 @@ async def _handle_mcp_request(
     header exposes that name to the tools via the ``handshake_client`` ContextVar so they can
     infer the client. An unknown or missing session is never rejected: it just means no client
     was inferred.
+
+    v1.108.0: a connection to ``/mcp?tools=short`` lists only ``SHORT_LIST_TOOLS`` and is told at
+    ``initialize`` how to list the rest. tools/call is the same on both addresses, and any other
+    value (or none) lists every tool.
     """
     import json as _json
 
@@ -5460,6 +5457,7 @@ async def _handle_mcp_request(
 
     request_id = body.get("id")
     params = body.get("params", {})
+    short_list = request is not None and wants_short_list(request.query_params.get("tools"))
 
     if method == "initialize":
         client_info = params.get("clientInfo") if isinstance(params, dict) else None
@@ -5468,18 +5466,21 @@ async def _handle_mcp_request(
             response_headers["Mcp-Session-Id"] = _mcp_sessions.create(
                 client_name if isinstance(client_name, str) else None
             )
-        return _mcp_ok(request_id, {
+        result = {
             "protocolVersion": _MCP_PROTOCOL_VERSION,
             "capabilities": {"tools": {}},
             "serverInfo": {"name": _MCP_SERVER_NAME, "version": _MCP_SERVER_VERSION},
-        })
+        }
+        if short_list:
+            result["instructions"] = (await _get_http_mcp_tool_manager()).short_list_instructions()
+        return _mcp_ok(request_id, result)
 
     if method in ("initialized", "notifications/initialized"):
         return None  # notification — no response required
 
     if method == "tools/list":
         tm = await _get_http_mcp_tool_manager()
-        return _mcp_ok(request_id, {"tools": tm.list_tools()})
+        return _mcp_ok(request_id, {"tools": tm.list_tools(short=short_list)})
 
     if method == "tools/call":
         if not isinstance(params, dict) or "name" not in params:
@@ -5535,7 +5536,8 @@ async def mcp_http(request: Request):
     """
     HTTP MCP transport endpoint (JSON-RPC 2.0 over POST).
 
-    Supports: initialize, tools/list, tools/call.
+    Supports: initialize, tools/list, tools/call. Add ?tools=short to list only the eight
+    main tools (v1.108.0); every tool still runs by name on either address.
 
     Claude Desktop / Cursor remote config:
         {

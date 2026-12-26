@@ -43,7 +43,7 @@
 | Pass | Method | Rule |
 |---|---|---|
 | Gap-fill | `fill_missing_prices` | Prices unpriced models from the registry |
-| Drift withholding | `demote_drifted` | Curated price >5% off the registry → `price_confirmed=False` |
+| Drift withholding | `demote_drifted` | Curated price >5% off the registry → `price_confirmed=False`, unless it was read on the provider's own page in the last 90 days (`data/price_pages.json`) |
 | Retirement | `withhold_retired` | Registry `deprecation_date` ≤ today → withheld, `retired_on` set |
 
 - Retired models stay visible as retired rather than vanishing or being priced.
@@ -80,21 +80,22 @@ All caches are in-memory and per process. The aggregator is a singleton, so REST
 
 ## Weekly price audit
 
-`.github/workflows/price-audit.yml`, Mondays 06:00 UTC. Each job opens a PR against `develop` only when something changed.
+`.github/workflows/price-audit.yml`, Mondays 06:00 UTC. `scripts/weekly_price_update.py` runs these parts in order and opens one PR against `develop`, only when something changed.
 
-| Job output | Script | Changes |
+| Part | Script | Changes |
 |---|---|---|
-| `price-drift` issue | `check_price_drift` tool | Rolling issue listing withheld models |
-| Snapshot refresh PR | inline rebuild + `validate_price_snapshot.py` | `data/model_prices_snapshot.json` |
-| Exchange-rate PR | `refresh_exchange_rates.py` | `data/exchange_rates.json` (stale after 7 days) |
-| Quality-score PR | `refresh_quality_scores.py` | `data/quality_scores.json`, only when a score changed |
-| Reconfirm PR | `reconfirm_stale_prices.py` | `price_as_of` dates only |
-| Retire PR | `retire_models.py --grace-days 30` | Removes entries retired >30 days |
-| Pickup PR | `pickup_registry_models.py` | `data/registry_models/*.json` |
-| `newest-models` check | `check_newest_models.py` (live registry) | Nothing; fails when a listed maker's newest model is missing, warns when a `model_access.py` entry is over 90 days old |
+| Registry copy | download + `validate_price_snapshot.py` | `data/model_prices_snapshot.json` |
+| Retired models | `retire_models.py --grace-days 30` | Removes entries retired >30 days |
+| New models and registry prices | `pickup_registry_models.py` | `data/registry_models/*.json` |
+| Price dates | `reconfirm_stale_prices.py` | `price_as_of` dates only |
+| Exchange rates | `refresh_exchange_rates.py` | `data/exchange_rates.json` (stale after 7 days) |
+| Quality scores | `refresh_quality_scores.py` | `data/quality_scores.json`, only when a score changed |
+| Newest models | `check_newest_models.py` (this week's registry) | Nothing; fails the run when a listed maker's newest model is missing, warns when a `model_access.py` entry is over 90 days old |
 
+- Parts 2 to 4 read the registry copy from part 1, not the live registry, so all of them and the tests see the same prices.
+- A part that fails is undone and the others go ahead. The full test suite then runs on the result; if the update breaks it, the smallest set of parts that does so is left out.
 - Drift is withheld at request time anyway; the audit exists so a human fixes `STATIC_PRICING`.
-- Handling these PRs: see [HOUSEKEEPING.md](HOUSEKEEPING.md#weekly-price-audit-prs).
+- Handling the PR: see [HOUSEKEEPING.md](HOUSEKEEPING.md#weekly-price-update).
 
 ## Response provenance
 
