@@ -61,8 +61,8 @@ class CloudflareAIPricingService(BasePricingProvider):
             "best_for": "Lightweight edge inference with free tier coverage for most use cases",
         },
         "@cf/mistral/mistral-7b-instruct-v0.1": {
-            "input": 0.001923, "output": 0.001923,
-            "price_as_of": "2026-10-25",
+            "input": 0.00011, "output": 0.00019,
+            "price_as_of": "2026-12-26",
             "context_window": 32768,
             "use_cases": ["Chat", "Instruction following", "Code"],
             "strengths": ["Open source", "Edge-native", "Efficient", "Reliable"],

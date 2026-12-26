@@ -2,6 +2,7 @@
 from typing import Any, Dict, Optional
 
 from src.services.price_oracle import DRIFT_THRESHOLD_PCT, get_price_oracle
+from src.services.price_pages import recently_read
 from src.services.pricing_aggregator import PricingAggregatorService
 
 
@@ -48,7 +49,12 @@ class CheckPriceDriftTool:
                 models = [m for m in models if provider.lower() in m.provider.lower()]
             priced_models = [m for m in models if m.cost_per_input_token > 0]
 
-            findings = oracle.find_drift(priced_models, threshold_pct=threshold)
+            # A price read on the provider's own page outranks the registry: it is served, so it
+            # is listed apart from the withheld ones and never counted as drift.
+            read = recently_read(priced_models)
+            differing = oracle.find_drift(priced_models, threshold_pct=threshold)
+            findings = [f for f in differing if (f.model_name, f.provider) not in read]
+            registry_differs = [f for f in differing if (f.model_name, f.provider) in read]
             shown = findings[:limit]
 
             overstated = [f for f in findings if f.direction == "overstated"]
@@ -66,6 +72,9 @@ class CheckPriceDriftTool:
                 "understated_count": len(understated),
                 "findings": [f.as_dict() for f in shown],
             }
+
+            if registry_differs:
+                result["registry_differs_from_provider_page"] = [f.as_dict() for f in registry_differs]
 
             if len(shown) < len(findings):
                 result["truncated"] = (

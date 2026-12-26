@@ -9,12 +9,12 @@ lives in [CLAUDE.md](../CLAUDE.md) and is not repeated here.
 | Branch | Created by | Merges into | Notes |
 |---|---|---|---|
 | `feature/<topic>-v<version>` | you, from `develop` | `develop` (PR) | The only hand-made branch type; fixes and docs too |
-| `promote-*` | `scripts/promote_branch_content.sh` | `master` (PR) | Ships `develop`'s content |
+| `release/promote-develop-v<version>`, `promote-*` | `scripts/release.py`, or by hand with `scripts/promote_branch_content.sh` | `master` (PR) | Ships `develop`'s content |
 | `ci/sync-develop-*` | `sync-develop.yml` | `develop` (PR) | Back-syncs `master` after a push |
 | `ci/<audit-job>-<date>` | `price-audit.yml` | `develop` (PR) | Weekly data PRs |
 | `develop` / `master` | — | — | Protected; never commit directly |
 
-- No `hotfix/*`, `release/*` or `fix/*`. Urgent and security fixes take the same path.
+- No `hotfix/*`, `fix/*` or hand-made `release/*`. Urgent and security fixes take the same path.
 - **The owner merges every PR.** Agents open PRs and stop (CLAUDE.md Git Flow rule 5).
 - Both `develop` and `master` are squash-merge targets, so their histories diverge.
 
@@ -31,9 +31,29 @@ git push -u origin feature/<topic>-v<version>   # open PR → develop
 - Conventional commits: `feat`, `fix`, `style`, `refactor`, `test`, `docs`, `chore`, `ci`.
 - For non-trivial features, use the phase-agent pipeline: `/release-feature <description>`.
 
-## Promoting develop to master
+## Releasing with one command
 
-A direct `develop` → `master` PR shows the full diverged history. Build a clean branch instead:
+`scripts/release.py` takes one open change to the live server and checks the result:
+
+```bash
+python scripts/release.py CHANGE VERSION "one-line note"      # Windows PowerShell: py scripts/release.py ...
+python scripts/release.py 123 1.2.3 "A note" --dry-run      # read and report, change nothing
+```
+
+- It fills in the version pages if the change has no number yet, waits for the checks, merges into `develop`,
+  opens the release change, merges it into `master`, then checks the deploy, live version, GitHub release, npm and
+  the MCP Registry.
+- It stops for a typed `yes` before each merge, and before it writes the version pages. No option skips a stop.
+- It shows at each merge whether anybody approved the change, and before the last one what gets published.
+- Run the same command again after any stop: it carries on from there.
+- Agents: run it in place of the separate steps and polling. It stops at each question with exit code 3, because
+  only a person can type the answer. Ask the owner, merge only on their word, then run the command again.
+- It needs git, Python 3.9 or later and GitHub's command-line tool (`gh auth login` once). It checks out no branch.
+- By hand: the npm package's own number, README's test count, ARCHITECTURE details, a failed check, the sync change.
+
+## Promoting develop to master by hand
+
+`scripts/release.py` does this for you. To do it yourself: a direct `develop` → `master` PR shows the full diverged history. Build a clean branch instead:
 
 ```bash
 git fetch origin master develop
@@ -87,7 +107,7 @@ Additional to the five gates above; none of them is a deploy gate.
 `.github/workflows/speed-test.yml` runs Tuesdays 15:00 UTC (or `workflow_dispatch`) and is skipped until it is switched on. It spends money.
 
 1. Make a separate API key for this test with each provider to time, and set a spending limit there too.
-2. In the repository's Actions settings, add each key as a secret: `SPEED_TEST_ANTHROPIC_API_KEY`, `SPEED_TEST_OPENAI_API_KEY`, `SPEED_TEST_GOOGLE_API_KEY`, `SPEED_TEST_DEEPSEEK_API_KEY`, `SPEED_TEST_MISTRAL_API_KEY`, `SPEED_TEST_XAI_API_KEY`. A provider without one is skipped, and the server's own keys are never used.
+2. In the repository's Actions settings, add each key as a secret: `SPEED_TEST_ANTHROPIC_API_KEY`, `SPEED_TEST_OPENAI_API_KEY`, `SPEED_TEST_GOOGLE_API_KEY`, `SPEED_TEST_DEEPSEEK_API_KEY`, `SPEED_TEST_MISTRAL_API_KEY`. A provider without one is skipped, and the server's own keys are never used.
 3. Add the variable `SPEED_TEST_MONTHLY_LIMIT_USD`, above 0 and at most 10.
 
 - `python scripts/measure_speeds.py` lists the models and the highest possible cost, and sends nothing.
@@ -124,7 +144,7 @@ Fixing a drift issue:
 - Confirm the provider's current price on its pricing page, not just the registry.
 - Update `STATIC_PRICING` and `price_as_of` on a `feature/*` branch (patch bump).
 - Run CLAUDE.md step 7; `withheld_for_drift` should drop and `confirmed_pct` must not.
-- If the registry is wrong rather than the table, leave the model withheld and note it on the issue.
+- If the registry is wrong rather than the table, read the price on the provider's own page and record it with the date in `data/price_pages.json`; it is then served for 90 days. If the page has no price, leave the model withheld and note it on the issue.
 
 ## Dependency and security hygiene
 
@@ -165,7 +185,7 @@ Fixing a drift issue:
 | `mcp/` | MCP server, transport and `tools/` |
 | `agent/`, `rag/` | ReAct agent and its retrieval pipeline |
 | `static/` | Browser UI pages (incl. `whats-new/`, `api-docs/`, `mcp-setup/`) |
-| `data/` | Vendored price snapshot, `registry_models/`, `exchange_rates.json`, `quality_scores.json`, `speed_measurements.json`, `task_costs.json`, `ip_countries.bin.xz` |
+| `data/` | Vendored price snapshot, `registry_models/`, `exchange_rates.json`, `quality_scores.json`, `speed_measurements.json`, `task_costs.json`, `price_pages.json`, `ip_countries.bin.xz` |
 | `scripts/` | Promotion, price-audit scripts, `sync_nav.py`, `sync_faq.py`, `sync_legal.py`, `check_replication.py`, `launch_checklist.py`, `quick_validate.py` (MCP STDIO smoke test) |
 | `npm/llm-pricing-mcp/` | npm wrapper, versioned separately |
 | `.claude/` | Phase agents, `/release-feature` skill, `release-feature.js` workflow |

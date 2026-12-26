@@ -1,4 +1,4 @@
-"""The pricing chat says when no test covers the work it was asked about (v1.110.0)."""
+"""The pricing chat says when no test covers the work it was asked about (v1.112.0)."""
 import json
 import sys
 from pathlib import Path

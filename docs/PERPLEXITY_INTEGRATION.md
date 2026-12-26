@@ -3,7 +3,7 @@
 - **Version**: see `src/__init__.py`
 - **Protocol**: MCP 2024-11-05, JSON-RPC 2.0
 - **Live server**: https://llm-pricing-api.fly.dev
-- **Tools**: all 32 tools; see the [tool reference](MCP_QUICK_START.md#tool-reference-32)
+- **Tools**: the 8 main tools with `?tools=short`, all 32 without it; see the [tool reference](MCP_QUICK_START.md#tool-reference-32)
 
 ## Config file
 
@@ -17,7 +17,7 @@ If your version differs, check Perplexity's **Settings → MCP Servers**.
 ## Option A: remote HTTP (recommended)
 
 ```json
-{ "mcpServers": { "llm-pricing": { "url": "https://llm-pricing-api.fly.dev/mcp" } } }
+{ "mcpServers": { "llm-pricing": { "url": "https://llm-pricing-api.fly.dev/mcp?tools=short" } } }
 ```
 
 - No clone or Python. Restart Perplexity.

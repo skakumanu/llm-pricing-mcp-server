@@ -37,6 +37,7 @@ The old Azure blue-green docs are historical only:
 | `QUALITY_SCORES_PATH` | `/app/vendored/data/quality_scores.json` (same reason, v1.96.0; without it no model has a quality score) |
 | `SPEED_MEASUREMENTS_PATH` | `/app/vendored/data/speed_measurements.json` (same reason, v1.97.0; without it every speed is an estimate) |
 | `TASK_COSTS_PATH` | `/app/vendored/data/task_costs.json` (same reason, v1.98.0; without it no published task cost is shown) |
+| `PRICE_PAGES_PATH` | `/app/vendored/data/price_pages.json` (same reason, v1.107.0; without it no price links to its provider's page) |
 | `IP_COUNTRIES_PATH` | `/app/vendored/data/ip_countries.bin.xz` (same reason, v1.99.6; without it no country is detected and prices show in USD) |
 | `ORCHESTRATOR_DB_PATH` | `/app/data/orchestrator.db` (orchestrator core, v1.83.0) |
 | `CONVERSATION_DB_PATH` | `/app/data/conversations.db` (support conversations kept per organisation, v1.87.0; replicated by Litestream) |
@@ -292,6 +293,14 @@ litestream restore -o /app/data/conversations.db "$LITESTREAM_REPLICA_URL/conver
 
 Record the drill's date in [LAUNCH_CHECKLIST.md](LAUNCH_CHECKLIST.md) (LC-10).
 
+## Request count (`RATE_LIMIT_SHARED_PATH`)
+
+- `entrypoint.sh` sets it to `/dev/shm/request-counts.db`, where the worker processes keep one count of
+  requests per minute. Keep it on a memory-backed path and out of `litestream.yml`: it holds network
+  addresses, and a count is worthless after a restart.
+- If the file cannot be used the log says `Shared request count not usable` and each process counts for
+  itself until it works again. Requests are still answered.
+
 ## Pricing chat (`AGENT_DAILY_CAP_*`)
 
 - `/agent/chat`, `/agent/chat/stream`, the `ask_agent` tool and the npm command `ask` share one daily
@@ -318,7 +327,7 @@ Record the drill's date in [LAUNCH_CHECKLIST.md](LAUNCH_CHECKLIST.md) (LC-10).
 
 - The Fly volume is mounted at `/app/data`, which hides the image's `data/` directory. Anything the
   app reads from the repo's `data/` must come from the duplicate the Dockerfile keeps at
-  `/app/vendored/data` (`PRICE_SNAPSHOT_PATH`, `REGISTRY_MODELS_DIR`, `EXCHANGE_RATES_PATH`, `QUALITY_SCORES_PATH`, `SPEED_MEASUREMENTS_PATH`, `TASK_COSTS_PATH`, `IP_COUNTRIES_PATH`).
+  `/app/vendored/data` (`PRICE_SNAPSHOT_PATH`, `REGISTRY_MODELS_DIR`, `EXCHANGE_RATES_PATH`, `QUALITY_SCORES_PATH`, `SPEED_MEASUREMENTS_PATH`, `TASK_COSTS_PATH`, `PRICE_PAGES_PATH`, `IP_COUNTRIES_PATH`).
 - Startup logs `Registry-sourced models: N across F file(s) at <dir>`; a WARNING `No registry-sourced
   models visible` means the catalogue is curated-only and `get_data_quality` will show a few hundred
   models instead of 600+. Before v1.84.1 production ran this way unnoticed (273 models, 62.6% confirmed).

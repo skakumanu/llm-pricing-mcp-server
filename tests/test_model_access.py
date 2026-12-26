@@ -180,7 +180,7 @@ class TestTools:
         row = next(m for m in perf["models"] if m["model_name"] == MYTHOS)
         assert row["access"]["status"] == "restricted"
         assert MYTHOS not in str(perf["best_value"])
-        listed = asyncio.run(GetAllPricingTool(_service()).execute({}))
+        listed = asyncio.run(GetAllPricingTool(_service()).execute({"detail": "full"}))
         assert "restricted" in str(next(m for m in listed["models"] if m["model_name"] == MYTHOS))
 
 

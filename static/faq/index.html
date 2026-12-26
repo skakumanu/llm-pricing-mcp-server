@@ -96,7 +96,7 @@
 <h2 id="what-is-this-service">What is this service?</h2>
 <ul>
 <li>Verified LLM pricing for 600+ models across 30 providers, served over REST, MCP (STDIO and <code>POST /mcp</code>) and browser tools (calculator, compare, trends, chat).</li>
-<li>Every curated price is checked against an external registry; a price that drifts more than 5% is withheld rather than served. <a href="/data-quality">/data-quality</a> shows the current confirmed percentage.</li>
+<li>Every curated price is checked against an external registry; a price that drifts more than 5% is withheld rather than served, unless we read it on the provider's own page in the last 90 days. <a href="/data-quality">/data-quality</a> shows the current confirmed percentage.</li>
 <li>A routing engine recommends a model by cost and quality, and the dispatch gateway can run the best eligible model on your own provider keys.</li>
 </ul>
 <h2 id="plans-and-prices">Plans and prices</h2>
@@ -160,7 +160,7 @@
 </ul>
 <h2 id="connecting-a-client">Connecting a client</h2>
 <ul>
-<li>MCP: <a href="/mcp-setup">/mcp-setup</a> has copy-paste configs for Claude Desktop, Cursor, VS Code and Perplexity. The hosted endpoint is <code>https://llm-pricing-api.fly.dev/mcp</code>; <code>npx -y llm-pricing-mcp</code> bridges STDIO-only clients.</li>
+<li>MCP: <a href="/mcp-setup">/mcp-setup</a> has copy-paste configs for Claude Desktop, Cursor, VS Code and Perplexity. The hosted endpoint is <code>https://llm-pricing-api.fly.dev/mcp</code>; add <code>?tools=short</code> to show your assistant only the 8 main tools; <code>npx -y llm-pricing-mcp</code> bridges STDIO-only clients.</li>
 <li>REST: <a href="/api-docs">/api-docs</a> lists every endpoint with its access level; <a href="/docs">/docs</a> is the OpenAPI UI.</li>
 </ul>
 <h2 id="what-can-the-support-assistant-do-and-what-can-t-it">What can the support assistant do, and what can't it?</h2>

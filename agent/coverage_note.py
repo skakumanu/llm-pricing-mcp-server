@@ -1,4 +1,4 @@
-"""Says when no test covers the work a chat question is about (v1.110.0).
+"""Says when no test covers the work a chat question is about (v1.112.0).
 
 The one published test with costs and scores per model is a coding test (``data/task_costs.json``), so a
 model picked for research or contracts rests on price, a general quality score and descriptions. The

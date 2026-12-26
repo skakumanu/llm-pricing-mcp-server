@@ -47,19 +47,6 @@ class XAIPricingService(BasePricingProvider):
             "supports_function_calling": True,
             "supports_json_mode": True,
         },
-        "grok-3": {
-            "input": 0.003,
-            "output": 0.015,
-            "context_window": 131072,
-            "use_cases": [
-                "Complex reasoning", "Advanced coding", "Deep research",
-                "Multi-step analysis", "Scientific tasks"
-            ],
-            "strengths": ["State-of-the-art reasoning", "Real-time X/Twitter data", "Long context"],
-            "best_for": "Complex reasoning and research tasks requiring frontier model capability",
-            "supports_function_calling": True,
-            "supports_json_mode": True,
-        },
         "grok-3-fast": {
             "input": 0.005,
             "output": 0.025,

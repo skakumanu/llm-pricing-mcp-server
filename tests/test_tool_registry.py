@@ -13,7 +13,7 @@ import pytest
 project_root = Path(__file__).parent.parent
 sys.path.insert(0, str(project_root))
 
-from mcp.tools.tool_manager import ToolManager  # noqa: E402
+from mcp.tools.tool_manager import SHORT_LIST_TOOLS, ToolManager  # noqa: E402
 from agent.tools import build_agent_tools  # noqa: E402
 
 
@@ -135,7 +135,7 @@ class TestDocsStayInSync:
     COUNT_RE = re.compile(r"\b(\d{1,3})\s+(?:MCP\s+|pricing\s+)?tools?\b", re.IGNORECASE)
 
     # Counts that legitimately are not the registry total.
-    ALLOWED_OTHER_COUNTS = {25}  # agent binds 25 of 28 (ask_agent, get_telemetry, get_cache_stats excluded)
+    ALLOWED_OTHER_COUNTS = {len(SHORT_LIST_TOOLS)}  # v1.108.0: the short list
 
     def test_docs_report_correct_tool_count(self, registry):
         total = len(registry.tools)

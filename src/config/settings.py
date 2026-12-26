@@ -67,6 +67,9 @@ class Settings(BaseSettings):
     rate_limit_free: int = 30
     rate_limit_pro: int = 120
     rate_limit_enterprise: int = 600
+    # File in which several worker processes keep one request count (src/services/rate_limiter.py).
+    # Use a memory-backed path. entrypoint.sh sets it; unset, each process counts for itself.
+    rate_limit_shared_path: Optional[str] = None
 
     # Server Configuration
     server_host: str = "0.0.0.0"  # nosec B104
@@ -154,6 +157,7 @@ class Settings(BaseSettings):
     quality_scores_path: Optional[str] = None   # override for data/quality_scores.json
     speed_measurements_path: Optional[str] = None   # override for data/speed_measurements.json
     task_costs_path: Optional[str] = None   # override for data/task_costs.json
+    price_pages_path: Optional[str] = None   # override for data/price_pages.json
     # v1.84.1: on Fly the volume mount at /app/data shadows the image's data/ directory, so
     # the vendored registry snapshot and the registry-sourced model files are read from the
     # copy the Dockerfile places under /app/vendored (paths set in fly.toml). Unset = repo paths.
