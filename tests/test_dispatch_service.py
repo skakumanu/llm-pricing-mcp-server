@@ -1451,11 +1451,19 @@ async def test_cancellation_after_a_terminal_failure_does_not_settle_the_failed_
         async for _ in _stream_gen(svc, {"objective": "cheapest", "min_quality_score": 70,
                                          "shadow": {"model": "model-a"}}):
             pass
+    svc._await_shadow = MagicMock(wraps=svc._await_shadow)
+    svc._settle_later = MagicMock(wraps=svc._settle_later)
     task = asyncio.ensure_future(consume())
-    await asyncio.sleep(0.1)                 # 401 recorded immediately; now awaiting the shadow
+    # However slow the start: cancel only once the 401 is recorded and the shadow is being awaited.
+    for _ in range(1000):                    # about 10 s at most
+        if (svc._await_shadow.called and "model-a" in ex.started) or task.done():
+            break
+        await asyncio.sleep(0.01)
     task.cancel()
     with pytest.raises(asyncio.CancelledError):
         await task
+    assert svc._await_shadow.called
+    assert not svc._settle_later.called, "the recorded 401 was settled a second time"
     await svc.wait_settled()
     await asyncio.sleep(0.35)                # let the shadow task finish before the loop closes
     assert ex.models_called() == ["model-b", "model-a"]
