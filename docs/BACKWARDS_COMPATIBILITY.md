@@ -21,6 +21,7 @@ Allowed in any v1 release:
 ## What counts as breaking
 
 - Removing or renaming an endpoint, MCP tool, query param or response field
+- Hiding an MCP tool from `tools/list` on the plain `/mcp` address (the short list is opt-in: `/mcp?tools=short`)
 - Making an optional input required, or changing a field's type or meaning
 - Changing an endpoint's HTTP method or response shape (e.g. `/pricing`'s object → bare array)
 - Tightening auth on a public route without a deprecation window
