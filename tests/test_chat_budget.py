@@ -3,7 +3,7 @@ import asyncio
 import sys
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from fastapi.testclient import TestClient
@@ -11,9 +11,12 @@ from fastapi.testclient import TestClient
 project_root = Path(__file__).parent.parent
 sys.path.insert(0, str(project_root))
 
+from agent.conversation import ConversationStore  # noqa: E402
 from agent.pricing_agent import PricingAgent  # noqa: E402
+from agent.tools import build_agent_tools  # noqa: E402
 from mcp.caller import ANONYMOUS  # noqa: E402
 from mcp.tools.support_chat import client_address  # noqa: E402
+from mcp.tools.tool_manager import ToolManager  # noqa: E402
 from src.main import app  # noqa: E402
 from src.services import chat_budget, support_budget  # noqa: E402
 from src.services.chat_budget import CHAT_SPEND_WORKFLOW, HOLD_USD, ChatBudget, ChatLimitReached  # noqa: E402
@@ -116,12 +119,14 @@ def test_a_catalogue_price_of_zero_does_not_make_the_chat_free():
 @pytest.fixture
 def agent():
     """The real pricing agent with a scripted model: each question uses 600,000 tokens, so $0.60."""
-    made = PricingAgent()
+    made = PricingAgent(tool_manager=ToolManager())
+    made._tools = build_agent_tools(made._tool_manager, MagicMock())
+    made._conversation_store, made._initialized = ConversationStore(), True
     made._llm_backend = FakeBackend([say("ok", tokens_in=500_000, tokens_out=100_000) for _ in range(10)])
-    made._initialized = True
-    client_address.set("1.1.1.1")
+    address = client_address.set("1.1.1.1")
     with patch("src.main.get_pricing_agent", AsyncMock(return_value=made)):
         yield made
+    client_address.reset(address)
 
 
 class TestAgent:
