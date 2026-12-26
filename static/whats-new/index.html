@@ -156,8 +156,31 @@
   </div>
 
   <!-- v1.90.4 -->
-  <!-- v1.106.0 -->
+  <!-- v1.107.0 -->
   <div class="release latest">
+    <div class="release-dot"></div>
+    <div class="release-header">
+      <span class="version-badge">v1.107.0</span>
+      <span class="release-date">Dec 26, 2026</span>
+      <span class="release-tag tag-feature">Feature</span>
+    </div>
+    <div class="release-body">
+      <div class="release-title">Check a price on the provider's own page</div>
+      <div class="section-label">Added</div>
+      <ul class="change-list">
+        <li>A price on the comparison page links to the provider's own pricing page when we have read the same price there, with the day we read it</li>
+        <li><code>/pricing</code> and <code>get_all_pricing</code> give the same link as <code>price_page_url</code> and <code>price_page_read_on</code></li>
+        <li>The link goes away by itself when our price changes, until someone reads the page again</li>
+      </ul>
+      <div class="section-label">Changed</div>
+      <ul class="change-list">
+        <li>The comparison page no longer says "confirmed with the provider" for a price we have not matched to the provider's page. It now says the price is from our own list</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- v1.106.0 -->
+  <div class="release">
     <div class="release-dot"></div>
     <div class="release-header">
       <span class="version-badge">v1.106.0</span>
