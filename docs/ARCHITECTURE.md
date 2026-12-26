@@ -1,6 +1,6 @@
 # Architecture — LLM Pricing MCP Server
 
-**Version**: v1.107.0 | **Last updated**: 2026-12-26
+**Version**: v1.111.0 | **Last updated**: 2026-12-26
 
 Canonical internals reference. Release history lives in `static/whats-new/`, not here.
 
@@ -206,7 +206,7 @@ Checked in this order:
 - New provider = new `*_pricing.py` + one `PROVIDER_SERVICES` entry (+ `PROVIDER_FILTER_ALIASES`). `PROVIDER_COUNT` derives from the list; docs must agree (`tests/test_new_providers.py`).
 
 ### Price oracle and data quality
-- Fills gaps from the reference registry; withholds a price that drifts >5% on input or output.
+- Fills gaps from the reference registry; withholds a price that drifts >5% on input or output, unless `data/price_pages.json` has it as read on the provider's own page in the last 90 days.
 - Withholds a model once its registry deprecation date passes (`retired_on`).
 - `get_data_quality` splits `confirmed_models` into `provider_confirmed` + `registry_sourced`; registry prices are never counted as provider-confirmed.
 

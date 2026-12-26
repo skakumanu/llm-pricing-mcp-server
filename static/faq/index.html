@@ -96,7 +96,7 @@
 <h2 id="what-is-this-service">What is this service?</h2>
 <ul>
 <li>Verified LLM pricing for 600+ models across 30 providers, served over REST, MCP (STDIO and <code>POST /mcp</code>) and browser tools (calculator, compare, trends, chat).</li>
-<li>Every curated price is checked against an external registry; a price that drifts more than 5% is withheld rather than served. <a href="/data-quality">/data-quality</a> shows the current confirmed percentage.</li>
+<li>Every curated price is checked against an external registry; a price that drifts more than 5% is withheld rather than served, unless we read it on the provider's own page in the last 90 days. <a href="/data-quality">/data-quality</a> shows the current confirmed percentage.</li>
 <li>A routing engine recommends a model by cost and quality, and the dispatch gateway can run the best eligible model on your own provider keys.</li>
 </ul>
 <h2 id="plans-and-prices">Plans and prices</h2>
