@@ -434,9 +434,13 @@ class Release:
         sha = self.version_pages(pull)
         passed = self.wait_for_checks(self.change, sha)
         self.ready_pull(self.change)
+        self.git.fetch("develop")
+        behind = self.git.run("rev-list", "--count", f"{sha}..origin/develop") != "0"
         self.merge(self.change, sha, "merge", [
             f"Change: {pull['title']}",
             f"Checks: all {passed} passed.",
+            *(["Behind: develop has newer changes that these checks did not include. The checks on the release "
+               "change will include them."] if behind else []),
             self.approval_line(self.change),
             "Nothing goes live yet. A yes also opens the release change, and you are asked again before that merges.",
         ], f"merge change {self.change} into develop?")

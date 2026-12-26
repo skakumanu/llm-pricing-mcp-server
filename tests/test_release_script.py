@@ -227,6 +227,17 @@ class TestWholeRelease:
         assert "Includes: change 12, feat: change 12" in world.asked[-1]
         assert "Includes: change 11, feat: change 11" in world.asked[-1]
 
+    def test_checks_that_ran_before_develop_moved_are_pointed_out(self, world):
+        world.change(version="1.1.0")
+        sha = git("commit-tree", world.tree("develop"), "-p", "develop", "-m", "other", cwd=world.origin)
+        with pytest.raises(rel.Halt):
+            world.release(answers=["no"])
+        assert "Behind:" not in world.asked[-1]
+        git("update-ref", "refs/heads/develop", sha, cwd=world.origin)
+        with pytest.raises(rel.Halt):
+            world.release(answers=["no"])
+        assert "Behind: develop has newer changes" in world.asked[-1]
+
     def test_npm_and_registry_are_announced_and_checked(self, world):
         world.change(version="1.0.0", npm="1.1.0")
         world.web = {"https://registry.npmjs.org/llm-pricing-mcp/1.1.0": {"version": "1.1.0"},
