@@ -1,2 +1,2 @@
 """LLM Pricing MCP Server package."""
-__version__ = "1.105.1"
+__version__ = "1.106.1"

@@ -1,6 +1,6 @@
 # Architecture — LLM Pricing MCP Server
 
-**Version**: v1.105.1 | **Last updated**: 2026-12-26
+**Version**: v1.106.1 | **Last updated**: 2026-12-26
 
 Canonical internals reference. Release history lives in `static/whats-new/`, not here.
 
@@ -99,7 +99,7 @@ src/
     dispatch_receipts.py    metadata-only receipts table + org-scoped export
     provider_key_store.py   encrypted per-org provider keys; CompositeKeyResolver
     rate_limiter.py         the one sliding-window count for HTTP and MCP dispatch, kept for all worker processes in
-                            a memory-backed file (`RATE_LIMIT_SHARED_PATH`, set by entrypoint.sh, v1.105.1)
+                            a memory-backed file (`RATE_LIMIT_SHARED_PATH`, set by entrypoint.sh, v1.106.1)
     billing_service.py      customers table (+ billing_status / past_due_since / first_paid_at; service keys stored as
                             SHA-256 hash + 8-char prefix, in-place migration), stripe_events dedup, key rotation,
                             deleted_accounts + billing_meta (suppression marker), cancel_stripe_subscription(),
@@ -354,6 +354,7 @@ Pages: `/` (landing), `/chat` (Pricing | Support toggle; the optional service ke
 
 - Font `'Segoe UI', system-ui, sans-serif`, 14px; sticky `.main-nav` (52px), hamburger at 760px. Admin page is the reference.
 - **Nav**: canonical in `scripts/sync_nav.py`; run it to stamp every page, never hand-edit (`tests/test_nav_consistency.py`).
+- **Model search on `/compare`**: each slot is a text box with a list (ARIA combobox pattern, no library); `findModels()` matches every typed word against the model and provider names.
 - **Currency control**: one identical `window.LLMPCurrency` block on `/calculator`, `/compare`, landing (`tests/test_currency_ui.py`).
 
 ---
