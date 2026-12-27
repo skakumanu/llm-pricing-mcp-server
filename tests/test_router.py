@@ -11,7 +11,9 @@ project_root = Path(__file__).parent.parent
 sys.path.insert(0, str(project_root))
 
 from fastapi.testclient import TestClient  # noqa: E402
-from src.services.router import ModelRouter, RouterConstraints, RouterResult  # noqa: E402
+from src.services.router import (  # noqa: E402
+    NEAR_TOP, ModelRouter, RouterConstraints, RouterResult, pick_rule,
+)
 from src.models.pricing import PricingMetrics  # noqa: E402
 
 
@@ -112,8 +114,8 @@ async def test_router_preferred_provider_boost():
         result = await router.get_optimal_model(
             RouterConstraints(preferred_provider="anthropic")
         )
-    # claude-opus has quality_value_score boosted; should still be a valid recommendation
-    assert result is not None
+    # Boosted to 99, claude-opus is the only model within 10% of the top
+    assert result.recommended.model_name == "claude-opus"
 
 
 @pytest.mark.asyncio
@@ -148,6 +150,80 @@ async def test_router_empty_models_returns_none():
     with patch("src.services.router.enrich_models", AsyncMock(side_effect=lambda x: x)):
         result = await router.get_optimal_model(RouterConstraints())
     assert result is None
+
+
+# ---------------------------------------------------------------------------
+# Quality first (v1.117.0): the rule of the npm `pick` command
+# ---------------------------------------------------------------------------
+
+def _names(models, **kw):
+    return [m.model_name for m in ModelRouter(None).rank_models(models, RouterConstraints(**kw))]
+
+
+FIELD = [
+    _pm("tiny", "a", 0.00000002, 0.00000002, quality=54),    # $0.02, the most quality per dollar
+    _pm("cheap-good", "b", 0.0000003, 0.0000003, quality=80),  # $0.30
+    _pm("mid-good", "c", 0.000003, 0.000003, quality=84),    # $3
+    _pm("top", "d", 0.000012, 0.000012, quality=87),         # $12
+    _pm("dear-weak", "e", 0.00002, 0.00002, quality=60),     # $20
+    _pm("no-score", "f", 0.00000001, 0.00000001),            # $0.01
+]
+
+
+@pytest.mark.parametrize("limits,expected", [
+    # Within 10% of 87, cheapest first; then the others by quality; no score last
+    ({}, ["cheap-good", "mid-good", "top", "dear-weak", "tiny", "no-score"]),
+    # A price limit: the highest score within it
+    ({"max_cost_per_1m_tokens": 5}, ["mid-good", "cheap-good", "tiny", "no-score"]),
+    ({"max_cost_per_1m_tokens": 0.1}, ["tiny", "no-score"]),
+    # A quality limit, alone or with a price limit: the cheapest that meets it
+    ({"min_quality_score": 82}, ["mid-good", "top"]),
+    ({"min_quality_score": 50, "max_cost_per_1m_tokens": 5}, ["tiny", "cheap-good", "mid-good"]),
+])
+def test_ranking_puts_quality_first(limits, expected):
+    assert _names(FIELD, **limits) == expected
+
+
+def test_near_top_edge_is_included():
+    models = [_pm("top", "a", 0.00001, 0.00001, quality=80), _pm("edge", "b", 0.000001, 0.000001, quality=72),
+              _pm("below", "c", 0.0000001, 0.0000001, quality=71.9)]
+    assert _names(models) == ["edge", "top", "below"]
+
+
+def test_near_top_matches_the_pick_command():
+    pick = (project_root / "npm" / "llm-pricing-mcp" / "bin" / "pick.js").read_text(encoding="utf-8")
+    assert f"const NEAR_TOP = {NEAR_TOP};" in pick
+
+
+def test_preferred_provider_weighs_on_quality_and_price():
+    pair = [_pm("a", "a", 0.000001, 0.000001, quality=80), _pm("b", "b", 0.00000105, 0.00000105, quality=80)]
+    assert _names(pair)[0] == "a"
+    for limits in ({}, {"min_quality_score": 70}, {"max_cost_per_1m_tokens": 5}):
+        assert _names(pair, preferred_provider="b", **limits)[0] == "b"
+
+
+def test_only_unscored_models_come_cheapest_first():
+    models = [_pm("dear", "a", 0.000002, 0.000002), _pm("cheap", "b", 0.000001, 0.000001)]
+    assert _names(models) == ["cheap", "dear"]
+    assert "no match has a quality score" in pick_rule(models[1], RouterConstraints())
+
+
+@pytest.mark.parametrize("limits,words", [
+    ({}, "within 10% of the top quality score"),
+    ({"max_cost_per_1m_tokens": 5}, "highest quality score at $5 or less"),
+    ({"min_quality_score": 82}, "cheapest match scoring 82 or more"),
+    ({"min_quality_score": 50, "max_cost_per_1m_tokens": 5}, "scoring 50 or more at $5 or less"),
+])
+@pytest.mark.asyncio
+async def test_reason_names_the_rule(limits, words):
+    with patch("src.services.router.enrich_models", AsyncMock(side_effect=lambda x: x)):
+        result = await ModelRouter(_make_aggregator(FIELD)).get_optimal_model(RouterConstraints(**limits))
+    assert words in result.reason
+
+
+def test_paid_dispatch_order_is_still_quality_per_dollar():
+    ranked = ModelRouter(None).rank_by_value(FIELD, RouterConstraints())
+    assert [m.model_name for m in ranked] == ["tiny", "cheap-good", "mid-good", "top", "dear-weak", "no-score"]
 
 
 # ---------------------------------------------------------------------------

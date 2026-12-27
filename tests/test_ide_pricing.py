@@ -231,8 +231,8 @@ async def test_prefer_low_latency_boosts_fast_model():
     even though claude-opus has a higher quality score."""
     # Narrow the field to just these two to make the assertion deterministic
     low_latency_models = [
-        _pm("gpt-4o-mini", "openai",    0.00000015, 0.0000006, quality=72, latency_ms=250, use_cases=["chat"]),
-        _pm("claude-opus",  "anthropic", 0.000015,   0.000075,  quality=90, latency_ms=800, use_cases=["chat"]),
+        _pm("gpt-4o-mini", "openai",    0.00000015, 0.0000006, quality=72, latency_ms=250, use_cases=["chat"], speed="measured"),
+        _pm("claude-opus",  "anthropic", 0.000015,   0.000075,  quality=90, latency_ms=800, use_cases=["chat"], speed="measured"),
     ]
     router = ModelRouter(_make_aggregator(models=low_latency_models))
     with __import__("unittest.mock", fromlist=["patch"]).patch(
@@ -243,10 +243,12 @@ async def test_prefer_low_latency_boosts_fast_model():
         )
     assert result is not None
     assert result.recommended.model_name == "gpt-4o-mini"
+    # Without the preference, 72 is not within 10% of 90
+    assert (await _recommend(low_latency_models)).recommended.model_name == "claude-opus"
 
 
 async def _pick(constraints, speed):
-    """A slightly better-value slow model against a fast one, with speeds of the given kind."""
+    """A slightly better slow model against a fast one, with speeds of the given kind."""
     models = [
         _pm("slow", "openai", 0.000001, 0.000001, quality=80, latency_ms=2500, use_cases=["code"], speed=speed),
         _pm("fast", "openai", 0.000001, 0.000001, quality=75, latency_ms=100, use_cases=["code"], speed=speed),

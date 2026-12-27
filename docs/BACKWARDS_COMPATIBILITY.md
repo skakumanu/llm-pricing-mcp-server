@@ -31,6 +31,7 @@ Data changes are **not** breaking: models added, retired or withheld, prices cor
 ## Exceptions so far
 
 - **v1.109.0, MCP tool `get_all_pricing`:** the default answer is now short, because the full one was too large for AI assistants to accept. `detail: "full"` returns the earlier answer with the same fields. `GET /pricing` is unchanged.
+- **v1.117.0, recommendations:** `recommend_model`, `POST /router/recommend`, its stream and the recommendation in `POST /v1/chat/completions` now put quality first, because ranking by quality per dollar let very small models win on price alone. The fields are the same; the model named can differ and cost more. `score` is still quality per dollar, so the first model may not have the highest one. Dispatch is unchanged.
 
 ## Stable v1 surface
 

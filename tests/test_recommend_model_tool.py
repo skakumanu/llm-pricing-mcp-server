@@ -314,7 +314,7 @@ async def test_recommend_model_cache_is_per_tool_instance():
 
 
 # ---------------------------------------------------------------------------
-# Caveats: classification uncertainty + quality-per-dollar tradeoff
+# Caveats: classification uncertainty + quality tradeoff
 # ---------------------------------------------------------------------------
 
 @pytest.mark.asyncio
@@ -392,9 +392,9 @@ async def test_recommend_model_classification_uncertainty_caveat_absent_for_non_
 
 @pytest.mark.asyncio
 async def test_recommend_model_quality_tradeoff_caveat_fires_below_threshold(tool):
-    """Default constraints on SAMPLE_MODELS pick gpt-4o-mini (quality=72),
+    """A $1 limit on SAMPLE_MODELS leaves gpt-4o-mini (quality=72) as the best,
     which is below the ~75 threshold -> quality_tradeoff caveat must fire."""
-    result = await tool.execute({"description": "chat with the user"})
+    result = await tool.execute({"description": "chat with the user", "max_cost_per_1m_tokens": 1})
     assert result["success"] is True
     assert result["recommended"]["model_name"] == "gpt-4o-mini"
     assert result["recommended"]["quality_score"] < 75
@@ -402,7 +402,7 @@ async def test_recommend_model_quality_tradeoff_caveat_fires_below_threshold(too
     quality_caveats = [c for c in result.get("caveats", []) if c["type"] == "quality_tradeoff"]
     assert len(quality_caveats) == 1
     assert quality_caveats[0]["quality_score"] == 72
-    assert "quality-per-dollar" in quality_caveats[0]["message"]
+    assert "fit your limits" in quality_caveats[0]["message"]
 
 
 @pytest.mark.asyncio
@@ -438,7 +438,7 @@ async def test_recommend_model_existing_fields_unchanged_shape_with_caveats_pres
     """Caveats must be purely additive: every field the tool returned before
     this feature is still present and correctly shaped even when a caveat
     fires."""
-    result = await tool.execute({"description": "chat with the user"})
+    result = await tool.execute({"description": "chat with the user", "max_cost_per_1m_tokens": 1})
     assert result["success"] is True
     for field_name in (
         "recommended", "alternatives", "score", "reason", "task_type",

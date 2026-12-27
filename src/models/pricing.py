@@ -1039,7 +1039,9 @@ class RouterResponse(BaseModel):
     """Response body for POST /router/recommend."""
 
     recommended: PricingMetrics = Field(..., description="Best matching model")
-    score: float = Field(..., description="Composite routing score")
+    score: float = Field(..., description=(
+        "Quality per dollar of the recommended model, with your preferences applied. Models are not ordered by it"
+    ))
     reason: str = Field(..., description="Human-readable explanation of the recommendation")
     alternatives: List[PricingMetrics] = Field(
         default_factory=list, description="Up to 3 alternative models"

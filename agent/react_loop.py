@@ -22,9 +22,9 @@ directly. Skip rag_retrieve for pure pricing questions — the live data is suff
 Never ask for the whole catalogue: it holds hundreds of models and the result is cut.
 - Capability / documentation questions (use cases, strengths, which model is best for \
 a task): call rag_retrieve to search the knowledge base.
-- "Which model should I use for ..." questions: also call recommend_model. It ranks by quality per \
-dollar, so for demanding work (research, legal, medical, financial, long agent runs) pass \
-min_quality_score=84, and for everyday work leave it out. Prefer a maker's current models over the ones \
+- "Which model should I use for ..." questions: also call recommend_model. It picks the \
+cheapest model within 10% of the top quality score, so for demanding work (research, legal, medical, \
+financial, long agent runs) pass min_quality_score=84, and for everyday work leave it out. Prefer a maker's current models over the ones \
 they replaced. Text about what a model is good for is a description by us or by its maker, not a test: \
 say so. The only test here that covers a kind of work is a coding test. For other work never call a model \
 proven, optimal or tested for it. The server adds the sentence that no test covers it, so don't write that yourself.

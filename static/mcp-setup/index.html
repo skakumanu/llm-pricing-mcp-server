@@ -565,7 +565,7 @@ pip install -r requirements.txt</div>
       </div>
       <div class="tool-card">
         <div class="tool-name">recommend_model</div>
-        <div class="tool-desc">Describe your use case in plain English — get the optimal model recommendation plus up to 3 alternatives. Classifies the description into a task type, then runs the same routing engine behind /router/recommend. Pass <code>client</code> and it only names models your tool can run.</div>
+        <div class="tool-desc">Describe your use case in plain English — get a model recommendation plus up to 3 alternatives. It picks the cheapest model within 10% of the top quality score, or follows your price or quality limit. Pass <code>client</code> and it only names models your tool can run.</div>
         <div class="tool-args"><span class="req">description</span><span>client</span><span>task_type</span><span>max_cost_per_1m_tokens</span><span>min_quality_score</span><span>min_context_window</span><span>max_size_billion</span><span>preferred_provider</span><span>monthly_budget_usd</span><span>include_restricted</span></div>
       </div>
       <div class="tool-card">

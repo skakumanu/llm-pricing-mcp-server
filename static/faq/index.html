@@ -97,7 +97,7 @@
 <ul>
 <li>Verified LLM pricing for 600+ models across 30 providers, served over REST, MCP (STDIO and <code>POST /mcp</code>) and browser tools (calculator, compare, trends, chat).</li>
 <li>Every curated price is checked against an external registry; a price that drifts more than 5% is withheld rather than served, unless we read it on the provider's own page in the last 90 days. <a href="/data-quality">/data-quality</a> shows the current confirmed percentage.</li>
-<li>A routing engine recommends a model by cost and quality, and the dispatch gateway can run the best eligible model on your own provider keys.</li>
+<li>A routing engine recommends the cheapest model within 10% of the top quality score, unless you set a price or quality limit, and the dispatch gateway can run the best eligible model on your own provider keys.</li>
 </ul>
 <h2 id="plans-and-prices">Plans and prices</h2>
 <table><thead><tr><th>Plan</th><th>Price</th><th>Rate limit</th><th>Support assistant allowance</th><th>Escalation priority</th></tr></thead>
