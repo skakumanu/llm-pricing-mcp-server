@@ -24,7 +24,8 @@ sys.path.insert(0, str(project_root))
 
 from mcp.tools.analyze_session_usage import AnalyzeSessionUsageTool  # noqa: E402
 from src.models.pricing import PricingMetrics  # noqa: E402
-from src.services.router import RouterResult  # noqa: E402
+from src.services.router import ModelRouter, RouterResult  # noqa: E402
+from src.services.session_recommendation import compute_session_recommendation  # noqa: E402
 
 
 def _pricing_metrics(model_name, provider, cost_in, cost_out, quality_score=None):
@@ -480,3 +481,38 @@ async def test_standalone_invocation_no_extra_config_required():
         tool.router = mock_router
         result = await tool.execute({"session_id": "sess-standalone"})
     assert result["success"] is True
+
+
+def _session(cost, tokens_in=100_003, tokens_out=50_001, model="used"):
+    return {
+        "session_id": "s", "total_requests": 7, "total_cost_usd": cost,
+        "total_input_tokens": tokens_in, "total_output_tokens": tokens_out,
+        "by_model": [{"model_name": model, "provider": "p"}],
+    }
+
+
+async def _advice(models, usage):
+    aggregator = MagicMock(get_all_pricing_async=AsyncMock(return_value=(models, [])))
+    with patch("src.services.router.enrich_models", AsyncMock(side_effect=lambda x: x)):
+        return await compute_session_recommendation(usage, ModelRouter(aggregator))
+
+
+@pytest.mark.asyncio
+async def test_advice_never_costs_more_than_the_session_did():
+    """v1.117.0: the router puts quality first, so the session's own cost is the limit."""
+    used = _pricing_metrics("used", "p", 1e-6, 2e-6, 60)
+    better = _pricing_metrics("better", "p", 0.9e-6, 1.8e-6, 70)
+    top = _pricing_metrics("top", "p", 1e-5, 2e-5, 90)
+    usage = _session(100_003 * 1e-6 + 50_001 * 2e-6)
+    advice = await _advice([used, better, top], usage)
+    assert advice["recommended_model"] == "better" and advice["savings_usd"] > 0
+    # The model the session used still counts as affordable
+    assert (await _advice([used, top], usage))["is_optimal"] is True
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("cost", [0.0, 1e-9])
+async def test_advice_without_an_affordable_model_says_what_it_adds(cost):
+    advice = await _advice([_pricing_metrics("top", "p", 1e-5, 2e-5, 90)], _session(cost))
+    assert advice["recommended_model"] == "top" and advice["savings_usd"] < 0
+    assert "an increase" in advice["rationale"]

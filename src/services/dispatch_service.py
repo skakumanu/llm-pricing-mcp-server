@@ -449,7 +449,7 @@ class DispatchService:
 
     def _order(self, cands: List[Candidate], objective: str, constraints: RouterConstraints) -> List[Candidate]:
         by_id = {id(c.model): c for c in cands}
-        ranked = self._router.rank_models([c.model for c in cands], constraints)
+        ranked = self._router.rank_by_value([c.model for c in cands], constraints)
         ordered = [by_id[id(m)] for m in ranked if id(m) in by_id]
         # Stable sorts: ties keep the router's order.
         if objective == "cheapest":

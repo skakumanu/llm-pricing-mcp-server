@@ -6,7 +6,7 @@ Published answers about the LLM Pricing API service: plans, billing, service key
 
 - Verified LLM pricing for 600+ models across 30 providers, served over REST, MCP (STDIO and `POST /mcp`) and browser tools (calculator, compare, trends, chat).
 - Every curated price is checked against an external registry; a price that drifts more than 5% is withheld rather than served, unless we read it on the provider's own page in the last 90 days. [/data-quality](/data-quality) shows the current confirmed percentage.
-- A routing engine recommends a model by cost and quality, and the dispatch gateway can run the best eligible model on your own provider keys.
+- A routing engine recommends the cheapest model within 10% of the top quality score, unless you set a price or quality limit, and the dispatch gateway can run the best eligible model on your own provider keys.
 
 ## Plans and prices
 

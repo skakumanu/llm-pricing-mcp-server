@@ -1,6 +1,6 @@
 # Architecture — LLM Pricing MCP Server
 
-**Version**: v1.116.0 | **Last updated**: 2026-12-27
+**Version**: v1.117.0 | **Last updated**: 2026-12-27
 
 Canonical internals reference. Release history lives in `static/whats-new/`, not here.
 
@@ -76,7 +76,9 @@ src/
     price_oracle.py         reference registry: gap-fill, drift + retirement withholding (24h TTL + snapshot)
     data_quality.py         accuracy summary for /data-quality + get_data_quality
     cost_calculator.py      compute_token_cost(), shared by REST and MCP cost paths
-    router.py               routing engine; rank_models() / hard_filter_reason() reused by dispatch and the SSE router;
+    router.py               routing engine; rank_models() puts quality first: the cheapest within 10% of the top score, by the
+                            rule of the npm `pick` command (v1.117.0). rank_by_value() keeps quality per dollar for dispatch,
+                            whose calls customers pay for. hard_filter_reason() is shared;
                             restricts to the caller's client menu before ranking (v1.85.0)
     client_models.py        curated, dated table of AI coding clients and the models each can run; resolve_client(),
                             eligible_models() (v1.85.0)
@@ -285,7 +287,7 @@ DispatchService
   1. budget hard stop       → 402 budget_hard_stop
   2. catalogue + eligibility (price_confirmed, executable, keyed, policy, router filters, cost cap)
                             → 400 no_eligible_candidate / pinned_model_ineligible
-  3. rank_models() + objective (cheapest | best_quality | lowest_latency | pinned); lowest_latency uses measured speeds only
+  3. rank_by_value() (= balanced) + objective (cheapest | best_quality | lowest_latency | pinned); lowest_latency uses measured speeds only
   4. failover: timeout/429/5xx/model_not_found → next; context_too_long → larger window only;
      auth_error → 400 provider_auth_failed (terminal); exhausted → 502 all_attempts_failed
   5. ledgers: usage event, routing decision, budget alerts, receipt row
