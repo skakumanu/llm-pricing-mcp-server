@@ -46,6 +46,27 @@ npx -y llm-pricing-mcp ask "which model should I use for deep research, and why?
 - Questions and answers are stored for up to 90 days. Leave out private details.
 - It needs no key and never sends yours. There is a daily limit.
 
+## Let your coding tool pick the model
+
+```bash
+npx -y llm-pricing-mcp auto-pick
+```
+
+`auto-pick` writes small setup files so that Claude Code, GitHub Copilot in VS Code and Cursor choose a model for each piece of work. It shows its plan and asks before it writes.
+
+| Tool | What it writes | What you see |
+|---|---|---|
+| Claude Code | Three helpers in `~/.claude/agents` | Claude hands work to a helper, which runs on its own model. `/tasks` shows which one |
+| VS Code | One model router in `~/.agents/model-routers` | Turn on `chat.copilot.modelRouter.enabled`, then choose Auto-pick in the model picker. This VS Code feature is in preview |
+| Cursor (now also called Grok Build) | Three helpers in `~/.cursor/agents` | The main assistant hands work to a helper, if your plan has Claude models |
+
+- The models come from the same figures and rule as `pick`. Only Claude models are compared, because all three tools offer them. When another maker's model would win, it says so.
+- In Claude Code and Cursor your main chat keeps its own model. Only the helpers change.
+- Prices and scores change, so run it again now and then. It updates only the files it wrote and you haven't edited.
+- We tested the Claude Code helpers with Claude Code 2.1.358. The VS Code and Cursor files follow the makers' guides, and we haven't tried them in those apps yet.
+- `--undo` removes them. `--show` prints them first. Name a tool to set up only that one: `auto-pick claude`.
+- Claude Code through Amazon, Google or Microsoft uses other model names, so don't use `auto-pick claude` there.
+
 ## When to use the bridge
 
 | Client | Use |

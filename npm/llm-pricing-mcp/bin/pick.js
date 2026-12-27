@@ -343,4 +343,4 @@ async function run(argv, { endpoint, timeoutMs, stdout, stderr }) {
   }
 }
 
-module.exports = { run, USAGE };
+module.exports = { run, USAGE, UsageError, choose, codingTests, fetchModels, generalOptions, table, usd };
