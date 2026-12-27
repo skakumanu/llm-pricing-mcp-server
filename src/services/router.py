@@ -3,6 +3,11 @@
 Selects the optimal LLM model for a caller's constraints (cost, quality,
 context window, provider preference, task type) and returns the best match
 plus up to 3 alternatives.
+
+Recommendations put quality first (v1.117.0), by the rule of the npm ``pick``
+command: the cheapest model within 10% of the top quality score. Ranking by
+quality per dollar let tiny models win on price alone. The dispatch gateway,
+whose calls are billed to customers, still orders by quality per dollar.
 """
 import logging
 from dataclasses import dataclass, field
@@ -19,6 +24,10 @@ from src.services.model_access import is_restricted
 from src.services.model_sizes import within_size
 
 logger = logging.getLogger(__name__)
+
+# Without a price or quality limit, the pick is the cheapest model that scores at
+# least this share of the top score. Same value as NEAR_TOP in the npm pick.js.
+NEAR_TOP = 0.9
 
 
 @dataclass
@@ -115,7 +124,7 @@ class ModelRouter:
         alternatives = candidates[1:4]
 
         best_score = self._score_model(best, constraints)
-        avg_cost_1m = (best.cost_per_input_token + best.cost_per_output_token) / 2 * 1_000_000
+        avg_cost_1m = _avg_cost_1m(best)
 
         best_projected = None
         if constraints.monthly_budget_usd is not None:
@@ -146,19 +155,47 @@ class ModelRouter:
     def rank_models(self, models: List[object], constraints: RouterConstraints) -> List[object]:
         """Apply the hard filters and return every survivor, best first.
 
-        This is exactly the filter + score + sort step get_optimal_model() has
-        always run (recommended = ranked[0], alternatives = ranked[1:4]); it is
-        exposed so the dispatch gateway (v1.77.0) can rank an already-enriched,
-        already-eligibility-filtered candidate set with the same rules and the
-        same order, without a second scoring implementation.
+        recommended = ranked[0], alternatives = ranked[1:4]. The order (v1.117.0):
+
+        - ``min_quality_score`` set: cheapest first, since every survivor is good enough
+        - only ``max_cost_per_1m_tokens`` set: highest quality first
+        - neither: models within 10% of the top score, cheapest first, then the
+          others by quality
+
+        The caller's preferences weigh on both sides: they raise or lower a model's
+        quality and, the other way round, its price. Models with no quality score
+        come last, cheapest first.
         """
-        # --- Hard filters ---
         candidates = [m for m in models if self.hard_filter_reason(m, constraints) is None]
+        weight = {id(m): self._preference_weight(m, constraints) for m in candidates}
 
-        if not candidates:
-            return []
+        def quality(m) -> float:
+            return m.quality_score * weight[id(m)]
 
-        # --- Scoring ---
+        def price(m) -> float:
+            return _avg_cost_1m(m) / weight[id(m)]
+
+        scored = [m for m in candidates if m.quality_score is not None]
+        unscored = sorted((m for m in candidates if m.quality_score is None), key=price)
+
+        if constraints.min_quality_score is not None:
+            scored.sort(key=lambda m: (price(m), -quality(m)))
+        else:
+            scored.sort(key=lambda m: (-quality(m), price(m)))
+            if scored and constraints.max_cost_per_1m_tokens is None:
+                bar = quality(scored[0]) * NEAR_TOP
+                near = sorted((m for m in scored if quality(m) >= bar), key=lambda m: (price(m), -quality(m)))
+                scored = near + scored[len(near):]
+        return scored + unscored
+
+    def rank_by_value(self, models: List[object], constraints: RouterConstraints) -> List[object]:
+        """Apply the hard filters and return every survivor, most quality per dollar first.
+
+        The dispatch gateway's ``balanced`` order. It is kept apart from rank_models()
+        because dispatch makes real calls on the customer's own keys: a change here
+        changes what they pay.
+        """
+        candidates = [m for m in models if self.hard_filter_reason(m, constraints) is None]
         candidates.sort(key=lambda m: self._score_model(m, constraints), reverse=True)
         return candidates
 
@@ -180,7 +217,7 @@ class ModelRouter:
         ):
             return "restricted_access"
 
-        avg_cost_1m = (m.cost_per_input_token + m.cost_per_output_token) / 2 * 1_000_000
+        avg_cost_1m = _avg_cost_1m(m)
 
         if constraints.max_cost_per_1m_tokens is not None:
             if avg_cost_1m > constraints.max_cost_per_1m_tokens:
@@ -229,16 +266,20 @@ class ModelRouter:
         return None
 
     def _score_model(self, m, constraints: RouterConstraints) -> float:
-        """quality_value_score with the constraint-driven boosts/penalties applied."""
+        """quality_value_score with the caller's preferences applied."""
+        return (m.quality_value_score or 0.0) * self._preference_weight(m, constraints)
+
+    def _preference_weight(self, m, constraints: RouterConstraints) -> float:
+        """How much the caller's preferences favour `m`: above 1 for, below 1 against."""
         _latency_sensitive = constraints.task_type in ("code_completion",) or constraints.prefer_low_latency
-        base = m.quality_value_score or 0.0
+        weight = 1.0
 
         # Preferred provider gets a 10% boost
         if (
             constraints.preferred_provider
             and m.provider.lower() == constraints.preferred_provider.lower()
         ):
-            base *= 1.10
+            weight *= 1.10
 
         # client: inside the restricted set, the client's own plans get a strong
         # boost; same-provider, non-native models get a mild one
@@ -246,30 +287,49 @@ class ModelRouter:
         if entry is not None:
             if any(np in m.provider.lower() for np in entry.native_providers):
                 if getattr(m, "ide_native", False):
-                    base *= 5.0   # strong: user is in this IDE, prefer its own tooling
+                    weight *= 5.0   # strong: user is in this IDE, prefer its own tooling
                 else:
-                    base *= 1.15  # mild: matching provider but not an IDE-native tool
+                    weight *= 1.15  # mild: matching provider but not an IDE-native tool
 
         # Latency-sensitive tasks: penalise slow models, reward fast ones. Only a
         # measured latency counts (v1.94.0); an estimate must never change a pick.
         latency = m.measured_latency_ms
         if _latency_sensitive and latency is not None:
             if latency <= 300:
-                base *= 1.20
+                weight *= 1.20
             elif latency >= 2000:
-                base *= 0.70
+                weight *= 0.70
 
         # Penalise high-token-cost reasoning models for token-efficiency tasks
         if constraints.task_type in ("code_completion", "code_chat"):
             if m.is_reasoning_model:
-                base *= 0.60
+                weight *= 0.60
 
-        return base
+        return weight
 
 
 def _client_entry(constraints: RouterConstraints) -> Optional[ClientEntry]:
     """The recognised client in effect (``client`` wins over legacy ``ide_context``)."""
     return resolve_client(constraints.client or constraints.ide_context)
+
+
+def _avg_cost_1m(m) -> float:
+    """USD per 1M tokens, counting input and output tokens equally."""
+    return (m.cost_per_input_token + m.cost_per_output_token) / 2 * 1_000_000
+
+
+def pick_rule(model, c: RouterConstraints) -> str:
+    """Why rank_models() put `model` first, in plain words."""
+    if model.quality_score is None:
+        return "cheapest match; no match has a quality score"
+    if c.min_quality_score is not None:
+        limits = f"scoring {c.min_quality_score:g} or more"
+        if c.max_cost_per_1m_tokens is not None:
+            limits += f" at ${c.max_cost_per_1m_tokens:g} or less per 1M tokens"
+        return f"cheapest match {limits}"
+    if c.max_cost_per_1m_tokens is not None:
+        return f"highest quality score at ${c.max_cost_per_1m_tokens:g} or less per 1M tokens"
+    return "cheapest match within 10% of the top quality score"
 
 
 def _build_reason(
@@ -281,6 +341,7 @@ def _build_reason(
 ) -> str:
     parts = [
         f"{model.model_name} ({model.provider})",
+        pick_rule(model, c),
         f"quality_value_score={score:.2f}",
     ]
     if model.quality_score is not None:

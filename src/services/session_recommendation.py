@@ -7,6 +7,7 @@ POST /router/recommend. This module holds that shared computation once so the bl
 cost-per-1M formula, the is_optimal criteria, and the rationale wording can never drift
 between the two entry points (they used to be duplicated verbatim in both places).
 """
+from dataclasses import replace
 from typing import Any, Dict, Optional
 
 from src.services.quality_tradeoff_caveat import build_quality_tradeoff_caveat
@@ -94,16 +95,22 @@ async def compute_session_recommendation(usage: Dict[str, Any], router) -> Optio
     matching model. Callers are responsible for their own exception handling around this
     (the REST endpoint lets an unexpected error surface as a 500; the MCP tool catches it
     and reports `recommendation_error` instead), so this function does not swallow errors.
+
+    The session's own cost is the budget (v1.117.0): the router puts quality first, and
+    advice on past usage should not name a dearer model while one that costs no more fits.
     """
     total_requests = usage["total_requests"]
-    avg_input_tokens = max(1, round(usage["total_input_tokens"] / total_requests))
-    avg_output_tokens = max(1, round(usage["total_output_tokens"] / total_requests))
     constraints = RouterConstraints(
+        # A hair above the cost, so that rounding never drops the model the session used
+        monthly_budget_usd=usage["total_cost_usd"] * 1.0001 or None,
         estimated_monthly_requests=total_requests,
-        avg_input_tokens=avg_input_tokens,
-        avg_output_tokens=avg_output_tokens,
+        # Exact averages, not whole tokens: the budget is compared with their product
+        avg_input_tokens=usage["total_input_tokens"] / total_requests,
+        avg_output_tokens=usage["total_output_tokens"] / total_requests,
     )
     result = await router.get_optimal_model(constraints)
+    if result is None and constraints.monthly_budget_usd is not None:
+        result = await router.get_optimal_model(replace(constraints, monthly_budget_usd=None))
     if result is None:
         return None
     return _build_recommendation_payload(usage, result)

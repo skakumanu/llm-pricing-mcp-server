@@ -121,6 +121,14 @@ echo '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | python mcp/server.py
 
 `estimate_cost` and `compare_costs` price a model at its cheapest provider for your token counts. When more than one provider sells it, `provider_options` lists each one's cost, cheapest first. With a recognised `client`, `compare_costs` uses the cheapest provider that client can run.
 
+## How `recommend_model` picks
+
+- **No limit:** the cheapest model within 10% of the top quality score.
+- **`max_cost_per_1m_tokens`:** the highest score at that price or less.
+- **`min_quality_score`:** the cheapest that scores that much, also when you set a price limit too.
+- `reason` says which rule applied. A model with no quality score is named only when no match has one. The npm `pick` command uses the same rules.
+- **Behaviour change (v1.117.0):** it used to rank by quality per dollar, which let very small models win on price alone.
+
 ## Client-aware recommendations
 
 `min_quality_score` runs 0-100 on half the Epoch Capabilities Index by Epoch AI (CC BY 4.0): GPT-5 is 75, and in December 2026 the best models are near 87.
@@ -132,7 +140,7 @@ For small language models, pass `max_size_billion: 15` (or less) to `get_all_pri
 `recommend_model`, `optimize_workload` and `compare_costs` take a `client` argument naming the tool you run, so the answer only names models that tool can run.
 
 - **Recognised clients:** Claude Code, Claude Desktop / claude.ai, Cursor, GitHub Copilot, Windsurf, Cline, Continue, Zed, JetBrains AI, Gemini CLI, Codex CLI, Aider, Amazon Q Developer, ChatGPT desktop. Ids: `claude_code`, `claude_desktop`, `cursor`, `github_copilot`, `windsurf`, `cline`, `continue`, `zed`, `jetbrains_ai`, `gemini_cli`, `codex_cli`, `aider`, `amazon_q`, `chatgpt_desktop`. Names are case- and separator-insensitive (`Claude Code`, `claude-code`, `claude_code`).
-- **Restrict, then rank.** A recognised client cuts the candidate set to its models first; the usual cost/quality ranking (and the preference for the client's own subscription plan) then applies inside it. `compare_costs` still prices every model you name and only flags each one `runnable_in_client`.
+- **Restrict, then rank.** A recognised client cuts the candidate set to its models first; the usual ranking (and the preference for the client's own subscription plan) then applies inside it. `compare_costs` still prices every model you name and only flags each one `runnable_in_client`.
 - **Fixed vs open menus.** Claude Code, Claude Desktop, Gemini CLI, Codex CLI, ChatGPT desktop and Amazon Q Developer have a fixed vendor menu; Cursor, GitHub Copilot, Windsurf and JetBrains AI are matched by whole provider (their own plans plus the vendors their model pickers expose). Cline, Continue, Zed and Aider take any API key, so every per-token model counts (never another tool's subscription plan) and the response says the menu is open.
 - **Override order:** explicit `client` > legacy `ide_context` (a deprecated alias of `client`) > the client inferred from the MCP handshake > none. On the hosted server `initialize` returns an `Mcp-Session-Id` header; a client that echoes it has its `clientInfo.name` used when `client` is omitted (best effort, in memory, lost on a server restart; STDIO infers from the same handshake). With nothing given or inferred you get the unfiltered ranking plus a note.
 - **Unknown client:** unfiltered result plus a note listing the recognised names. If nothing the client can run satisfies your filters you get `error_code: no_runnable_model_for_client`.

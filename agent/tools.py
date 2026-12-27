@@ -248,7 +248,8 @@ def build_agent_tools(tool_manager, rag_pipeline) -> List[AgentTool]:
             (
                 "Recommend the optimal LLM model from a free-text description of a use case — "
                 "classifies the description into a task type and runs the same routing engine "
-                "behind /router/recommend. Returns the best match plus up to 3 alternatives. "
+                "behind /router/recommend. Picks the cheapest model within 10% of the top quality "
+                "score, or by the price or quality limit given. Returns up to 3 alternatives. "
                 "Use when the user describes what they want to do and asks which model to use, "
                 "without already knowing a specific task_type."
             ),

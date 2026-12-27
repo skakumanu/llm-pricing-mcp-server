@@ -219,9 +219,9 @@ class RecommendModelTool:
                         }
                     )
 
-            # Caveat 2: quality-per-dollar tradeoff. The router ranks by
-            # quality-per-dollar, which can surface the cheapest model that
-            # merely clears a quality bar. That's a fine tradeoff for tasks
+            # Caveat 2: quality tradeoff. The router puts quality first, but
+            # the caller's limits (price, budget, size, client) can leave
+            # only weaker models. That's a fine tradeoff for tasks
             # where a mediocre answer is a minor inconvenience, but a poor
             # fit for tasks where a wrong answer is costly to discover and
             # fix downstream. Shared with session_recommendation.py so the

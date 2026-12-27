@@ -156,8 +156,34 @@
   </div>
 
   <!-- v1.90.4 -->
-  <!-- v1.116.0 -->
+  <!-- v1.117.0 -->
   <div class="release latest">
+    <div class="release-dot"></div>
+    <div class="release-header">
+      <span class="version-badge">v1.117.0</span>
+      <span class="release-date">Dec 27, 2026</span>
+      <span class="release-tag tag-feature">Feature</span>
+    </div>
+    <div class="release-body">
+      <div class="release-title">Recommendations put quality first</div>
+      <div class="section-label">Changed</div>
+      <ul class="change-list">
+        <li><code>recommend_model</code> and <code>POST /router/recommend</code> now pick the cheapest model within 10% of the top quality score. They used to rank by quality per dollar, so a very small model could win on price alone</li>
+        <li>With a price limit, you get the highest score at that price or less. With a quality limit, you get the cheapest model that meets it. The <code>npx -y llm-pricing-mcp pick</code> command uses the same rules</li>
+        <li>The reason with each recommendation says which rule picked the model</li>
+        <li>Advice on a past session only names a dearer model when nothing else fits what the session cost</li>
+      </ul>
+      <div class="section-label">Good to know</div>
+      <ul class="change-list">
+        <li>The model you get may cost more than before. Set <code>max_cost_per_1m_tokens</code> to cap the price</li>
+        <li>Requests that the dispatch gateway runs on your own keys are ordered as before, so your bill does not change</li>
+        <li>Savings reports compare each pick with the dearest alternative, so new entries can show a larger saving than old ones</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- v1.116.0 -->
+  <div class="release">
     <div class="release-dot"></div>
     <div class="release-header">
       <span class="version-badge">v1.116.0</span>
