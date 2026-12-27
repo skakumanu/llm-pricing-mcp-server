@@ -1,6 +1,6 @@
 # Architecture — LLM Pricing MCP Server
 
-**Version**: v1.118.0 | **Last updated**: 2026-12-27
+**Version**: v1.119.0 | **Last updated**: 2026-12-27
 
 Canonical internals reference. Release history lives in `static/whats-new/`, not here.
 
@@ -218,7 +218,7 @@ Checked in this order:
 ### MCP transports
 - **STDIO** (`mcp/server.py`) and **HTTP** (`POST /mcp`): JSON-RPC 2.0, protocol `2024-11-05`, 32 tools.
 - **Short list (v1.108.0):** `POST /mcp?tools=short` (or `LLM_PRICING_TOOLS=short` on STDIO) lists only `SHORT_LIST_TOOLS` (`mcp/tools/tool_manager.py`) and adds `instructions` to `initialize`. It is a display setting, not access control: `tools/call` is unchanged. Without it every tool is listed, so existing setups see no difference; the setup pages hand new users the short address.
-- **npx bridge** (`npm/llm-pricing-mcp`): forwards stdin lines to `POST /mcp`; optional `LLM_PRICING_API_KEY` → `x-api-key`. No tool logic of its own. `llm-pricing-mcp pick` (`bin/pick.js`, npm 1.2.0) answers in the terminal instead: it reads the public `GET /performance` without a key and compares there. Plain words after `pick` are read locally (`bin/words.js`, npm 1.3.0) and never sent. `pick 3d` (npm 1.4.0) links to public 3D boards and lists prices; it copies no board result and picks no model. `pick small` (npm 1.6.0) compares the models whose recorded `size` is small. Other work starts with quality or cost by a stated rule of thumb. `llm-pricing-mcp ask` (`bin/ask.js`, npm 1.5.0) sends the question to `POST /agent/chat`, without the service key, and says so first.
+- **npx bridge** (`npm/llm-pricing-mcp`): forwards stdin lines to `POST /mcp`; optional `LLM_PRICING_API_KEY` → `x-api-key`. No tool logic of its own. `llm-pricing-mcp pick` (`bin/pick.js`, npm 1.2.0) answers in the terminal instead: it reads the public `GET /performance` without a key and compares there. Plain words after `pick` are read locally (`bin/words.js`, npm 1.3.0) and never sent. `pick 3d` (npm 1.4.0) links to public 3D boards and lists prices; it copies no board result and picks no model. `pick small` (npm 1.6.0) compares the models whose recorded `size` is small. Other work starts with quality or cost by a stated rule of thumb. `llm-pricing-mcp ask` (`bin/ask.js`, npm 1.5.0) sends the question to `POST /agent/chat`, without the service key, and says so first. `llm-pricing-mcp auto-pick` (`bin/auto-pick.js`, npm 1.7.0) writes helper files for Claude Code (`~/.claude/agents`) and Cursor (`~/.cursor/agents`) and a VS Code model router (`~/.agents/model-routers`), with models chosen by the rule in `bin/pick.js` among Claude models. It asks first, signs each file with a check, and touches only files of its own that nobody edited.
 - **Client inference (v1.85.0):** hosted `initialize` returns an `Mcp-Session-Id` header and remembers only `clientInfo.name` (in-memory, bounded, 24 h TTL, lost on restart; an unknown or missing session is never rejected). A `tools/call` that echoes it lets `recommend_model` / `optimize_workload` / `compare_costs` infer the client when `client` is omitted; STDIO keeps the name for the process. Precedence: explicit `client` > `ide_context` > handshake > none.
 - `ToolManager.execute_tool(name, args, caller)`; only HTTP `/mcp` resolves a caller, and only for non-PUBLIC tools. The resolved customer caller carries the *effective* tier.
 
