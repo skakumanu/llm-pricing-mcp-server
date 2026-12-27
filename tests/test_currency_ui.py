@@ -1,10 +1,10 @@
 """The shared browser currency control (v1.76.0).
 
-/calculator, /compare and the landing page embed one identical snippet
+/calculator and /compare embed one identical snippet
 (``/* llmp-currency v1 */``). It is copied, not included, so these tests pin
-the three copies to each other and to the server's supported set, and check
-each page wires it in the way the Spec asks (calculator/compare convert every
-displayed amount; the landing carries the selector and note only).
+the two copies to each other and to the server's supported set, and check
+each page converts every displayed amount. The homepage shows US dollars, like
+the `pick` command it runs.
 """
 import re
 import sys
@@ -24,7 +24,6 @@ STATIC = project_root / "static"
 PAGES = {
     "calculator": STATIC / "calculator" / "index.html",
     "compare": STATIC / "compare" / "index.html",
-    "landing": STATIC / "landing" / "index.html",
 }
 SNIPPET_RE = re.compile(r"<script>\n/\* llmp-currency v1 \*/.*?</script>", re.S)
 
@@ -38,9 +37,9 @@ def _snippet(page: Path) -> str:
 
 
 class TestSharedSnippet:
-    def test_three_pages_carry_a_byte_identical_copy(self):
+    def test_both_pages_carry_a_byte_identical_copy(self):
         copies = {name: _snippet(p) for name, p in PAGES.items()}
-        assert copies["calculator"] == copies["compare"] == copies["landing"]
+        assert copies["calculator"] == copies["compare"]
 
     @pytest.mark.parametrize("name", list(PAGES))
     def test_snippet_contract(self, name):
@@ -111,33 +110,16 @@ class TestCompareWiring:
 
     def test_cost_displays_route_through_the_formatter(self):
         page_script = self.html.split("/* llmp-currency v1 */")[1].split('<div class="page">')[1]
-        assert "return LLMPCurrency.format(usd);" in page_script
+        assert "return LLMPCurrency.format(usd)" in page_script
         assert "$${" not in page_script, "a hard-coded $ template fragment survived"
-        assert 'id="th-in"' in self.html and "Input ${LLMPCurrency.currency}/1M" in self.html
-        assert "Tokens / 1 ${LLMPCurrency.currency}" in self.html
-        assert "LLMPCurrency.convert(m.input_usd)" in self.html
+        assert "For a million tokens, in ${LLMPCurrency.currency}." in page_script
 
     def test_usd_values_stay_usd_in_state(self):
         assert "input_usd:  inp * 1e6" in self.html and "output_usd: out * 1e6" in self.html
 
 
-class TestLandingWiring:
-    html = PAGES["landing"].read_text(encoding="utf-8")
-
-    def test_selector_and_note_only(self):
-        assert 'id="currency-control"' in self.html
-        assert "LLMPCurrency.renderControl(" in self.html and "LLMPCurrency.init()" in self.html
-        # OWNER DECISION: no landing numbers are converted
-        page_body = self.html.split("/* llmp-currency v1 */")[1].split("<!-- Hero -->")[1]
-        assert "LLMPCurrency.format(" not in page_body and "LLMPCurrency.convert(" not in page_body
-
-    def test_tier_prices_untouched(self):
-        assert '<div class="price">$0 <span>/mo</span></div>' in self.html
-        assert '<div class="price">$29 <span>/mo</span></div>' in self.html
-
-
 class TestServedPages:
-    @pytest.mark.parametrize("path", ["/calculator/", "/compare/", "/"])
+    @pytest.mark.parametrize("path", ["/calculator/", "/compare/"])
     def test_pages_serve_the_control(self, path):
         resp = client.get(path, follow_redirects=True)
         assert resp.status_code == 200

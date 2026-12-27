@@ -36,10 +36,6 @@ class TestCompareUIMount:
         resp = client.get("/compare/", follow_redirects=True)
         assert "slot-row" in resp.text
 
-    def test_compare_contains_volume_tabs(self):
-        resp = client.get("/compare/", follow_redirects=True)
-        assert "volume-tab" in resp.text
-
     def test_compare_contains_compare_grid(self):
         resp = client.get("/compare/", follow_redirects=True)
         assert "compare-grid" in resp.text
@@ -48,9 +44,12 @@ class TestCompareUIMount:
         resp = client.get("/compare/", follow_redirects=True)
         assert "cost-table" in resp.text
 
-    def test_compare_contains_bar_chart(self):
-        resp = client.get("/compare/", follow_redirects=True)
-        assert "bar-chart" in resp.text
+    def test_compare_shows_each_cost_once(self):
+        """The cards, the bar chart and the volume table repeated one price; the calculator works out amounts."""
+        html = client.get("/compare/", follow_redirects=True).text
+        for gone in ("volume-tab", "bar-chart", "btn-compare"):
+            assert gone not in html, gone
+        assert 'href="/calculator"' in html and 'href="/trends"' in html
 
     def test_compare_nav_links_present(self):
         resp = client.get("/compare/", follow_redirects=True)
@@ -80,24 +79,6 @@ class TestCompareUIMount:
         html_path = project_root / "static" / "compare" / "index.html"
         assert html_path.exists()
 
-    def test_compare_index_html_has_volume_tokens(self):
-        html_path = project_root / "static" / "compare" / "index.html"
-        content = html_path.read_text(encoding="utf-8")
-        assert "1000" in content
-        assert "10000" in content
-        assert "100000" in content
-        assert "1000000" in content
-
-    def test_compare_index_has_bar_chart_section(self):
-        html_path = project_root / "static" / "compare" / "index.html"
-        content = html_path.read_text(encoding="utf-8")
-        assert "bar-chart-section" in content
-
-    def test_compare_index_has_use_case_rendering(self):
-        html_path = project_root / "static" / "compare" / "index.html"
-        content = html_path.read_text(encoding="utf-8")
-        assert "use-case" in content
-
     def test_compare_index_has_performance_metrics(self):
         html_path = project_root / "static" / "compare" / "index.html"
         content = html_path.read_text(encoding="utf-8")
@@ -110,7 +91,7 @@ class TestCompareUIMount:
 
     def test_compare_index_labels_estimated_speeds(self):
         content = (project_root / "static" / "compare" / "index.html").read_text(encoding="utf-8")
-        assert 'p?.speed_source_kind === "measured"' in content
+        assert 'perf.speed_source_kind !== "measured"' in content
         assert '" (estimate)"' in content
 
     def test_ide_compare_does_not_sort_by_estimated_latency(self):
@@ -216,24 +197,38 @@ class TestCompareQuality:
         assert run.returncode == 0, run.stderr
         return json.loads(run.stdout)
 
-    def quality(self, *perfs):
-        code = self.part("const hasScore", "function renderSizeSection(")
-        return self.run_js(f"{code}\nconsole.log(JSON.stringify({json.dumps(perfs)}.map(renderQualitySection)))")
+    def note(self, *perfs):
+        code = self.part("const day =", "const NONE") + self.part("const hasScore", "function renderSizeSection(")
+        return self.run_js(f"{code}{self.part('function qualityNote(', '// One row a test')}"
+                           f"\nconsole.log(JSON.stringify(qualityNote({json.dumps(perfs)})))")
 
-    def test_a_score_is_shown_with_its_credit_and_link(self):
-        html = self.quality({"quality_score": 84.7, "quality_source": self.SOURCE})[0]
-        for text in ("84.7 / 100", "Half the value for Model A", 'href="https://epoch.ai/eci"', "Epoch AI",
-                     "2026-12-23", "CC BY 4.0"):
+    def test_scores_are_shown_with_their_credit_and_link(self):
+        html = self.note({"quality_score": None}, {"quality_score": 84.7, "quality_source": self.SOURCE})
+        for text in ("Half the", 'href="https://epoch.ai/eci"', "Epoch AI", "Dec 23, 2026", "CC BY 4.0"):
             assert text in html, text
-        assert "scores by effort" not in html
 
-    def test_effort_scores_are_told_apart_from_the_quality_score(self):
-        html = self.quality({"quality_score": 84.7, "quality_source": self.SOURCE, "task_costs": [{}]})[0]
-        assert "on a different scale" in html
+    def test_no_credit_is_claimed_when_no_model_has_a_score(self):
+        assert self.note({"quality_score": None}, {}, {"quality_score": 84.7}) == ""
 
-    def test_a_model_without_a_score_says_so_and_gets_no_number(self):
-        for html in self.quality({"quality_score": None}, {}, {"quality_score": 84.7}):
-            assert "No score." in html and "/ 100" not in html
+    def test_a_model_without_a_score_says_so(self):
+        assert "No score. That does not mean its quality is low." in self.PAGE
+        assert "hasScore(p) && p.quality_source ? p.quality_score.toFixed(1)" in self.PAGE
+
+    def test_coding_costs_stay_beside_their_credit(self):
+        """One row a test, the lowest and the highest effort level, and never a figure from another test."""
+        code = "\n".join([self.part("const day =", "const NONE"), self.part("function renderTaskCostRows(", "// What few visitors"),
+                          self.part("const EFFORT_NAMES", "function renderTaskCostSection(")])
+        test = json.loads((project_root / "data" / "task_costs.json").read_text(encoding="utf-8"))["tests"][0]
+        about = {k: v for k, v in test.items() if k != "results"}
+        perf = [{"task_costs": [{**about, "levels": [{"effort": e, **v} for e, v in test["results"][0]["levels"].items()]}]}, {}]
+        name, note, cells = self.run_js(f"""const fmtCost = n => "$" + n;
+{code}
+let got; renderTaskCostRows({json.dumps(perf)}, (...a) => {{ got = a; return ""; }});
+console.log(JSON.stringify(got));""")
+        assert test["credit"] in note and test["url"] in note and "Compare only within this test" in note
+        levels = list(test["results"][0]["levels"].values())
+        assert f"${levels[0]['cost_usd']}" in cells[0] and f"${levels[-1]['cost_usd']}" in cells[0]
+        assert cells[1] == "<small>Not in this test</small>"
 
     def opens_with(self, models, slots=3):
         code = self.part("const DEFAULT_MODELS", "// ── Data loading")

@@ -123,13 +123,10 @@
   <a href="/" class="nav-brand">⚡ LLM Pricing</a>
   <span class="nav-spacer"></span>
   <div class="nav-links" id="navLinks">
-    <a href="/calculator">Calculator</a>
     <a href="/compare">Compare</a>
-    <a href="/trends">Trends</a>
     <a href="/chat">Chat</a>
-    <a href="/mcp-setup">MCP</a>
+    <a href="/mcp-setup">Assistants</a>
     <a href="/api-docs">API</a>
-    <a href="/whats-new">What's New</a>
     <a href="/billing" class="nav-cta">Sign in</a>
   </div>
   <button class="nav-toggle" id="navToggle" aria-label="Menu" aria-expanded="false" aria-controls="navLinks">☰</button>
@@ -156,8 +153,34 @@
   </div>
 
   <!-- v1.90.4 -->
-  <!-- v1.117.0 -->
+  <!-- v1.118.0 -->
   <div class="release latest">
+    <div class="release-dot"></div>
+    <div class="release-header">
+      <span class="version-badge">v1.118.0</span>
+      <span class="release-date">Dec 27, 2026</span>
+      <span class="release-tag tag-feature">Feature</span>
+    </div>
+    <div class="release-body">
+      <div class="release-title">A simpler site</div>
+      <div class="section-label">Changed</div>
+      <ul class="change-list">
+        <li>The <a href="/" style="color:var(--accent)">homepage</a> asks what the work is and gives one model to start with, its effort level and its cost. The answer is the one that <code>npx -y llm-pricing-mcp pick</code> gives, and what you type stays in your browser</li>
+        <li>One chart shows where paying more stops helping: cost against score by effort level for coding, price against quality for other work</li>
+        <li>The <a href="/compare" style="color:var(--accent)">Compare page</a> is one table that updates as you choose. Price sources, speed and every effort level are under "More about these models"</li>
+        <li>The menu has five items. The calculator, price trends and this page are linked at the bottom of the homepage, and their addresses are the same</li>
+      </ul>
+      <div class="section-label">Removed</div>
+      <ul class="change-list">
+        <li>The homepage no longer says that OpenAI users can switch with no code changes: the free endpoint answers with a model recommendation</li>
+        <li>Plans moved off the homepage to the <a href="/billing" style="color:var(--accent)">billing page</a>, and setup steps to the <a href="/mcp-setup" style="color:var(--accent)">assistants page</a></li>
+        <li>Costs for set amounts of tokens left the Compare page. The <a href="/calculator" style="color:var(--accent)">calculator</a> works them out for any amount</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- v1.117.0 -->
+  <div class="release">
     <div class="release-dot"></div>
     <div class="release-header">
       <span class="version-badge">v1.117.0</span>

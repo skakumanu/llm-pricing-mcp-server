@@ -1,7 +1,7 @@
-"""Tier copy is one truth (v1.84.0): docs/FAQ.md, /billing, the landing page and the agent all
+"""Tier copy is one truth (v1.84.0): docs/FAQ.md, /billing and the agent all
 derive from src/services/tiers.py and the Settings defaults (AC1, AC16, AC20).
 
-- every $price and requests/minute literal in the FAQ, /billing and the landing matches tiers.py
+- every $price and requests/minute literal in the FAQ and /billing matches tiers.py
   and Settings defaults (the HTML keeps the literals; tests/test_currency_ui.py pins "$29");
 - every tier-card <li> equals an ENTITLEMENTS string and vice versa;
 - the removed entitlement phrases appear nowhere customer-facing (static/whats-new and
@@ -101,15 +101,14 @@ class TestFaqMatchesTiers:
 
 
 class TestHtmlTierCards:
-    @pytest.mark.parametrize("html,card_class,label",
-                             [(BILLING, "tier-card", "billing"), (LANDING, "tier", "landing")])
+    @pytest.mark.parametrize("html,card_class,label", [(BILLING, "tier-card", "billing")])
     def test_every_li_is_an_entitlement_and_vice_versa(self, html, card_class, label):
         cards = _tier_cards(html, card_class)
         assert set(cards) == set(tiers.TIER_IDS), label
         for tier in tiers.TIER_IDS:
             assert cards[tier] == tiers.entitlements(tier, DEFAULTS), (label, tier)
 
-    @pytest.mark.parametrize("html,label", [(BILLING, "billing"), (LANDING, "landing")])
+    @pytest.mark.parametrize("html,label", [(BILLING, "billing")])
     def test_price_literals_match(self, html, label):
         for tier in tiers.TIER_IDS:
             assert _price_literal(html, tier.capitalize()) == tiers.PRICE_USD_MONTH[tier], (label, tier)
@@ -120,8 +119,9 @@ class TestHtmlTierCards:
         assert "Rotate key" in BILLING and "/billing/key/rotate" in BILLING
         assert 'href="/faq"' in BILLING and "/chat?mode=support" in BILLING
 
-    def test_landing_has_no_contact_sales(self):
-        assert "Contact sales" not in LANDING
+    def test_landing_leaves_the_plans_to_the_billing_page(self):
+        assert "Contact sales" not in LANDING and "/mo" not in LANDING
+        assert 'href="/billing"' in LANDING
         assert 'href="/faq"' in LANDING
 
 

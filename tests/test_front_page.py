@@ -1,5 +1,4 @@
 """The front page and the homepage only promise what the service does (v1.99.4)."""
-import html
 import json
 import re
 import sys
@@ -56,12 +55,6 @@ def test_no_page_claims_that_every_price_is_checked_with_its_provider():
     assert 'href="/data-quality"' in LANDING
 
 
-def _landing_demo():
-    block = LANDING[LANDING.index("<!-- Code demo"):LANDING.index("<!-- Features -->")]
-    text = html.unescape(re.sub(r"<[^>]+>", "", block[block.index("-->") + 3:])).replace("\xa0", " ")
-    return json.JSONDecoder().raw_decode(text, text.index("{\n"))[0]
-
-
 def _readme_demo():
     return json.loads(re.search(r"<!-- live sample:[^>]*-->\n```json\n(.*?)```", README, re.S).group(1))
 
@@ -73,9 +66,8 @@ def test_both_pages_lead_with_the_same_message():
     assert README.split("\n**", 1)[1].startswith(message)
 
 
-def test_both_pages_show_the_published_effort_costs_of_one_model():
-    demo = _landing_demo()
-    assert demo == _readme_demo()
+def test_the_readme_shows_the_published_effort_costs_of_one_model():
+    demo = _readme_demo()
     published = next(r for t in TASK_COSTS if t["test"] == demo["task_costs"][0]["test"]
                      for r in t["results"] if r["model_name"] == demo["model_name"])
     levels = {row.pop("effort"): row for row in demo["task_costs"][0]["levels"]}
@@ -84,11 +76,11 @@ def test_both_pages_show_the_published_effort_costs_of_one_model():
 
 
 def test_effort_costs_name_their_source_and_their_limits():
-    assert len(TASK_COSTS) == 1, "a second test changes what both pages say"
+    """The homepage fills these in from the data: tests/test_landing_ui.py."""
+    assert len(TASK_COSTS) == 1, "a second test changes what the README says"
     test = TASK_COSTS[0]
-    for page in (README, LANDING):
-        assert test["url"] in page and test["test"] in page
-        assert f"cover {len(test['results'])} models and say nothing about other kinds of work" in page
+    assert test["url"] in README and test["test"] in README
+    assert f"cover {len(test['results'])} models and say nothing about other kinds of work" in README
 
 
 def test_the_pages_a_visitor_opens_first_do_not_offer_old_models():
