@@ -2450,9 +2450,11 @@ async def router_recommend(
     """
     Recommend the optimal LLM model for the caller's constraints.
 
-    Fetches live pricing, enriches with benchmark quality scores, applies hard
-    filters (cost, quality, context window), and scores survivors by
-    quality_value_score.  Returns the best match and up to 3 alternatives.
+    Fetches live pricing, enriches with benchmark quality scores and applies hard
+    filters (cost, quality, context window). The pick is then the cheapest model
+    within 10% of the top quality score. With `max_cost_per_1m_tokens` it is the
+    highest score at that price or less; with `min_quality_score`, the cheapest
+    that scores that much. Returns the best match and up to 3 alternatives.
 
     Identical (normalized-equivalent) requests made within ~5 minutes of each
     other are served from an in-memory cache instead of being recomputed;
@@ -2970,7 +2972,7 @@ async def router_recommend_stream(req: RouterRequest, request: Request):
 
             # --- Hard filters + scoring: the same ModelRouter.rank_models() the
             # other recommendation surfaces use, so they cannot drift. ---
-            from src.services.router import ModelRouter
+            from src.services.router import ModelRouter, pick_rule
             client_entry, client_raw, client_fields = _rest_client_fields(
                 req.client or req.ide_context
             )
@@ -3003,6 +3005,7 @@ async def router_recommend_stream(req: RouterRequest, request: Request):
                 "score": round(best_score, 4),
                 "reason": (
                     f"{best.model_name} ({best.provider}); "
+                    f"{pick_rule(best, constraints)}; "
                     f"quality_value_score={best_score:.2f}; "
                     f"cost=${avg_cost_1m:.2f}/1M tokens"
                 ),

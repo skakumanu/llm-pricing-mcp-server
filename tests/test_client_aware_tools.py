@@ -24,7 +24,7 @@ def _pm(name, provider, inp, out, quality, use_cases=("code", "chat"), pricing_m
     m = PricingMetrics(
         model_name=name, provider=provider, cost_per_input_token=inp,
         cost_per_output_token=out, context_window=200000,
-        use_cases=list(use_cases), pricing_model=pricing_model,
+        use_cases=list(use_cases), pricing_model=pricing_model, ide_native=pricing_model == "subscription",
     )
     m.quality_score = quality
     return m
