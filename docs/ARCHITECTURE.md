@@ -505,7 +505,7 @@ issues labeled · PR opened (same repo, develop) · push master · workflow_disp
 ### MCP registry (`mcp-registry-publish.yml`)
 - Publishes `server.json` to registry.modelcontextprotocol.io via `mcp-publisher login github-oidc`.
 - `name` must keep the `io.github.skakumanu/` prefix; `description` ≤ 100 chars.
-- Bridge release = bump `npm/llm-pricing-mcp/package.json` and both `server.json` versions in one PR; the workflow waits ≤10 min for npm.
+- Bridge release = bump `npm/llm-pricing-mcp/package.json` and both `server.json` versions in one PR; npm waits for the live server to answer `GET /pick` (≤30 min), the registry for npm (≤45 min).
 - Pinned by `tests/test_mcp_registry_publish_workflow.py`.
 
 ### Node version floor
