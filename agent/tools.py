@@ -3,6 +3,8 @@ from dataclasses import dataclass, replace
 from typing import Any, Awaitable, Callable, Dict, List
 
 from mcp.caller import ANONYMOUS, OPERATOR_ONLY_NOTE, McpCaller
+from mcp.tools.get_all_pricing import SIZE_NOTE
+from src.services.model_sizes import parse_max_size
 from src.services.secret_text import REDACTED
 
 # A web address whose key was taken out of the chat message would be stored broken, so it is refused.
@@ -45,7 +47,8 @@ COMPACT_PRICING_DESCRIPTION = (
     "Current per-token prices as a compact list (model, provider, USD per 1M input and output "
     "tokens, status). ALWAYS narrow it: provider=\"Anthropic\" for one provider, "
     "model_contains=\"gpt-4\" for a name match, sort_by=\"avg\" with limit=10 for the cheapest "
-    "models, sort_by=\"output\" for output price. At most 100 rows are returned (default 25) and "
+    "models, sort_by=\"output\" for output price, max_size_billion=15 for small language models "
+    "only. At most 100 rows are returned (default 25) and "
     "total_models says how many matched, so never ask for everything."
 )
 
@@ -97,6 +100,10 @@ def compact_pricing_result(raw: Dict[str, Any], arguments: Dict[str, Any]) -> Di
     if sort_by not in COMPACT_PRICING_SORTS:
         sort_by = "avg"
     try:
+        max_size = parse_max_size(arguments.get("max_size_billion"))
+    except (TypeError, ValueError) as e:
+        return {"success": False, "error": str(e)}
+    try:
         limit = int(arguments.get("limit") or COMPACT_PRICING_LIMIT_DEFAULT)
     except (TypeError, ValueError):
         limit = COMPACT_PRICING_LIMIT_DEFAULT
@@ -115,6 +122,9 @@ def compact_pricing_result(raw: Dict[str, Any], arguments: Dict[str, Any]) -> Di
             out = float(m.get("cost_per_output_token") or 0) * 1_000_000
         except (TypeError, ValueError):
             inp, out = 0.0, 0.0
+        size = (m.get("size") or {}).get("billion_parameters")
+        if max_size is not None and (size is None or size > max_size):
+            continue
         row = {
             "model": name,
             "provider": prov,
@@ -124,6 +134,8 @@ def compact_pricing_result(raw: Dict[str, Any], arguments: Dict[str, Any]) -> Di
             "status": _price_status(m),
             "price_as_of": m.get("price_as_of"),
         }
+        if size is not None:
+            row["billion_parameters"] = size
         local = m.get("local_prices")
         if isinstance(local, dict) and local.get("currency"):
             row["local_currency"] = local.get("currency")
@@ -150,6 +162,8 @@ def compact_pricing_result(raw: Dict[str, Any], arguments: Dict[str, Any]) -> Di
         "models": rows[:limit],
         "timestamp": raw.get("timestamp"),
     }
+    if max_size is not None:
+        out["size_note"] = SIZE_NOTE
     if provider and not rows:
         out["note"] = f"No models for provider '{arguments.get('provider')}'. Known providers: " + \
             ", ".join(sorted({str(m.get('provider', '')) for m in models})[:40])

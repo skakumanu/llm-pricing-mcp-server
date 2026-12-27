@@ -35,6 +35,7 @@ from src.services.vercel_ai_gateway_pricing import VercelAIGatewayPricingService
 from src.services.nebius_pricing import NebiusPricingService
 from src.services.databricks_pricing import DatabricksPricingService
 from src.services.model_access import attach_access
+from src.services.model_sizes import attach_sizes
 from src.services.price_pages import attach_price_pages, recently_read
 from src.services.speed_measurements import attach_speeds
 from src.services.model_notes import attach_model_notes
@@ -237,6 +238,7 @@ class PricingAggregatorService:
 
         attach_price_pages(models)
         attach_access(models)
+        attach_sizes(models)
         attach_speeds(models)
         attach_task_costs(models)
         attach_model_notes(models)

@@ -9,6 +9,7 @@ from mcp.tools._client import (
 )
 from mcp.tools._locale import resolve_tool_locale
 from src.services.currency import LocaleContext, conversion_metadata, local_prices_for
+from src.services.model_sizes import parse_max_size
 from src.services.pricing_aggregator import PricingAggregatorService
 from src.services.quality_tradeoff_caveat import build_quality_tradeoff_caveat
 from src.services.recommendation_cache import RecommendationCache
@@ -79,6 +80,8 @@ def _model_summary(m, locale: Optional[LocaleContext] = None) -> Dict[str, Any]:
         summary["quality_source"] = m.quality_source.model_dump()
     if m.access is not None:
         summary["access"] = m.access.model_dump()
+    if m.size is not None:
+        summary["size"] = m.size.model_dump()
     if locale is not None and locale.active:
         summary["local_prices"] = local_prices_for(m, locale).model_dump()
     return summary
@@ -144,6 +147,8 @@ class RecommendModelTool:
             if min_context_window is not None:
                 min_context_window = int(min_context_window)
 
+            max_size_billion = parse_max_size(arguments.get("max_size_billion"))
+
             monthly_budget_usd = arguments.get("monthly_budget_usd")
             if monthly_budget_usd is not None:
                 monthly_budget_usd = float(monthly_budget_usd)
@@ -152,6 +157,7 @@ class RecommendModelTool:
                 max_cost_per_1m_tokens=max_cost_per_1m_tokens,
                 min_quality_score=min_quality_score,
                 min_context_window=min_context_window,
+                max_size_billion=max_size_billion,
                 preferred_provider=arguments.get("preferred_provider"),
                 task_type=_to_router_task_type(task_type),
                 prefer_low_latency=bool(arguments.get("prefer_low_latency", False)),
@@ -181,7 +187,7 @@ class RecommendModelTool:
                     "success": False,
                     "error": (
                         "No model matched the given constraints. Try relaxing cost, "
-                        "quality, or context window filters."
+                        "quality, context window or size filters."
                     ),
                     "task_type": task_type,
                     "task_type_inferred": inferred,

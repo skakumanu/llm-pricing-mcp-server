@@ -156,8 +156,32 @@
   </div>
 
   <!-- v1.90.4 -->
-  <!-- v1.113.0 -->
+  <!-- v1.114.0 -->
   <div class="release latest">
+    <div class="release-dot"></div>
+    <div class="release-header">
+      <span class="version-badge">v1.114.0</span>
+      <span class="release-date">Dec 26, 2026</span>
+      <span class="release-tag tag-feature">Feature</span>
+    </div>
+    <div class="release-body">
+      <div class="release-title">Compare small language models by price</div>
+      <div class="section-label">Added</div>
+      <ul class="change-list">
+        <li>The <a href="/compare" style="color:var(--accent)">Compare page</a> has a "Small models only" box and shows a small model's size with a link to its maker's page</li>
+        <li><code>get_all_pricing</code> and <code>recommend_model</code> take <code>max_size_billion</code>. Pass 15 for every small model. <code>GET /pricing</code> takes it too</li>
+        <li><code>npx -y llm-pricing-mcp pick small</code> compares small models by price and quality score (npm package 1.6.0)</li>
+      </ul>
+      <div class="section-label">Good to know</div>
+      <ul class="change-list">
+        <li>Small means up to 15 billion parameters in total. There is no agreed limit; this one keeps Phi-4, which Microsoft calls a small language model</li>
+        <li>Each size was read on its maker's page, not taken from the model's name. Models whose size we have not read are left out of the filter, which does not mean they are large</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- v1.113.0 -->
+  <div class="release">
     <div class="release-dot"></div>
     <div class="release-header">
       <span class="version-badge">v1.113.0</span>
