@@ -336,10 +336,8 @@ class TestCurrentGenerationModelsArePriced:
         "gemini-3-pro-preview", "gemini-3-flash-preview",
         "gemini-3.5-flash", "gemini-3.6-flash", "gemini-helium",
         "gemini-3.8-flash", "gemini-4-carbon", "gemini-4-hydrogen", "gemini-4-neon",
-        # "grok-4"/"grok-4-fast-reasoning" dropped: xAI's registry lineup moved
-        # to grok-4.20/4.3/4.5/4.6/4.7 naming, so neither name resolves via the
-        # oracle anymore. STATIC_PRICING's own grok-4/grok-4-fast-reasoning
-        # entries are left as-is (unconfirmed) rather than guessed at here.
+        # "grok-4" dropped: xAI's lineup moved to dotted names, so the oracle can't price it.
+        "grok-4.3", "grok-4.5", "grok-4.6", "grok-4.7",
         # "magistral-medium-latest" dropped: retired 2026-07-31, withheld.
         "mistral-medium-latest",
         "deepseek-v3",
