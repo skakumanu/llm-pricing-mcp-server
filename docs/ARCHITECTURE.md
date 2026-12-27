@@ -1,6 +1,6 @@
 # Architecture — LLM Pricing MCP Server
 
-**Version**: v1.120.0 | **Last updated**: 2026-12-27
+**Version**: v1.121.0 | **Last updated**: 2026-12-27
 
 Canonical internals reference. Release history lives in `static/whats-new/`, not here.
 
@@ -96,7 +96,9 @@ src/
     benchmark_service.py    quality scores from data/quality_scores.json (Epoch Capabilities Index / 2), each with its source
     task_profiles.py, portfolio_optimizer.py, token_counter.py, session_recommendation.py, quality_tradeoff_caveat.py
     pricing_history.py      snapshots + routing feedback tables
-    savings_tracker.py, usage_tracker.py, budget_alerts.py   router savings, actual usage, spend alerts (+hard_stop)
+    savings_tracker.py, usage_tracker.py, budget_alerts.py   router savings, actual usage, spend alerts (+hard_stop);
+                            next_choice() is the baseline of every recorded saving: the next different model on the
+                            ranked list, not the dearest one (v1.121.0)
     pricing_alerts.py       price-change webhooks; one-time alert_token (hash at rest)
     webhook_guard.py        SSRF rules at registration + PinnedWebhookTransport at delivery
     currency.py             13 currencies, country map, vendored rates, resolve_locale()

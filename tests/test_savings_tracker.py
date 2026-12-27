@@ -12,7 +12,8 @@ sys.path.insert(0, str(project_root))
 
 from fastapi.testclient import TestClient  # noqa: E402
 from src.models.pricing import PricingMetrics  # noqa: E402
-from src.services.savings_tracker import SavingsTrackerService  # noqa: E402
+from src.services.recommendation_cache import RecommendationCache  # noqa: E402
+from src.services.savings_tracker import SavingsTrackerService, next_choice  # noqa: E402
 
 
 # ---------------------------------------------------------------------------
@@ -278,6 +279,65 @@ def test_streamed_recommendations_are_recorded_under_the_keys_org(two_org_client
                                    headers={**CUSTOMER, "X-Organization-Id": "org-b"})
     assert resp.status_code == 200 and '"type": "recommendation"' in resp.text
     assert record.await_args.kwargs["org_id"] == "org-a"
+
+
+# ---------------------------------------------------------------------------
+# What a saving is measured against (v1.121.0)
+# ---------------------------------------------------------------------------
+
+def _priced(name, usd_per_1m, quality=80):
+    m = PricingMetrics(model_name=name, provider="p", cost_per_input_token=usd_per_1m / 1e6,
+                       cost_per_output_token=usd_per_1m / 1e6, context_window=128000)
+    m.quality_score = quality
+    return m
+
+
+@pytest.mark.parametrize("others,expected", [
+    ([("next", 0.65), ("dearest", 2.25)], ("next", 0.65)),
+    # The same model from another host is no other choice, whichever of the two names is the plain one
+    ([("databricks-pick-5-5", 0.30), ("next", 0.65)], ("next", 0.65)),
+    ([("pick-5-5-20261001", 0.40), ("next", 0.65)], ("next", 0.65)),
+    ([("pick-5-6", 0.65)], ("pick-5-6", 0.65)),
+    ([("databricks-pick-5-5", 0.30)], None),
+    ([], None),
+])
+def test_baseline_is_the_next_different_model(others, expected):
+    found = next_choice(_priced("pick-5-5", 0.30), [_priced(*o) for o in others])
+    if expected is None:
+        assert found == {}
+    else:
+        assert found["baseline_model"] == expected[0]
+        assert found["baseline_cost_per_1m"] == pytest.approx(expected[1])
+
+
+@pytest.mark.parametrize("path", ["/router/recommend", "/router/recommend/stream"])
+def test_both_recommend_calls_record_the_next_choice(two_org_client, path):
+    from src.main import get_savings_tracker
+    from src.services.router import ModelRouter
+    field = [_priced("pick", 0.30), _priced("next", 0.65), _priced("dearest", 2.25)]
+    aggregator = MagicMock(get_all_pricing_async=AsyncMock(return_value=(field, [])))
+    same = AsyncMock(side_effect=lambda models: models)
+    with (
+        patch.object(get_savings_tracker(), "record_routing", new=AsyncMock()) as record,
+        patch("src.main.get_pricing_aggregator", new=AsyncMock(return_value=aggregator)),
+        patch("src.main.get_router", return_value=ModelRouter(aggregator)),
+        patch("src.main._router_recommend_cache", RecommendationCache()),
+        patch("src.main.enrich_models", new=same), patch("src.services.router.enrich_models", new=same),
+    ):
+        assert two_org_client.post(path, json={}, headers=CUSTOMER).status_code == 200
+    kwargs = record.await_args.kwargs
+    assert (kwargs["recommended_model"], kwargs["baseline_model"]) == ("pick", "next")
+
+
+@pytest.mark.asyncio
+async def test_average_does_not_grow_with_calls_and_skips_picks_without_a_baseline(svc):
+    assert (await svc.get_savings())["avg_savings_per_1m"] is None
+    for _ in range(10):
+        await svc.record_routing("m", "p", 0.30, baseline_model="next", baseline_cost_per_1m=0.65)
+    await svc.record_routing("m", "p", 0.30)
+    result = await svc.get_savings()
+    assert result["avg_savings_per_1m"] == pytest.approx(0.35)
+    assert result["total_savings_per_1m"] == pytest.approx(3.5)
 
 
 # ---------------------------------------------------------------------------

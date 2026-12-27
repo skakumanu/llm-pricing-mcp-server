@@ -2,7 +2,9 @@
 import logging
 import time
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Iterable, List, Optional
+
+from src.services.model_names import names_same_model, strip_host
 
 logger = logging.getLogger(__name__)
 
@@ -87,7 +89,7 @@ SELECT COUNT(*) FROM routing_savings WHERE requested_at >= ? {where_extra}
 """
 
 _SUM_SAVINGS_QUERY = """
-SELECT COALESCE(SUM(savings_per_1m), 0.0) FROM routing_savings
+SELECT COALESCE(SUM(savings_per_1m), 0.0), AVG(savings_per_1m) FROM routing_savings
 WHERE requested_at >= ? {where_extra}
 """
 
@@ -98,6 +100,25 @@ FROM routing_savings rs
 JOIN routing_feedback rf ON rs.routing_id = rf.routing_id
 WHERE rs.requested_at >= ? {where_extra}
 """
+
+
+def next_choice(model, others: Iterable) -> Dict[str, Any]:
+    """The baseline that a pick's saving is measured against, as record_routing() arguments.
+
+    It is the next model on the ranked list, which is what the caller would most likely
+    have used instead (v1.121.0). The dearest alternative made every pick look like a
+    large saving. The same model from another host is skipped, since that is no other
+    choice of model. Empty when there is no other model, and then no saving is counted.
+    """
+    own = strip_host(model.model_name)
+    for other in others:
+        name = strip_host(other.model_name)
+        if not (names_same_model(name, own) or names_same_model(own, name)):
+            return {
+                "baseline_model": other.model_name,
+                "baseline_cost_per_1m": (other.cost_per_input_token + other.cost_per_output_token) / 2 * 1_000_000,
+            }
+    return {}
 
 
 class SavingsTrackerService:
@@ -299,7 +320,7 @@ class SavingsTrackerService:
             async with db.execute(total_sql, params) as cur:
                 total = (await cur.fetchone())[0]
             async with db.execute(sum_sql, params) as cur:
-                total_savings = (await cur.fetchone())[0] or 0.0
+                total_savings, avg_savings = await cur.fetchone()
             async with db.execute(query_sql, params + [limit]) as cur:
                 rows = await cur.fetchall()
 
@@ -310,6 +331,8 @@ class SavingsTrackerService:
             "records": records,
             "total": total,
             "total_savings_per_1m": total_savings,
+            # What one million tokens saved on average; None when no pick had a baseline
+            "avg_savings_per_1m": None if avg_savings is None else round(avg_savings, 6),
             "acceptance_rate": acceptance_rate,
         }
 
