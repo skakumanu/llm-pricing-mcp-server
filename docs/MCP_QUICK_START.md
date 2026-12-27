@@ -77,12 +77,12 @@ echo '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | python mcp/server.py
 
 | Tool | Required | Key optional | Access |
 |---|---|---|---|
-| `get_all_pricing` | — | `detail` (`short`/`full`), `provider`, `model_contains`, `currency`, `country` | public |
+| `get_all_pricing` | — | `detail` (`short`/`full`), `provider`, `model_contains`, `max_size_billion`, `currency`, `country` | public |
 | `estimate_cost` | `model_name`, `input_tokens`, `output_tokens` | `currency`, `country` | public |
 | `compare_costs` | `model_names[]` (1–50), `input_tokens`, `output_tokens` | `client`, `currency`, `country` | public |
 | `predict_cost` | `prompt` | `task_type`, `top_n`, `cache_hit_ratio`, `effort`, `require_vision`, `include_restricted` | public |
 | `optimize_workload` | `workloads[]` | `client`, `monthly_budget_usd`, `min_quality_score`, `include_restricted` | public |
-| `recommend_model` | `description` | `client`, `task_type`, `max_cost_per_1m_tokens`, `min_quality_score`, `monthly_budget_usd`, `include_restricted` | public |
+| `recommend_model` | `description` | `client`, `task_type`, `max_cost_per_1m_tokens`, `min_quality_score`, `max_size_billion`, `monthly_budget_usd`, `include_restricted` | public |
 | `check_price_drift` | — | `threshold_pct`, `provider`, `limit` | public |
 | `get_data_quality` | — | — | public |
 | `get_performance_metrics` | — | `provider`, `include_cost` | public |
@@ -126,6 +126,8 @@ echo '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | python mcp/server.py
 `min_quality_score` runs 0-100 on half the Epoch Capabilities Index by Epoch AI (CC BY 4.0): GPT-5 is 75, and in December 2026 the best models are near 87.
 
 Models that only organizations approved by their maker can use, such as Claude Mythos, are left out of `recommend_model`, `optimize_workload` and `predict_cost`. Pass `include_restricted: true` if your organization has that approval.
+
+For small language models, pass `max_size_billion: 15` (or less) to `get_all_pricing` or `recommend_model`. Sizes are total parameters, read on each maker's page and recorded for small models only. A model without a recorded size is left out, which does not mean it is large.
 
 `recommend_model`, `optimize_workload` and `compare_costs` take a `client` argument naming the tool you run, so the answer only names models that tool can run.
 

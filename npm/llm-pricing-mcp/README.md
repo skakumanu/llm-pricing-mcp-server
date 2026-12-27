@@ -26,8 +26,9 @@ npx -y llm-pricing-mcp pick for 3d
 |---|---|
 | your own words | Only words that clearly name code get the coding figures, and words for 3D work get the 3D answer. All others get the general answer, which says that no test here covers that work. It starts with quality for work such as research or contracts, with cost for everyday work such as emails, and shows both when the words don't tell |
 | `pick general` | For work other than coding: price and quality score, with no effort level |
+| `pick small` | For small language models, up to 15 billion parameters: price, quality score and size. It says how many small models have no score |
 | `pick 3d` | For 3D models: links to two public boards that test 3D work, and what the models cost. It picks no model, because this data has no 3D test results |
-| `--max-cost 1` | The highest score for $1 or less an attempt (`general` and `3d`: average price per 1M tokens) |
+| `--max-cost 1` | The highest score for $1 or less an attempt (`general`, `small` and `3d`: average price per 1M tokens) |
 | `--min-score 45` | The cheapest that scores 45 or more (`3d`: only list models with that general quality score) |
 | `--json` | The same answer as JSON |
 

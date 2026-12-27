@@ -4,6 +4,7 @@ from typing import Any, Dict, List, Optional
 from mcp.tools._locale import resolve_tool_locale
 from src.services.currency import LocaleContext, conversion_metadata, convert, local_prices_for
 from src.services.model_access import is_restricted
+from src.services.model_sizes import parse_max_size, within_size
 from src.services.pricing_aggregator import PROVIDER_FILTER_ALIASES, PricingAggregatorService
 
 DETAIL_SHORT = "short"
@@ -14,6 +15,7 @@ DETAIL_LEVELS = (DETAIL_SHORT, DETAIL_FULL)
 DEFAULT_DETAIL = DETAIL_SHORT
 
 STALE_MARK = " *"
+SIZE_NOTE = "Models without a recorded size are left out; that does not mean they are large."
 
 
 def _same_provider(name: str, wanted: str) -> bool:
@@ -25,11 +27,13 @@ def _same_provider(name: str, wanted: str) -> bool:
     return service is not None and service == PROVIDER_FILTER_ALIASES.get(name)
 
 
-def _narrow(models: List[Any], provider: str, contains: str) -> List[Any]:
+def _narrow(models: List[Any], provider: str, contains: str, max_size: Optional[float] = None) -> List[Any]:
     if provider:
         models = [m for m in models if _same_provider(m.provider, provider)]
     if contains:
         models = [m for m in models if contains.lower() in m.model_name.lower()]
+    if max_size is not None:
+        models = [m for m in models if within_size(m, max_size)]
     return models
 
 
@@ -104,6 +108,7 @@ class GetAllPricingTool:
                   price; "full": every field of every model, as before v1.109.0
                 - provider: str (optional) — only this provider
                 - model_contains: str (optional) — only models whose name contains this text
+                - max_size_billion: number (optional) — only models recorded at this size or smaller
                 - currency: str (optional) — ISO-4217 code to convert into
                 - country: str (optional) — ISO-3166 alpha-2 whose currency to use
               Currency and country omitted -> exactly the USD-only output.
@@ -119,6 +124,10 @@ class GetAllPricingTool:
                     "error": f"Unknown detail '{detail}'. Use one of: {', '.join(DETAIL_LEVELS)}",
                     "error_type": "invalid_detail",
                 }
+            try:
+                max_size = parse_max_size(arguments.get("max_size_billion"))
+            except (TypeError, ValueError) as e:
+                return {"success": False, "error": str(e), "error_type": "invalid_max_size_billion"}
             locale = resolve_tool_locale(arguments)
             if isinstance(locale, dict):
                 return locale
@@ -127,13 +136,16 @@ class GetAllPricingTool:
             catalogue, provider_statuses = await self.service.get_all_pricing_async()
             provider = str(arguments.get("provider") or "").strip()
             contains = str(arguments.get("model_contains") or "").strip()
-            pricing_data = _narrow(catalogue, provider, contains)
+            pricing_data = _narrow(catalogue, provider, contains, max_size)
             note = None
-            if not pricing_data and (provider or contains):
+            if not pricing_data and (provider or contains or max_size is not None):
                 note = "No model matches. Providers: " + ", ".join(sorted({p.provider for p in catalogue}))
 
             if detail == DETAIL_SHORT:
                 result = _short_answer(pricing_data, provider_statuses, locale)
+                if max_size is not None:
+                    result["billion_parameters"] = {m.model_name: m.size.billion_parameters for m in pricing_data}
+                    result["size_note"] = SIZE_NOTE
                 if note:
                     result["note"] = note
                 return result
@@ -152,6 +164,8 @@ class GetAllPricingTool:
             }
             if locale.active:
                 result["currency_conversion"] = conversion_metadata(locale)
+            if max_size is not None:
+                result["size_note"] = SIZE_NOTE
             if note:
                 result["note"] = note
             return result
@@ -168,6 +182,8 @@ class GetAllPricingTool:
         return {
             # Who can use the model and what its maker blocks; absent when not recorded
             **({"access": pricing.access.model_dump()} if pricing.access else {}),
+            # Total parameters; absent when not recorded
+            **({"size": pricing.size.model_dump()} if pricing.size else {}),
             "model_name": pricing.model_name,
             "provider": pricing.provider,
             "cost_per_input_token": pricing.cost_per_input_token,

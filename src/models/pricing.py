@@ -11,6 +11,8 @@ from src.services.cost_calculator import MAX_COMPARE_MODELS
 PRICE_STALE_AFTER_DAYS = 90
 # Same limit for who-can-use-it entries (src/services/model_access.py), also read by hand.
 ACCESS_STALE_AFTER_DAYS = 90
+# The largest model called small here (src/services/model_sizes.py says why).
+SMALL_MAX_BILLION = 15
 
 
 class TokenVolumePrice(BaseModel):
@@ -164,6 +166,20 @@ class ModelAccess(BaseModel):
     def is_stale(self) -> bool:
         """True when the page was read more than 90 days ago."""
         return (datetime.now(UTC).date() - date.fromisoformat(self.as_of)).days > ACCESS_STALE_AFTER_DAYS
+
+
+class ModelSize(BaseModel):
+    """How many parameters a model has, read on its maker's page (v1.114.0). Recorded for small models only."""
+
+    billion_parameters: float = Field(..., description="Total parameters in billions, to one decimal")
+    source: str = Field(..., description="The maker's page this was read from")
+    read_on: str = Field(..., description="ISO date (YYYY-MM-DD) the page was read")
+
+    @computed_field
+    @property
+    def is_small(self) -> bool:
+        """True for a model of up to 15 billion parameters."""
+        return self.billion_parameters <= SMALL_MAX_BILLION
 
 
 class QualitySource(BaseModel):
@@ -339,6 +355,10 @@ class PricingMetrics(BaseModel):
         None,
         exclude_if=_omit_none,
         description="Who can use this model and what is blocked; omitted when not recorded",
+    )
+    size: Optional[ModelSize] = Field(
+        None, exclude_if=_omit_none,
+        description="Total parameters, recorded for small models only; omitted when not recorded",
     )
     task_costs: Optional[List[TaskCosts]] = Field(
         None, exclude_if=_omit_none,
@@ -618,6 +638,10 @@ class PerformanceMetrics(BaseModel):
     access: Optional[ModelAccess] = Field(
         None, exclude_if=_omit_none,
         description="Who can use this model and what is blocked; omitted when not recorded",
+    )
+    size: Optional[ModelSize] = Field(
+        None, exclude_if=_omit_none,
+        description="Total parameters, recorded for small models only; omitted when not recorded",
     )
     task_costs: Optional[List[TaskCosts]] = Field(
         None, exclude_if=_omit_none,

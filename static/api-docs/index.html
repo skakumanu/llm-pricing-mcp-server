@@ -229,7 +229,7 @@
 
       <div class="endpoint-group">
         <h3>Pricing</h3>
-        <div class="endpoint-row"><span class="method GET">GET</span><span class="ep-path">/pricing</span><span class="ep-desc">All model pricing, optional <code>?provider=</code> filter; <code>?currency=</code> / <code>?country=</code> add <code>local_prices</code>; <code>price_page_url</code> links a price to the provider's own page when it was read there</span></div>
+        <div class="endpoint-row"><span class="method GET">GET</span><span class="ep-path">/pricing</span><span class="ep-desc">All model pricing, optional <code>?provider=</code> filter; <code>?max_size_billion=15</code> keeps small models with a recorded <code>size</code>; <code>?currency=</code> / <code>?country=</code> add <code>local_prices</code>; <code>price_page_url</code> links a price to the provider's own page when it was read there</span></div>
         <div class="endpoint-row"><span class="method GET">GET</span><span class="ep-path">/models</span><span class="ep-desc">List all available model names</span></div>
         <div class="endpoint-row"><span class="method GET">GET</span><span class="ep-path">/pricing/public</span><span class="ep-desc">Public pricing — embed-safe, unauthenticated; <code>?currency=</code> adds <code>*_local</code> keys</span></div>
         <div class="endpoint-row"><span class="method GET">GET</span><span class="ep-path">/locale</span><span class="ep-desc">Currency/country this request resolves to (browser preset; never echoes an IP)</span></div>
@@ -255,7 +255,7 @@
 
       <div class="endpoint-group">
         <h3>Performance &amp; Use Cases</h3>
-        <div class="endpoint-row"><span class="method GET">GET</span><span class="ep-path">/performance</span><span class="ep-desc">Throughput, latency, context window, quality scores. <code>speed_source_kind</code> marks estimated speeds, which are never ranked; a measured one has <code>speed_measurement</code>, its date and number of tests. <code>access</code> says who can use a model and what its maker blocks. <code>quality_score</code> is half the Epoch Capabilities Index by Epoch AI (CC BY 4.0), named in <code>quality_source</code>. <code>task_costs</code> holds the published cost of one attempt at a task by effort level, where there is one.</span></div>
+        <div class="endpoint-row"><span class="method GET">GET</span><span class="ep-path">/performance</span><span class="ep-desc">Throughput, latency, context window, quality scores. <code>speed_source_kind</code> marks estimated speeds, which are never ranked; a measured one has <code>speed_measurement</code>, its date and number of tests. <code>size</code> gives a small model's total parameters. <code>access</code> says who can use a model and what its maker blocks. <code>quality_score</code> is half the Epoch Capabilities Index by Epoch AI (CC BY 4.0), named in <code>quality_source</code>. <code>task_costs</code> holds the published cost of one attempt at a task by effort level, where there is one.</span></div>
         <div class="endpoint-row"><span class="method GET">GET</span><span class="ep-path">/use-cases</span><span class="ep-desc">Model recommendations by use case (<code>?currency=</code> adds <code>local_cost</code>; tiers stay USD bands)</span></div>
       </div>
 
