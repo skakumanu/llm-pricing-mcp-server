@@ -329,3 +329,45 @@ def test_a_limit_is_applied_or_said_to_be_missing(serve):
     limited = pick(url, "for", "3d", "--max-cost", "1").stdout
     assert notice not in limited and "--max-cost 1 is read as the average price in USD per 1M tokens." in limited
     assert "USD for one attempt" in pick(url, "python", "--max-cost=1").stdout
+
+
+def _small(name, provider, price_in, price_out, billions, score=None):
+    return _model(name, provider, price_in, price_out, quality_score=score,
+                  size={"billion_parameters": billions, "is_small": billions <= 15, "source": "https://maker.example", "read_on": "2026-12-26"})
+
+
+SMALL = [
+    _small("tiny", "A", 0.02, 0.02, 1.2, 40.0), _small("mid", "B", 0.05, 0.15, 8.0, 60.0), _small("top", "C", 0.1, 0.3, 14.8, 64.0),
+    _small("unscored", "D", 0.01, 0.03, 3.0), _small("unpriced", "D", 0, 0, 3.0), _model("huge", "E", 0.01, 0.01, quality_score=99.0),
+]
+
+
+class TestSmall:
+    def test_compares_small_models_only_and_counts_the_ones_without_a_score(self, serve):
+        run = pick(serve(SMALL), "small")
+        assert run.returncode == 0, run.stderr
+        assert "Low cost:  mid from B" in run.stdout and "Strongest: top from C" in run.stdout
+        assert "14.8" in run.stdout and "huge" not in run.stdout and "unpriced" not in run.stdout
+        assert "1 more small listing has no quality score. The cheapest is unscored from D" in run.stdout
+        assert "Models without a recorded size are left out." in run.stdout
+
+    def test_json_and_limits(self, serve):
+        run = pick(serve(SMALL), "small", "--max-cost", "0.05", "--json")
+        result = json.loads(run.stdout)[0]
+        assert result["kind"] == "small" and result["pick"]["model"] == "tiny" and result["pick"]["billions"] == 1.2
+        assert [m["model"] for m in result["without_score"]] == ["unscored"]
+        assert "score" not in result["without_score"][0]
+        nothing = pick(serve(SMALL), "small", "--min-score", "90")
+        assert nothing.returncode == 1 and "Nothing fits those limits." in nothing.stdout
+
+    @pytest.mark.parametrize("words", ["small models", "Small language model"])
+    def test_plain_words_for_the_same_answer(self, serve, words):
+        assert pick(serve(SMALL), words).stdout.startswith("Small language models, up to 15 billion parameters")
+
+    def test_small_with_other_words_is_read_as_words(self, serve):
+        run = pick(serve(SMALL), "small", "business", "newsletter")
+        assert run.stdout.startswith("You asked about: small business newsletter")
+
+    def test_a_server_without_sizes_is_explained(self, serve):
+        run = pick(serve([_model("huge", "E", 1, 1, quality_score=99.0)]), "small")
+        assert run.returncode == 1 and "no priced small models" in run.stderr

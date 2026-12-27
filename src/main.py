@@ -30,6 +30,7 @@ import uuid  # noqa: E402
 from src import __version__  # noqa: E402
 from src.config.settings import settings  # noqa: E402
 from src.models.pricing import (  # noqa: E402
+    SMALL_MAX_BILLION,
     PricingResponse, ServerInfo, EndpointInfo, CostEstimateRequest, CostEstimateResponse,
     BatchCostEstimateRequest, BatchCostEstimateResponse, ModelCostComparison, ProviderCostOption,
     PerformanceResponse, PerformanceMetrics, ModelUseCase, UseCaseResponse, TelemetryResponse,
@@ -127,6 +128,7 @@ from src.services.pricing_aggregator import (  # noqa: E402
 from src.services.cost_calculator import compute_usage_cost, rank_offers  # noqa: E402
 from src.services.base_provider import registry_models_inventory  # noqa: E402
 from src.services.model_access import is_restricted  # noqa: E402
+from src.services.model_sizes import within_size  # noqa: E402
 from src.services.price_oracle import get_price_oracle  # noqa: E402
 from src.services.data_quality import compute_data_quality_report  # noqa: E402
 from src.services.telemetry import get_telemetry_service  # noqa: E402
@@ -1623,6 +1625,10 @@ async def get_pricing(
     supports_json_mode: Optional[bool] = Query(None, description="Filter to JSON-mode models"),
     batch_available: Optional[bool] = Query(None, description="Filter to batch-API models"),
     is_reasoning_model: Optional[bool] = Query(None, description="Filter to reasoning/chain-of-thought models"),
+    max_size_billion: Optional[float] = Query(
+        None, gt=0, le=SMALL_MAX_BILLION,
+        description="Only models with a recorded size of at most this many billion parameters (small models only)",
+    ),
     locale: LocaleContext = Depends(resolve_request_locale),
 ):
     """
@@ -1641,6 +1647,7 @@ async def get_pricing(
         supports_json_mode: Filter to JSON-mode models
         batch_available: Filter to batch-API models
         is_reasoning_model: Filter to reasoning models
+        max_size_billion: Only models recorded at this size or smaller
 
     Returns:
         PricingResponse: Aggregated pricing data with metrics and provider status.
@@ -1664,6 +1671,8 @@ async def get_pricing(
         models = [m for m in models if m.batch_available == batch_available]
     if is_reasoning_model is not None:
         models = [m for m in models if m.is_reasoning_model == is_reasoning_model]
+    if max_size_billion is not None:
+        models = [m for m in models if within_size(m, max_size_billion)]
 
     # Track provider usage
     telemetry = get_telemetry_service()
@@ -2175,6 +2184,7 @@ async def get_performance(
             value_score=value_score,
             quality_score=model.quality_score,
             access=model.access,
+            size=model.size,
             quality_source=model.quality_source,
         ))
 

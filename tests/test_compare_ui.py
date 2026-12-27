@@ -172,6 +172,30 @@ class TestCompareSearch:
     def test_a_version_number_does_not_match_inside_another_number(self):
         assert ("OpenAI", "gpt-4o-256k") not in self.search("5.6")[0]
 
+    def test_the_small_models_box_narrows_every_search(self):
+        """Only a recorded small size counts; a model with no size is left out, whatever its name says."""
+        page = (project_root / "static" / "compare" / "index.html").read_text(encoding="utf-8")
+        code = page[page.index("let _smallOnly"):page.index("function showChoice(")]
+        dashed = next(line for line in page.splitlines() if line.startswith("function dashed("))
+        models = json.dumps([
+            {"provider": "Host", "model_name": "phi-4", "size": {"billion_parameters": 14.7, "is_small": True}},
+            {"provider": "Host", "model_name": "phi-3b-unread", "size": None},
+            {"provider": "Host", "model_name": "phi-large", "size": None},
+        ])
+        script = f"""const _allModels = {models};
+{dashed}
+{code}
+const names = q => findModels(q).map(m => m.model_name);
+const before = [names(""), names("phi")];
+_smallOnly = true;
+console.log(JSON.stringify([...before, names(""), names("phi"), names("large"), fmtSize(_allModels[0].size)]));"""
+        run = subprocess.run(["node", "-"], input=script, capture_output=True, text=True, encoding="utf-8", timeout=30)
+        assert run.returncode == 0, run.stderr
+        everything, phi, small, small_phi, large, size = json.loads(run.stdout)
+        assert len(everything) == len(phi) == 3
+        assert small == small_phi == ["phi-4"] and large == []
+        assert size == "14.7 billion parameters"
+
     def test_empty_text_lists_everything_and_nonsense_lists_nothing(self):
         assert [len(found) for found in self.search("", "  ", "zzz", "??")] == [len(self.MODELS)] * 2 + [0, 0]
 

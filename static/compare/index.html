@@ -65,6 +65,9 @@
     .model-slot { display: flex; flex-direction: column; gap: 6px; min-width: 200px; flex: 1; }
     .model-slot label { font-size: 12px; color: var(--muted); font-weight: 500; }
     .selector-hint { font-size: 12px; color: var(--muted); margin: -6px 0 14px; }
+    .small-only { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; padding: 4px 0; margin-bottom: 12px; cursor: pointer; }
+    .small-only input { width: 16px; height: 16px; accent-color: var(--accent); }
+    .small-only small { font-size: 12px; color: var(--muted); }
     .model-search { position: relative; }
     .model-search::after { content: "▾"; position: absolute; right: 10px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
     .model-search input {
@@ -205,6 +208,7 @@
       letter-spacing: .04em;
     }
     .badge-cost { background: rgba(72,187,120,.15); color: var(--success); }
+    .badge-small { background: rgba(99,179,237,.15); color: #63b3ed; }
     .badge-perf { background: rgba(124,106,247,.15); color: var(--accent); }
     .badge-tier-ultra-low { background: rgba(78,205,196,.12); color: #4ecdc4; }
     .badge-tier-low { background: rgba(72,187,120,.12); color: var(--success); }
@@ -554,6 +558,10 @@ window.LLMPCurrency = (function () {
   <div class="selector-bar">
     <h2>Select Models to Compare (2–4)</h2>
     <p class="selector-hint" id="selector-hint">Type part of a model or provider name, or open the list.</p>
+    <label class="small-only">
+      <input type="checkbox" id="small-only" onchange="onSmallOnly()" />
+      <span>Small models only <small>(up to 15 billion parameters, where we have read the size)</small></span>
+    </label>
     <div class="selector-row" id="slot-row">
       <!-- slots injected by JS -->
     </div>
@@ -671,6 +679,7 @@ async function loadData() {
           input_usd:  inp * 1e6,   // convert per-token → per-1M-token USD
           output_usd: out * 1e6,
           price_note: priceNote(m),
+          size:       m.size || null,  // absent when we have not recorded it
         });
       }
     }
@@ -776,9 +785,21 @@ const searchList = i => document.getElementById(`list-${i}`);
 // "Claude Sonnet 5.6" and "claude-sonnet-5-6" become the same text
 function dashed(text) { return text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""); }
 
+let _smallOnly = false;  // the "Small models only" box
+
+// The box only changes what the lists offer. Models already chosen stay.
+function onSmallOnly() {
+  _smallOnly = document.getElementById("small-only").checked;
+  const n = findModels("").length;
+  document.getElementById("search-status").textContent = `${n} models to choose from`;
+}
+
+function fmtSize(size) { return `${+size.billion_parameters.toFixed(1)} billion parameters`; }
+
 // Every word must appear in the model or provider name; closest names come first.
 function findModels(query) {
-  if (!query.trim()) return _allModels;
+  const models = _smallOnly ? _allModels.filter(m => m.size?.is_small) : _allModels;
+  if (!query.trim()) return models;
   const words = query.split(/\s+/).map(dashed).filter(Boolean);
   if (!words.length) return [];
   const phrase = words.join("-");
@@ -786,7 +807,7 @@ function findModels(query) {
   const has = (text, word) => text.includes(word)
     || (/[a-z]/.test(word) && text.replaceAll("-", "").includes(word.replaceAll("-", "")));
   const found = [];
-  for (const m of _allModels) {
+  for (const m of models) {
     const name = dashed(m.model_name), provider = dashed(m.provider);
     if (!words.every(w => has(name, w) || has(provider, w))) continue;
     const rank = name === phrase || provider === phrase ? 0 : name.startsWith(phrase) ? 1 : has(name, phrase) ? 2 : 3;
@@ -815,13 +836,13 @@ function openList(i, typed) {
     row.setAttribute("role", "option");
     row.setAttribute("aria-selected", "false");
     row.append(m.model_name, " ");
-    row.appendChild(document.createElement("small")).textContent = m.provider;
+    row.appendChild(document.createElement("small")).textContent = m.provider + (m.size ? ` · ${fmtSize(m.size)}` : "");
     row.onclick = () => choose(i, m);
     return row;
   }));
   let status = `${_matches.length} ${_matches.length === 1 ? "model" : "models"}`;
   if (!_matches.length) {
-    status = _allModels.length ? `No model matches "${query.trim()}".` : "The model list hasn't loaded yet.";
+    status = _allModels.length ? `No ${_smallOnly ? "small model" : "model"} matches "${query.trim()}".` : "The model list hasn't loaded yet.";
     const empty = document.createElement("div");
     empty.className = "model-list-empty";
     empty.textContent = status;
@@ -1005,6 +1026,7 @@ function renderResults(models) {
   // auto-fit wraps cards onto new rows when the viewport cannot hold them side by side
   grid.style.gridTemplateColumns = `repeat(auto-fit, minmax(min(240px, 100%), 1fr))`;
 
+  const anySize = models.some(m => m.size);
   models.forEach((m, idx) => {
     const cost = costs[idx];
     const perf = _perfMap[m.model_name] || {};
@@ -1031,6 +1053,7 @@ function renderResults(models) {
         <div class="badge-row">
           ${isCheapest ? '<span class="badge badge-cost">Cheapest</span>' : ""}
           ${perf.access?.status === "restricted" ? '<span class="badge badge-tier-high">Approved organizations only</span>' : ""}
+          ${m.size?.is_small ? '<span class="badge badge-small">Small model</span>' : ""}
           ${tierLabel ? `<span class="badge ${tierClass}">${tierLabel}</span>` : ""}
         </div>
       </div>
@@ -1082,6 +1105,8 @@ function renderResults(models) {
         </div>
       </div>
 
+      ${anySize ? renderSizeSection(m.size) : ""}
+
       ${renderAccessSection(perf.access)}
 
       ${renderTaskCostSection(perf.task_costs)}
@@ -1124,6 +1149,17 @@ function priceNote(m) {
   return m.price_source_kind === "registry"
     ? `Price from LiteLLM's open price list${asOf}. Not confirmed with the provider.`
     : `Price from our own list${asOf}. We have not matched it to a provider page.`;
+}
+
+function renderSizeSection(size) {
+  const row = size
+    ? `<span class="cost-label">${fmtSize(size)}. <a href="${size.source}" target="_blank" rel="noopener">Maker's page</a>, read ${size.read_on}</span>`
+    : '<span class="cost-label">Not recorded here</span>';
+  return `
+      <div class="card-section">
+        <div class="section-title">Size</div>
+        <div class="cost-row">${row}</div>
+      </div>`;
 }
 
 function renderAccessSection(access) {

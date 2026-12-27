@@ -1,6 +1,6 @@
 # Architecture — LLM Pricing MCP Server
 
-**Version**: v1.113.0 | **Last updated**: 2026-12-26
+**Version**: v1.114.0 | **Last updated**: 2026-12-26
 
 Canonical internals reference. Release history lives in `static/whats-new/`, not here.
 
@@ -82,6 +82,8 @@ src/
                             eligible_models() (v1.85.0)
     model_access.py         curated, dated table of who can use a model and what its maker blocks; restricted models are
                             left out of every pick unless include_restricted or named (v1.95.0)
+    model_sizes.py          curated table of small models' total parameters (up to 15 billion), each read on the maker's page;
+                            an unrecorded size is left out of every size filter (v1.114.0)
     model_names.py          matches a maker's model name through host prefixes, dates and revisions
     recommendation_cache.py ~5 min decision cache + hit/miss stats
     speed_measurements.py   measured speeds from data/speed_measurements.json; older than 35 days counts as an estimate again
@@ -214,7 +216,7 @@ Checked in this order:
 ### MCP transports
 - **STDIO** (`mcp/server.py`) and **HTTP** (`POST /mcp`): JSON-RPC 2.0, protocol `2024-11-05`, 32 tools.
 - **Short list (v1.108.0):** `POST /mcp?tools=short` (or `LLM_PRICING_TOOLS=short` on STDIO) lists only `SHORT_LIST_TOOLS` (`mcp/tools/tool_manager.py`) and adds `instructions` to `initialize`. It is a display setting, not access control: `tools/call` is unchanged. Without it every tool is listed, so existing setups see no difference; the setup pages hand new users the short address.
-- **npx bridge** (`npm/llm-pricing-mcp`): forwards stdin lines to `POST /mcp`; optional `LLM_PRICING_API_KEY` → `x-api-key`. No tool logic of its own. `llm-pricing-mcp pick` (`bin/pick.js`, npm 1.2.0) answers in the terminal instead: it reads the public `GET /performance` without a key and compares there. Plain words after `pick` are read locally (`bin/words.js`, npm 1.3.0) and never sent. `pick 3d` (npm 1.4.0) links to public 3D boards and lists prices; it copies no board result and picks no model. Other work starts with quality or cost by a stated rule of thumb. `llm-pricing-mcp ask` (`bin/ask.js`, npm 1.5.0) sends the question to `POST /agent/chat`, without the service key, and says so first.
+- **npx bridge** (`npm/llm-pricing-mcp`): forwards stdin lines to `POST /mcp`; optional `LLM_PRICING_API_KEY` → `x-api-key`. No tool logic of its own. `llm-pricing-mcp pick` (`bin/pick.js`, npm 1.2.0) answers in the terminal instead: it reads the public `GET /performance` without a key and compares there. Plain words after `pick` are read locally (`bin/words.js`, npm 1.3.0) and never sent. `pick 3d` (npm 1.4.0) links to public 3D boards and lists prices; it copies no board result and picks no model. `pick small` (npm 1.6.0) compares the models whose recorded `size` is small. Other work starts with quality or cost by a stated rule of thumb. `llm-pricing-mcp ask` (`bin/ask.js`, npm 1.5.0) sends the question to `POST /agent/chat`, without the service key, and says so first.
 - **Client inference (v1.85.0):** hosted `initialize` returns an `Mcp-Session-Id` header and remembers only `clientInfo.name` (in-memory, bounded, 24 h TTL, lost on restart; an unknown or missing session is never rejected). A `tools/call` that echoes it lets `recommend_model` / `optimize_workload` / `compare_costs` infer the client when `client` is omitted; STDIO keeps the name for the process. Precedence: explicit `client` > `ide_context` > handshake > none.
 - `ToolManager.execute_tool(name, args, caller)`; only HTTP `/mcp` resolves a caller, and only for non-PUBLIC tools. The resolved customer caller carries the *effective* tier.
 
@@ -266,7 +268,7 @@ message → react_loop (think → tool → observe; system_prompt per agent) →
 - One dependency, `resolve_request_locale`: currency query > `X-Currency` > country query > `X-Country` > platform geo header > the country listed for the IP > USD.
 - Unsupported explicit currency → 400 `unsupported_currency`.
 - Conversion runs on per-request `model_copy()`s; `local_*` fields are omitted when nothing is stated or detected.
-- `get_all_pricing` (v1.109.0): `detail="short"` (default) groups every model's input and output price per 1M tokens by provider in one answer; `detail="full"` is the earlier answer with every field. `provider` and `model_contains` narrow either. The pricing agent asks for `full` and builds its own compact rows.
+- `get_all_pricing` (v1.109.0): `detail="short"` (default) groups every model's input and output price per 1M tokens by provider in one answer; `detail="full"` is the earlier answer with every field. `provider`, `model_contains` and `max_size_billion` (v1.114.0) narrow either. The pricing agent asks for `full` and builds its own compact rows.
 - MCP tools take explicit `currency`/`country` only (no detection).
 - Responses send `Vary` on the locale headers; a detected locale is `Cache-Control: private`.
 - Rates: `data/exchange_rates.json`, read-only at request time, flagged stale after 7 days.
@@ -388,7 +390,7 @@ Auth: **None** = public · **Rate-limited** = anonymous, per-IP limit + body cap
 | Method | Path | Auth | Purpose |
 |---|---|---|---|
 | GET | `/health`, `/health/live`, `/health/ready`, `/health/detailed` | None | Health probes |
-| GET | `/pricing`, `/pricing/public`, `/models` | None | Catalogue (filters; `currency`/`country` add local prices) |
+| GET | `/pricing`, `/pricing/public`, `/models` | None | Catalogue (filters, `max_size_billion` for small models on `/pricing`; `currency`/`country` add local prices) |
 | GET | `/pricing/history`, `/pricing/history/export` | None | Price snapshots; CSV/JSON export |
 | GET | `/pricing/trends`, `/pricing/subscription-trends` | None | Price-change leaderboards (API / IDE subscriptions) |
 | GET | `/data-quality` | None | Confirmed / withheld / unpriced / stale summary |
