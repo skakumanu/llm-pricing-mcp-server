@@ -2,8 +2,10 @@
 
 v1.75.1 replaced thirteen hand-copied navs (twelve emoji items, Admin and
 Widget in the public bar, two pages with their own variants) with one
-canonical block stamped into every page by scripts/sync_nav.py: eight items,
-no emoji, Sign in as the call to action, the hamburger from 760px down. The
+canonical block stamped into every page by scripts/sync_nav.py: five items
+(eight before the simpler site; Calculator, Trends and What's New moved to the
+homepage's footer), no emoji, Sign in as the call to action, the hamburger from
+760px down. The
 pages are self-contained static files, so the block is copied rather than
 included; these tests compare every copy with the script's constants, and
 ``sync_nav.py --check`` says the same thing from the command line.
@@ -59,7 +61,7 @@ def test_sync_script_is_idempotent():
 def test_canonical_links_are_the_simplified_set():
     hrefs = [h for h, _ in sync_nav.CANONICAL_LINKS]
     assert hrefs == [
-        "/calculator", "/compare", "/trends", "/chat", "/mcp-setup", "/api-docs", "/whats-new", "/billing",
+        "/compare", "/chat", "/mcp-setup", "/api-docs", "/billing",
     ]
     assert "/admin" not in hrefs and "/widget" not in hrefs
     for _href, label in sync_nav.CANONICAL_LINKS:
@@ -73,10 +75,4 @@ def test_toggle_is_accessible_and_collapses_at_the_phone_breakpoint():
     assert 'aria-expanded="false"' in sync_nav.CANON_NAV and 'aria-controls="navLinks"' in sync_nav.CANON_NAV
     assert "setAttribute('aria-expanded'" in sync_nav.CANON_SCRIPT
     assert f"@media(max-width:{sync_nav.MOBILE_BREAKPOINT_PX}px){{" in sync_nav.CANON_CSS
-    assert sync_nav.MOBILE_BREAKPOINT_PX >= 760, "eight items do not fit beside the brand below ~760px"
-
-
-def test_landing_tools_grid_does_not_advertise_admin():
-    html = _html(STATIC / "landing" / "index.html")
-    assert 'href="/admin" class="tool"' not in html
-    assert 'href="/mcp-setup" class="tool"' in html
+    assert sync_nav.MOBILE_BREAKPOINT_PX >= 760

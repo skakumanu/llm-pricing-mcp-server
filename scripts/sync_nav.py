@@ -24,13 +24,10 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 STATIC = PROJECT_ROOT / "static"
 
 CANONICAL_LINKS = [
-    ("/calculator", "Calculator"),
     ("/compare", "Compare"),
-    ("/trends", "Trends"),
     ("/chat", "Chat"),
-    ("/mcp-setup", "MCP"),
+    ("/mcp-setup", "Assistants"),
     ("/api-docs", "API"),
-    ("/whats-new", "What's New"),
     ("/billing", "Sign in"),
 ]
 CTA_HREF = "/billing"

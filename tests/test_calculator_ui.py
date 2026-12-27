@@ -65,8 +65,8 @@ class TestCalculatorPage:
     def test_page_contains_nav_links(self):
         resp = client.get("/calculator/")
         text = resp.text
-        assert "/chat" in text
-        assert "/trends" in text
+        assert 'href="/chat"' in text
+        assert 'href="/compare"' in text
 
     def test_page_contains_sort_function(self):
         resp = client.get("/calculator/")
