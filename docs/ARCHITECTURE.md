@@ -1,6 +1,6 @@
 # Architecture — LLM Pricing MCP Server
 
-**Version**: v1.115.0 | **Last updated**: 2026-12-27
+**Version**: v1.116.0 | **Last updated**: 2026-12-27
 
 Canonical internals reference. Release history lives in `static/whats-new/`, not here.
 
@@ -362,6 +362,7 @@ Pages: `/` (landing), `/chat` (Pricing | Support toggle; the optional service ke
 - Font `'Segoe UI', system-ui, sans-serif`, 14px; sticky `.main-nav` (52px), hamburger at 760px. Admin page is the reference.
 - **Nav**: canonical in `scripts/sync_nav.py`; run it to stamp every page, never hand-edit (`tests/test_nav_consistency.py`).
 - **Model search on `/compare`**: each slot is a text box with a list (ARIA combobox pattern, no library); `findModels()` matches every typed word against the model and provider names.
+- **Cards on `/compare`** (v1.116.0): figures are looked up by provider and model name (`modelKey()`), because hosts share names. The quality score comes from `/performance` with its source and licence; a model without one says so. The page opens with the makers' own listings in `DEFAULT_MODELS`, which need a quality score and effort costs.
 - **Run it yourself on `/calculator`** (v1.115.0, `/calculator#run-it-yourself`): `compareOwn()` works out in the browser how busy a person's own machine must be to cost less than a price per use. They type the machine's cost and speed; the page holds no hardware speeds or rental prices, because published ones go stale and few may be reused. Nothing typed there is sent to the server.
 - **Currency control**: one identical `window.LLMPCurrency` block on `/calculator`, `/compare`, landing (`tests/test_currency_ui.py`).
 
