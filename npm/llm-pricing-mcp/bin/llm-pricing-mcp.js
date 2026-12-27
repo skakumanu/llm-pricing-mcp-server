@@ -12,9 +12,10 @@
  * actual tool implementations and pricing data live entirely server-side,
  * so this bridge has nothing to keep in sync with them.
  *
- * `llm-pricing-mcp pick` (v1.2.0) and `ask` (v1.5.0) are the exceptions: they
- * answer a person in the terminal instead of bridging. See ./pick.js and
- * ./ask.js. Any other argument is ignored and the bridge starts, as before.
+ * `llm-pricing-mcp pick` (v1.2.0), `ask` (v1.5.0) and `auto-pick` are the
+ * exceptions: they serve a person in the terminal instead of bridging. See
+ * ./pick.js, ./ask.js and ./auto-pick.js. Any other argument is ignored and the
+ * bridge starts, as before.
  */
 
 const readline = require('readline');
@@ -122,16 +123,16 @@ function startBridge() {
 }
 
 const [command, ...args] = process.argv.slice(2);
-if (command === 'pick' || command === 'ask') {
-  const { run } = require(command === 'pick' ? './pick.js' : './ask.js');
+if (['pick', 'ask', 'auto-pick'].includes(command)) {
+  const { run } = require(`./${command}.js`);
   run(args, {
-    endpoint: ENDPOINT, timeoutMs: command === 'pick' ? REQUEST_TIMEOUT_MS : ASK_TIMEOUT_MS,
-    stdout: process.stdout, stderr: process.stderr,
+    endpoint: ENDPOINT, timeoutMs: command === 'ask' ? ASK_TIMEOUT_MS : REQUEST_TIMEOUT_MS,
+    stdin: process.stdin, stdout: process.stdout, stderr: process.stderr,
   }).then((code) => {
     process.exitCode = code;
   });
 } else if (command === '--help' || command === '-h') {
-  process.stdout.write(`${require('./pick.js').USAGE}\n${require('./ask.js').USAGE}`);
+  process.stdout.write(`${require('./pick.js').USAGE}\n${require('./ask.js').USAGE}\n${require('./auto-pick.js').USAGE}`);
 } else {
   if (process.stdin.isTTY) {
     // A person, not an MCP client: stdout stays reserved for the protocol.
