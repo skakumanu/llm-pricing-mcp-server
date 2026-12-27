@@ -47,7 +47,7 @@ Your own tasks will cost something else, and other kinds of work may rank differ
 ```
 
 - Set a limit with `--max-cost 1` or `--min-score 45`.
-- Or type what you want to do, such as `pick fix a python bug` or `pick write a sales email`. The answer says how it read your words and which figures it used. The words stay on your computer.
+- Or type what you want to do, such as `pick fix a python bug` or `pick write a sales email`. The answer says how it read your words and which figures it used. The words stay on your computer; the server only gets the kind of work they name and your limits.
 - `pick 3d` links to two public boards that test 3D work and lists what the models cost. It picks no model, because this data has no 3D test results.
 - `pick general` compares price and quality for other kinds of work. It gives no effort level, because the published costs cover coding only.
 - `pick small` does the same for small language models, up to 15 billion parameters, and shows each one's size (from npm 1.6.0).
@@ -72,6 +72,7 @@ npx -y llm-pricing-mcp auto-pick
 The same figures are on the API, also without a key:
 
 ```bash
+curl "https://llm-pricing-api.fly.dev/pick?task=fix+a+python+bug"   # the same answer as npx -y llm-pricing-mcp pick
 curl "https://llm-pricing-api.fly.dev/performance?provider=anthropic"
 ```
 
@@ -351,7 +352,7 @@ Full list: `src/config/settings.py`. Production settings: [docs/DEPLOYMENT.md](d
 pytest tests/ -q
 ```
 
-- 4988 passing tests, CI/CD on every PR (test → lint → bandit → OSV → gitleaks → deploy); CodeQL and Dependabot run as additional scanners
+- 5048 passing tests, CI/CD on every PR (test → lint → bandit → OSV → gitleaks → deploy); CodeQL and Dependabot run as additional scanners
 - Git Flow: `feature/*` → `develop` → `master`. See [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md).
 - Internals, services, data stores and CI: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 - Deploys to Fly.io from `master` when all CI gates pass: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).

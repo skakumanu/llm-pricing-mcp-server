@@ -7,88 +7,26 @@
  * when they clearly name code. Words that name 3D work get the 3D answer, which has no figures of its
  * own. Words that name other work, several kinds or none get the general figures. Everything is
  * matched here, on the user's computer; the words are never sent anywhere.
+ *
+ * The word lists are in ./words.json, a copy of the server's src/services/pick_words.json. The server
+ * reads words the same way for its API, its assistant tools and its chat (src/services/pick_words.py).
  */
 
-const set = (words) => new Set(words.split(/\s+/));
+const data = require('./words.json');
 
-// Words that hardly mean anything but code
-const CODE = set(`
-  code coding codebase programming programmer refactor refactoring debug debugging debugger bugfix
-  python javascript typescript kotlin golang php haskell c++ c# sql mysql postgres postgresql sqlite html css
-  django fastapi laravel node.js nodejs next.js three.js webgl opengl shader shaders powershell terraform kubernetes
-  dockerfile regex backend frontend api apis sdk repo repos repository compiler unittest unittests github gitlab
-`.trim());
-
-// Names of languages and tools that are also everyday words. They need a word from PARTS beside them
-const TOOLS = set('rust react java swift ruby perl scala angular vue svelte flask rails bash apex docker unity unreal');
-const PARTS = set(`
-  app apps script scripts function functions program programs component components module class server servers
-  database endpoint endpoints library package game games bug bugs error errors test tests query service
-`.trim());
-
-// Things that are code when someone builds them, and something else when someone writes about them
-const BUILT = set('app apps website websites webpage webapp software plugin plugins chatbot');
-const BUILD = set('build develop developing make making create creating write writing fix fixing implement implementing deploy');
-
-// Words that name other work
-const OTHER = set(`
-  about email emails mail letter letters essay essays blog blogs article articles post posts newsletter story stories
-  poem poems novel book books speech presentation slides report reports summary summaries summarize summarise
-  summarizing translate translating translation copy copywriting text description descriptions documentation docs
-  proofread proofreading edit editing rewrite rewriting marketing sales advert ads campaign slogan seo resume cv
-  interview interviews contract contracts legal law policy policies research analysis analyze analyse plan planning
-  strategy brainstorm brainstorming ideas advice chat conversation support customer explain explaining teach teaching
-  learn learning lesson lessons course tutorial homework quiz questions math maths medical health finance accounting
-  tax taxes budget invoice invoices recipe recipes travel trip meeting meetings notes minutes classify classification
-  extract extraction spreadsheet image images picture pictures photo photos logo video videos audio music voice
-  transcribe transcription
-`.trim());
-
-// Work where a wrong answer is costly, so the answer starts with quality. A rule of thumb, not a test
-const DEMANDING = set(`
-  research analysis analyze analyse strategy legal law contract contracts policy policies medical health finance accounting
-  tax taxes math maths
-`.trim());
-
-// Short, routine work that a low-cost model is usually tried on first
-const EVERYDAY = set(`
-  email emails mail newsletter post posts summary summaries summarize summarise summarizing translate translating translation
-  proofread proofreading rewrite rewriting description descriptions notes minutes classify classification extract extraction
-  support customer chat conversation recipe recipes
-`.trim());
-
-// Making these takes another kind of model. Reading or writing about them does not
-const MEDIA = set('image images picture pictures photo photos logo video videos audio music voice song songs');
-const MAKE = set('make making create creating generate generating generation generator draw drawing design designing edit editing produce compose');
-const ABOUT = set(`about describe description descriptions explain read caption captions analyze analyse analysis extract script lyrics title titles text copy
-  summarize summarise summarizing summary summaries transcribe transcription email emails post posts blog blogs article articles
-  speech lesson quiz questions ideas plan`);
-
-// Where people can see results for this kind of work. Nothing is copied from these pages
-const BOARDS = [
-  { words: set('research'), name: 'Arena, search', how: 'people vote between two answers that used web search',
-    url: 'https://arena.ai/leaderboard/chat/search' },
-  { words: set('story stories poem poems novel book books essay essays blog blogs article articles speech copywriting'),
-    name: 'Arena, creative writing', how: 'people vote between two texts', url: 'https://arena.ai/leaderboard/text/creative-writing' },
-  { words: set('contract contracts report reports docs documentation'), name: 'Arena, documents',
-    how: 'people vote between two answers about a document', url: 'https://arena.ai/leaderboard/document' },
-];
-
-// Words that name 3D models. Beside words for code or other work they only add a pointer to the 3D answer
-const THREE_D = set('3d blender cad freecad openscad cadquery solidworks onshape autocad');
-
-// "Code" in these phrases has nothing to do with programs
-const NOT_CODE = new RegExp('\\b(?:dress|zip|post|postal|area|country|promo|discount|coupon|voucher|gift|access|door|building|secret|cheat|dial|team'
-  + '|tax|penal|legal|civil|morse|qr|bar|medical|billing|diagnosis) cod(?:e|es|ing)\\b|\\bcodes? of (?:conduct|ethics|honou?r)\\b', 'g');
-
-const PHRASES = /\b(?:unit tests?|pull requests?|merge conflicts?|stack traces?|computer programs?|visual basic|fix(?:ing)? (?:\S+ ){0,2}bugs?)\b/g;
-
+const set = (lines) => new Set(lines.join(' ').split(/\s+/));
+const LISTS = Object.fromEntries(Object.entries(data.lists).map(([name, { words }]) => [name, set(words)]));
+const TOPICS = Object.entries(data.topics).map(([name, words]) => ({ name, words: set(words) }));
+// "Code" in phrases like "dress code" has nothing to do with programs
+const NOT_CODE = new RegExp(data.patterns.not_code, 'g');
+const PHRASES = new RegExp(data.patterns.phrases, 'g');
 // A limit in plain words is easy to miss, so it gets its own notice. PowerShell turns "$1" into nothing.
-const LIMIT = /\$\s*\d|\b\d+(?:\.\d+)?\s*(?:dollars?|usd|cents?)\b|\b(?:max|min)(?:imum)?[- ]?(?:cost|price|score)\b|\b(?:under|below|less than|at most|up to|no more than)\s*(?:$|\$|\d)/;
+const LIMIT = new RegExp(data.patterns.limit);
+const SMALL = new RegExp(data.patterns.small);
 
 const unique = (list) => [...new Set(list)];
 
-/** What the words say: { asked, kind, clear, because, limit, threeD, level, board }. `first` is the kind they started with, if any. */
+/** What the words say: { asked, kind, clear, because, limit, threeD, level, topic }. `first` is the kind they started with, if any. */
 function readWords(words, first = null) {
   // Control characters would let pasted text repaint the terminal
   const asked = words.join(' ').replace(/[\p{Cc}\p{Cf}]+/gu, ' ').replace(/\s+/g, ' ').trim();
@@ -96,35 +34,37 @@ function readWords(words, first = null) {
   const limit = LIMIT.test(text);
   const rest = text.replace(NOT_CODE, ' ');
   const tokens = (rest.match(/[\p{L}\p{N}][\p{L}\p{N}+#.]*/gu) || []).map((t) => t.replace(/\.+$/, ''));
-  const solid = tokens.filter((t) => THREE_D.has(t));
+  const solid = tokens.filter((t) => LISTS.three_d.has(t));
   const threeD = solid.length > 0;
-  if (first) return { asked, kind: first, clear: true, because: [first], limit, threeD, level: null, board: null };
+  if (first) return { asked, kind: first, clear: true, because: [first], limit, threeD, level: null, topic: null };
 
-  const code = [...(rest.match(PHRASES) || []), ...tokens.filter((t) => CODE.has(t))];
-  if (tokens.some((t) => BUILD.has(t))) code.push(...tokens.filter((t) => BUILT.has(t)));
-  if (tokens.some((t) => PARTS.has(t))) code.push(...tokens.filter((t) => TOOLS.has(t)));
-  const other = tokens.filter((t) => OTHER.has(t));
+  const code = [...(rest.match(PHRASES) || []), ...tokens.filter((t) => LISTS.code.has(t))];
+  if (tokens.some((t) => LISTS.build.has(t))) code.push(...tokens.filter((t) => LISTS.built.has(t)));
+  if (tokens.some((t) => LISTS.parts.has(t))) code.push(...tokens.filter((t) => LISTS.tools.has(t)));
+  const other = tokens.filter((t) => LISTS.other.has(t));
 
   if (threeD && !code.length && !other.length) return { asked, kind: '3d', clear: true, because: unique(solid), limit, threeD };
   if (code.length && !other.length) return { asked, kind: 'coding', clear: true, because: unique(code), limit, threeD };
   // Words for code too, or for 3D: it isn't clear which work this is, so nothing more is read into it
   const level = code.length || threeD ? null
-    : tokens.some((t) => DEMANDING.has(t)) ? 'demanding' : tokens.some((t) => EVERYDAY.has(t)) ? 'everyday' : null;
-  const board = BOARDS.find((b) => tokens.some((t) => b.words.has(t))) || null;
-  const media = tokens.filter((t) => MEDIA.has(t));
-  if (media.length && !code.length && !threeD && tokens.some((t) => MAKE.has(t)) && !tokens.some((t) => ABOUT.has(t))) {
+    : tokens.some((t) => LISTS.demanding.has(t)) ? 'demanding' : tokens.some((t) => LISTS.everyday.has(t)) ? 'everyday' : null;
+  const topic = (TOPICS.find(({ words: named }) => tokens.some((t) => named.has(t))) || { name: null }).name;
+  const media = tokens.filter((t) => LISTS.media.has(t));
+  if (media.length && !code.length && !threeD && tokens.some((t) => LISTS.make.has(t)) && !tokens.some((t) => LISTS.text_about.has(t))) {
     return { asked, kind: 'media', clear: true, because: unique(media), limit, threeD };
   }
   // "a 3d logo" and "a post about 3d printing" look alike here, so neither reading is called clear
-  if (other.length && !code.length && !threeD) return { asked, kind: 'general', clear: true, because: unique(other), limit, threeD, level, board };
-  return { asked, kind: 'general', clear: false, because: unique([...code, ...other]), limit, threeD, level, board };
+  if (other.length && !code.length && !threeD) return { asked, kind: 'general', clear: true, because: unique(other), limit, threeD, level, topic };
+  return { asked, kind: 'general', clear: false, because: unique([...code, ...other]), limit, threeD, level, topic };
 }
 
 /** The lines above the answer: how the words were read, which figures that means, and how to get the other answer. */
 function explain(read, opts) {
   const quoted = read.because.slice(0, 3).map((w) => `"${w}"`).join(', ');
   const out = [`You asked about: ${read.asked}`];
-  if (read.kind === '3d') {
+  if (read.kind === 'media') {
+    out.push(`Read as making images, video or sound, because of ${quoted}.`);
+  } else if (read.kind === '3d') {
     out.push(`Read as 3D work, because of ${quoted}.`,
       'Figures used: prices only. There are no 3D test results here, so no model is picked.',
       'If you are writing code, run: npx -y llm-pricing-mcp pick coding');
@@ -150,4 +90,4 @@ function explain(read, opts) {
   return out.join('\n');
 }
 
-module.exports = { readWords, explain };
+module.exports = { readWords, explain, SMALL };

@@ -32,6 +32,7 @@ Data changes are **not** breaking: models added, retired or withheld, prices cor
 
 - **v1.109.0, MCP tool `get_all_pricing`:** the default answer is now short, because the full one was too large for AI assistants to accept. `detail: "full"` returns the earlier answer with the same fields. `GET /pricing` is unchanged.
 - **v1.117.0, recommendations:** `recommend_model`, `POST /router/recommend`, its stream and the recommendation in `POST /v1/chat/completions` now put quality first, because ranking by quality per dollar let very small models win on price alone. The fields are the same; the model named can differ and cost more. `score` is still quality per dollar, so the first model may not have the highest one. Dispatch is unchanged.
+- **v1.120.0, one answer everywhere:** the same four surfaces now give the pick of the npm `pick` command. With words for coding, or `task_type` `code`, `code_refactor` or `agentic_coding`, the model comes from a published coding test and carries an effort level; for demanding work such as research it is the top quality score. The fields are the same, with `answer` and `pick` added; the model named can differ and cost more. In `recommend_model`, a task type worked out from the description no longer removes models; one you name still does. The text in `POST /v1/chat/completions` is now the short answer.
 
 ## Stable v1 surface
 
@@ -39,6 +40,7 @@ Data changes are **not** breaking: models added, retired or withheld, prices cor
 |---|---|---|
 | Info | `GET /`, `GET /models` | public |
 | Pricing | `GET /pricing` (`?provider=`), `GET /performance` (`?sort_by=`), `GET /use-cases` | public |
+| Pick | `GET /pick`, `POST /pick` | public, rate-limited |
 | Estimates | `POST /cost-estimate`, `POST /cost-estimate/batch` | public, rate-limited |
 | Health | `GET /health`, `/health/detailed`, `/health/ready`, `/health/live` | public |
 | Telemetry | `GET /telemetry` | public |

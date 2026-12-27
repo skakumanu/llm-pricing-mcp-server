@@ -1,6 +1,6 @@
 # Architecture — LLM Pricing MCP Server
 
-**Version**: v1.119.0 | **Last updated**: 2026-12-27
+**Version**: v1.120.0 | **Last updated**: 2026-12-27
 
 Canonical internals reference. Release history lives in `static/whats-new/`, not here.
 
@@ -76,8 +76,10 @@ src/
     price_oracle.py         reference registry: gap-fill, drift + retirement withholding (24h TTL + snapshot)
     data_quality.py         accuracy summary for /data-quality + get_data_quality
     cost_calculator.py      compute_token_cost(), shared by REST and MCP cost paths
-    router.py               routing engine; rank_models() puts quality first: the cheapest within 10% of the top score, by the
-                            rule of the npm `pick` command (v1.117.0). rank_by_value() keeps quality per dollar for dispatch,
+    pick.py                 which model and effort level to start with: the one rule behind npm `pick`, `/pick`, recommend_model,
+                            the router, the `/v1/chat/completions` recommendation and the website chat (v1.120.0)
+    pick_words.py           reads plain words as a kind of work, from pick_words.json; npm ships a copy as bin/words.json
+    router.py               routing engine; filters and preferences around pick.py (v1.117.0, v1.120.0). rank_by_value() keeps quality per dollar for dispatch,
                             whose calls customers pay for. hard_filter_reason() is shared;
                             restricts to the caller's client menu before ranking (v1.85.0)
     client_models.py        curated, dated table of AI coding clients and the models each can run; resolve_client(),
@@ -215,10 +217,15 @@ Checked in this order:
 - Withholds a model once its registry deprecation date passes (`retired_on`).
 - `get_data_quality` splits `confirmed_models` into `provider_confirmed` + `registry_sourced`; registry prices are never counted as provider-confirmed.
 
+### One answer everywhere (v1.120.0)
+- `pick.answer(models, reading)` is the only place that chooses. Coding uses `data/task_costs.json` by effort level; other work uses price and quality score and says that no test covers it.
+- The website chat answers a plain "which model for ..." question from it with no language model call (`agent/pick_answer.py`). Anything more goes to the language model, which starts with the same answer; if it names another model, the shared answer is added.
+- `tests/test_pick_same_everywhere.py` asks every surface the same questions and compares model, effort level and text.
+
 ### MCP transports
 - **STDIO** (`mcp/server.py`) and **HTTP** (`POST /mcp`): JSON-RPC 2.0, protocol `2024-11-05`, 32 tools.
 - **Short list (v1.108.0):** `POST /mcp?tools=short` (or `LLM_PRICING_TOOLS=short` on STDIO) lists only `SHORT_LIST_TOOLS` (`mcp/tools/tool_manager.py`) and adds `instructions` to `initialize`. It is a display setting, not access control: `tools/call` is unchanged. Without it every tool is listed, so existing setups see no difference; the setup pages hand new users the short address.
-- **npx bridge** (`npm/llm-pricing-mcp`): forwards stdin lines to `POST /mcp`; optional `LLM_PRICING_API_KEY` → `x-api-key`. No tool logic of its own. `llm-pricing-mcp pick` (`bin/pick.js`, npm 1.2.0) answers in the terminal instead: it reads the public `GET /performance` without a key and compares there. Plain words after `pick` are read locally (`bin/words.js`, npm 1.3.0) and never sent. `pick 3d` (npm 1.4.0) links to public 3D boards and lists prices; it copies no board result and picks no model. `pick small` (npm 1.6.0) compares the models whose recorded `size` is small. Other work starts with quality or cost by a stated rule of thumb. `llm-pricing-mcp ask` (`bin/ask.js`, npm 1.5.0) sends the question to `POST /agent/chat`, without the service key, and says so first. `llm-pricing-mcp auto-pick` (`bin/auto-pick.js`, npm 1.7.0) writes helper files for Claude Code (`~/.claude/agents`) and Cursor (`~/.cursor/agents`) and a VS Code model router (`~/.agents/model-routers`), with models chosen by the rule in `bin/pick.js` among Claude models. It asks first, signs each file with a check, and touches only files of its own that nobody edited.
+- **npx bridge** (`npm/llm-pricing-mcp`): forwards stdin lines to `POST /mcp`; optional `LLM_PRICING_API_KEY` → `x-api-key`. No tool logic of its own. `llm-pricing-mcp pick` (`bin/pick.js`, npm 1.2.0) answers in the terminal instead: it reads the words after `pick` locally (`bin/words.js`, npm 1.3.0), never sends them, and prints the answer of the public `GET /pick` for that kind of work, without a key (npm 1.8.0; earlier versions compare `GET /performance` themselves and keep working). `pick 3d` (npm 1.4.0) links to public 3D boards and lists prices; it copies no board result and picks no model. `pick small` (npm 1.6.0) compares the models whose recorded `size` is small. Other work starts with quality or cost by a stated rule of thumb. `llm-pricing-mcp ask` (`bin/ask.js`, npm 1.5.0) sends the question to `POST /agent/chat`, without the service key, and says so first. `llm-pricing-mcp auto-pick` (`bin/auto-pick.js`, npm 1.7.0) writes helper files for Claude Code (`~/.claude/agents`) and Cursor (`~/.cursor/agents`) and a VS Code model router (`~/.agents/model-routers`), with models from `GET /pick` among the newest Claude models. It asks first, signs each file with a check, and touches only files of its own that nobody edited.
 - **Client inference (v1.85.0):** hosted `initialize` returns an `Mcp-Session-Id` header and remembers only `clientInfo.name` (in-memory, bounded, 24 h TTL, lost on restart; an unknown or missing session is never rejected). A `tools/call` that echoes it lets `recommend_model` / `optimize_workload` / `compare_costs` infer the client when `client` is omitted; STDIO keeps the name for the process. Precedence: explicit `client` > `ide_context` > handshake > none.
 - `ToolManager.execute_tool(name, args, caller)`; only HTTP `/mcp` resolves a caller, and only for non-PUBLIC tools. The resolved customer caller carries the *effective* tier.
 
@@ -362,7 +369,7 @@ Pages: `/` (landing), `/chat` (Pricing | Support toggle; the optional service ke
 | `--radius` | `10px` |
 
 - Font `'Segoe UI', system-ui, sans-serif`, 14px; sticky `.main-nav` (52px), hamburger at 760px. Admin page is the reference.
-- **Homepage** (v1.118.0): one question, one answer. It runs the npm command's own `words.js` and `pick.js` in the visitor's browser over `GET /performance`, so it answers as `npx -y llm-pricing-mcp pick` does and the words typed are never sent. `scripts/sync_pick.py` copies both files in; never edit the copy. The chart is drawn from the same answer: cost of one attempt against score for the picked model and the next two best (coding), or price against quality (other work).
+- **Homepage** (v1.118.0): one question, one answer. It runs the npm command's own `words.js` and `pick.js` in the visitor's browser, which reads the words there and asks `GET /pick` with only the kind of work, so it answers as `npx -y llm-pricing-mcp pick` does and the words typed are never sent. `scripts/sync_pick.py` copies them in, with the word lists; never edit the copy. The chart is drawn from the same answer: cost of one attempt against score for the picked model and the next two best (coding), or price against quality (other work).
 - **Nav**: five links (Compare, Chat, Assistants, API, Sign in); the other pages are linked from the homepage's footer. Canonical in `scripts/sync_nav.py`; run it to stamp every page, never hand-edit (`tests/test_nav_consistency.py`).
 - **Model search on `/compare`**: each slot is a text box with a list (ARIA combobox pattern, no library); `findModels()` matches every typed word against the model and provider names.
 - **Table on `/compare`** (v1.118.0): one column a model with price, quality, one coding task and context window; each choice updates it at once, and the rest is under "More about these models". Figures are looked up by provider and model name (`modelKey()`), because hosts share names. The quality score comes from `/performance` with its source and licence; a model without one says so. The page opens with the makers' own listings in `DEFAULT_MODELS`, which need a quality score and effort costs.
@@ -402,6 +409,7 @@ Auth: **None** = public · **Rate-limited** = anonymous, per-IP limit + body cap
 | GET | `/locale`, `/currency/rates` | None | Resolved locale; vendored rate table |
 | GET | `/use-cases`, `/performance`, `/telemetry`, `/cache-stats`, `/rate-limits/tiers` | None | Public stats and recommendations |
 | POST | `/cost-estimate`, `/cost-estimate/batch` | Rate-limited | Single / multi-model cost (1–50 models); `provider_options` lists every provider that sells a model, cheapest first |
+| GET, POST | `/pick` | None (IP-throttled) | Plain words (`task`) to one model and effort level: `answer`, `pick`, the steps up, the npm text; optional `max_cost`, `min_score`, `client`, `newest` (v1.120.0) |
 | POST | `/router/recommend`, `/router/recommend/stream`, `/router/feedback` | Service key | Routing recommendation (SSE variant), feedback; optional `client` restricts candidates before ranking; `include_restricted` adds models open only to approved organizations |
 | GET | `/telemetry/savings`, `/telemetry/ide-savings` | Service key | Per-org savings |
 | POST/GET | `/usage`, `/usage/batch`, `/usage/summary`, `/usage/session/{id}` | Service key | Record and analyse actual usage, with cost per finished task; a customer key reads only its own org |

@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Keep the homepage's answer the same as `npx -y llm-pricing-mcp pick`.
 
-The homepage runs the npm command's own code in the visitor's browser. This script copies
-npm/llm-pricing-mcp/bin/words.js and pick.js, unchanged, into static/landing/index.html
-between the two markers. tests/test_landing_ui.py fails when the copy is out of step.
+The homepage runs the npm command's own code in the visitor's browser: the words are read there and
+the server's GET /pick only gets the kind of work they name. This script copies words.json, words.js
+and pick.js from npm/llm-pricing-mcp/bin, unchanged, into static/landing/index.html between the two
+markers. tests/test_landing_ui.py fails when the copy is out of step.
 
     python scripts/sync_pick.py            # rewrite the homepage
     python scripts/sync_pick.py --check    # exit 1 if it is out of step
@@ -21,11 +22,12 @@ END = "/* end of pick */\n"
 
 
 def block() -> str:
-    """Both files as functions, so that `module`, `require` and `fetch` can be given to them."""
-    words, pick = ((BIN / name).read_text(encoding="utf-8") for name in ("words.js", "pick.js"))
-    if "</script" in (words + pick).lower() or "<!--" in words + pick:
+    """The code as functions, so that `module`, `require` and `fetch` can be given to it."""
+    lists, words, pick = ((BIN / name).read_text(encoding="utf-8") for name in ("words.json", "words.js", "pick.js"))
+    if "</script" in (lists + words + pick).lower() or "<!--" in lists + words + pick:
         raise ValueError("this code can't sit inside a <script> element")
-    return f"{START}function pickWords(module) {{\n{words}}}\nfunction pickCommand(module, require, fetch) {{\n{pick}}}\n{END}"
+    return (f"{START}var pickLists = {lists.rstrip()};\nfunction pickWords(module, require) {{\n{words}}}\n"
+            f"function pickCommand(module, require, fetch) {{\n{pick}}}\n{END}")
 
 
 def render(html: str) -> str:

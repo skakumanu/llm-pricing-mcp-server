@@ -1,6 +1,6 @@
 """Pydantic models for pricing data validation."""
 from pydantic import BaseModel, Field, ConfigDict, computed_field, model_validator
-from typing import Literal, Optional, List
+from typing import Any, Dict, Literal, Optional, List
 from datetime import date, datetime, UTC
 
 from src.services.cost_calculator import MAX_COMPARE_MODELS
@@ -948,9 +948,58 @@ class BudgetAlertListResponse(BaseModel):
     total: int = Field(..., description="Number of registered budget alerts")
 
 
+class PickChoice(BaseModel):
+    """The model to start with (v1.120.0)."""
+
+    model: str
+    provider: str
+    effort: Optional[str] = Field(None, exclude_if=_omit_none, description="Coding only: the effort level the test measured")
+    input: Optional[float] = Field(None, exclude_if=_omit_none, description="USD per 1M input tokens")
+    output: Optional[float] = Field(None, exclude_if=_omit_none, description="USD per 1M output tokens")
+    billions: Optional[float] = Field(None, exclude_if=_omit_none, description="Billions of parameters, small models only")
+    cost: float = Field(..., description="In the unit that cost_unit names")
+    cost_unit: str = Field(..., description="'USD for one attempt' for coding, else USD per 1M tokens")
+    score: float = Field(..., description="Out of 100: the test score for coding, else the general quality score")
+    reason: str = Field(..., description="The rule that chose it")
+
+
+class PickRequest(BaseModel):
+    """Request body for POST /pick. Nothing here is stored."""
+
+    task: str = Field("", max_length=10_000, description="What you want to do, in plain words, e.g. 'fix a python bug'")
+    max_cost: Optional[float] = Field(
+        None, ge=0, description="Coding: most to pay for one attempt, in USD. Other work: highest average USD per 1M tokens")
+    min_score: Optional[float] = Field(
+        None, ge=0, description="Lowest score to accept. Coding: test score. Other work: general quality score")
+    client: Optional[str] = Field(
+        None, max_length=100, description="Only compare models that this coding tool can run, e.g. 'claude_code' or 'cursor'")
+
+
+class PickResponse(BaseModel):
+    """Which model and effort level to start with, the same answer as the npm pick command (v1.120.0)."""
+
+    asked: Optional[str] = Field(None, description="The words as they were read")
+    read_as: str = Field(..., description="'coding', 'general', 'small', '3d', 'media' or 'unclear'")
+    because: List[str] = Field(default_factory=list, description="The words that decided it")
+    answer: str = Field(..., description="The answer in a few plain sentences")
+    pick: Optional[PickChoice] = Field(None, description="The model to start with, or null when nothing can be picked")
+    strongest: Optional[Dict[str, Any]] = Field(
+        None, description="The highest score, given beside the pick when nothing says how demanding the work is")
+    results: List[Dict[str, Any]] = Field(
+        default_factory=list, description="Every step where paying more helps, with the source. One entry per test")
+    text: str = Field(..., description="The full answer as the npm command prints it")
+
+
 class RouterRequest(BaseModel):
     """Request body for POST /router/recommend."""
 
+    description: Optional[str] = Field(
+        None, max_length=10_000,
+        description=(
+            "What you want to do, in plain words, e.g. 'fix a python bug' or 'write a sales email' (v1.120.0). "
+            "The pick is then the same as from GET /pick and the npm pick command"
+        ),
+    )
     max_cost_per_1m_tokens: Optional[float] = Field(
         None, description="Maximum acceptable average cost per 1M tokens (USD)"
     )
@@ -1045,6 +1094,14 @@ class RouterResponse(BaseModel):
     reason: str = Field(..., description="Human-readable explanation of the recommendation")
     alternatives: List[PricingMetrics] = Field(
         default_factory=list, description="Up to 3 alternative models"
+    )
+    answer: Optional[str] = Field(
+        None, exclude_if=_omit_none,
+        description="The answer in a few plain sentences, the same as from GET /pick (v1.120.0)",
+    )
+    pick: Optional[PickChoice] = Field(
+        None, exclude_if=_omit_none,
+        description="The model to start with, its cost and, for coding, its effort level. Absent when nothing can be picked",
     )
     routing_id: str = Field(..., description="Unique routing decision ID (UUID4) for feedback")
     timestamp: datetime = Field(default_factory=lambda: datetime.now(UTC))

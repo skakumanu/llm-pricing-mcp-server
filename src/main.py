@@ -40,7 +40,7 @@ from src.models.pricing import (  # noqa: E402
     PricingAlertRequest, PricingAlertRecord, PricingAlertListResponse,
     PricingAlertRegistration, PricingAlertTokenRequest, PricingAlertSelfDeleteResponse,
     ConversationSummary, ConversationListResponse, StoredChatsRequest, StoredChatsResponse,
-    RouterRequest, RouterResponse, RouterFeedbackRequest, RouterFeedbackResponse,
+    PickRequest, PickResponse, RouterRequest, RouterResponse, RouterFeedbackRequest, RouterFeedbackResponse,
     SavingsResponse, SavingsRecord,
     IDEBreakdownResponse, IDEBreakdownRecord,
     UsageEventRequest, UsageEventResponse, UsageBatchRequest, UsageBatchResponse,
@@ -58,6 +58,9 @@ from src.services.pricing_alerts import (  # noqa: E402
     ALERT_TOKEN_REFUSAL_MESSAGE, get_pricing_alert_service, init_pricing_alert_service,
 )
 from src.services.router import init_router, get_router  # noqa: E402
+from src.services import pick as _pick  # noqa: E402
+from src.services.model_names import newest_of  # noqa: E402
+from src.services.pick_words import Reading, read_words  # noqa: E402
 from src.services.recommendation_cache import RecommendationCache, get_cache_stats  # noqa: E402
 from src.services.log_privacy import caller_tag, configure_log_privacy  # noqa: E402
 from src.services.secret_text import redact_for_storage  # noqa: E402
@@ -238,6 +241,10 @@ _openapi_tags = [
             "from a closed catalogue, every figure traced to a provenance manifest, stored as artefacts that "
             "wait for the owner's publish approval. Every route needs the operator key."
         ),
+    },
+    {
+        "name": "Pick",
+        "description": "Which model and effort level to start with, from plain words. No key needed.",
     },
     {
         "name": "OpenAI Proxy",
@@ -451,6 +458,8 @@ async def _body_too_large(request: Request) -> Optional[JSONResponse]:
 _anonymous_rate_limited_paths = {
     "/agent/chat",
     "/agent/chat/stream",
+    # v1.120.0: which model to start with. Free to answer, but worked out from the whole catalogue each time
+    "/pick",
     # v1.78.1: public, but each call can mint a service key and the 200-vs-409
     # reply says whether an email is registered, so it goes through the limiter
     # and body cap instead of the full bypass.
@@ -2338,6 +2347,78 @@ async def get_use_cases(
     )
 
 
+async def _pick_response(
+    reading: Reading, max_cost: Optional[float], min_score: Optional[float], client: Optional[str] = None,
+    newest: Optional[str] = None,
+) -> PickResponse:
+    from src.services.client_models import is_runnable, recognised_client_ids, resolve_client
+    entry = resolve_client(client) if client else None
+    if client and entry is None:
+        raise HTTPException(status_code=422, detail=f"Unknown client. Recognised: {', '.join(recognised_client_ids())}.")
+    aggregator = await get_pricing_aggregator()
+    models, _ = await aggregator.get_all_pricing_async()
+    models = await enrich_models(models)
+    if entry is not None:
+        models = [m for m in models if is_runnable(entry, m)]
+    if newest:
+        models = newest_of(models, newest.split(","))
+    found = _pick.answer(models, reading, max_cost=max_cost, min_score=min_score, narrowed=bool(entry or newest))
+    if found is None:
+        raise HTTPException(status_code=503, detail=_pick.no_figures(reading.kind))
+    get_telemetry_service().track_feature_usage("pick")
+    return PickResponse(
+        asked=reading.asked, read_as=reading.kind, because=list(reading.because), answer=found.answer,
+        pick=found.pick_dict(), strongest=found.strongest.as_dict() if found.strongest else None,
+        results=found.results, text=found.text,
+    )
+
+
+@app.get("/pick", response_model=PickResponse, tags=["Pick"])
+async def get_pick(
+    task: Optional[str] = Query(
+        None, max_length=2_000, description="What you want to do, in plain words, e.g. 'fix a python bug'. Empty means coding"),
+    kind: Optional[Literal["coding", "general", "small", "3d", "media", "unclear"]] = Query(
+        None, description="Instead of task: the kind of work, when you have read the words yourself"),
+    level: Optional[Literal["demanding", "everyday"]] = Query(
+        None, description="With kind: how costly a wrong answer is. 'demanding' starts with the top score"),
+    topic: Optional[Literal["research", "writing", "documents"]] = Query(
+        None, description="With kind=general: adds a link to a public board for this work"),
+    max_cost: Optional[float] = Query(
+        None, ge=0, description="Coding: most to pay for one attempt, in USD. Other work: highest average USD per 1M tokens"),
+    min_score: Optional[float] = Query(
+        None, ge=0, description="Lowest score to accept. Coding: test score. Other work: general quality score"),
+    client: Optional[str] = Query(
+        None, max_length=100, description="Only compare models that this coding tool can run, e.g. 'claude_code' or 'cursor'"),
+    newest: Optional[str] = Query(
+        None, max_length=300, description="Only compare the newest model of these families, e.g. 'claude-haiku,claude-opus'"),
+):
+    """
+    Which model and effort level should I start with? No key needed.
+
+    The same answer as `npx -y llm-pricing-mcp pick`, the `recommend_model` tool and the website chat.
+
+        curl "https://llm-pricing-api.fly.dev/pick?task=fix+a+python+bug"
+
+    `answer` is a few plain sentences. `pick` holds the same model as figures. For coding the figures are the
+    cost and score of one attempt in a published test. For other work no test here covers it, so they are
+    price and a general quality score, without an effort level, and the answer says so.
+    """
+    reading = read_words(task or "") if kind is None else _pick.reading_for(kind, level, topic)
+    return await _pick_response(reading, max_cost, min_score, client, newest)
+
+
+@app.post("/pick", response_model=PickResponse, tags=["Pick"])
+async def post_pick(req: PickRequest):
+    """
+    The same as `GET /pick`, with your words in the request body instead of the address.
+
+        curl https://llm-pricing-api.fly.dev/pick -H "content-type: application/json" -d '{"task": "write a sales email"}'
+
+    Use this when the words are private: addresses can end up in logs along the way. Nothing is stored here.
+    """
+    return await _pick_response(read_words(req.task), req.max_cost, req.min_score, req.client)
+
+
 # ~5 minute in-memory cache for POST /router/recommend decisions. Deliberately
 # a separate instance from recommend_model's cache (mcp/tools/recommend_model.py)
 # so a hit on one endpoint never leaks into the other. POST /router/recommend/stream
@@ -2436,6 +2517,8 @@ def _router_constraints_from_request(req: RouterRequest, client_entry, client_ra
     from src.services.router import RouterConstraints
     kwargs = {name: getattr(req, name) for name in _ROUTER_CONSTRAINT_FIELDS}
     kwargs["client"] = client_entry.id if client_entry else client_raw
+    if req.description and req.description.strip():
+        kwargs["work"] = read_words(req.description).without_words()
     return RouterConstraints(**kwargs)
 
 
@@ -2455,6 +2538,10 @@ async def router_recommend(
     within 10% of the top quality score. With `max_cost_per_1m_tokens` it is the
     highest score at that price or less; with `min_quality_score`, the cheapest
     that scores that much. Returns the best match and up to 3 alternatives.
+
+    Say what the work is with `description`, in plain words, to get the same `answer` and
+    `pick` as from `GET /pick`: for coding, or with `task_type` "code", "code_refactor" or
+    "agentic_coding", the pick comes from a published coding test and names an effort level.
 
     Identical (normalized-equivalent) requests made within ~5 minutes of each
     other are served from an in-memory cache instead of being recomputed;
@@ -2527,6 +2614,8 @@ async def router_recommend(
         score=result.score,
         reason=result.reason,
         alternatives=alternatives,
+        answer=result.answer,
+        pick=result.pick.pick_dict() if result.pick else None,
         routing_id=routing_id,
         cached=result.cached,
         currency_conversion=build_conversion(locale),
@@ -2997,6 +3086,7 @@ async def router_recommend_stream(req: RouterRequest, request: Request):
             best_score = stream_router._score_model(best, constraints)
             avg_cost_1m = (best.cost_per_input_token + best.cost_per_output_token) / 2 * 1_000_000
             alternatives = candidates[1:4]
+            picked = stream_router.pick(models, constraints)
 
             stream_routing_id = str(uuid.uuid4())
             yield _event("recommendation", {
@@ -3005,10 +3095,11 @@ async def router_recommend_stream(req: RouterRequest, request: Request):
                 "score": round(best_score, 4),
                 "reason": (
                     f"{best.model_name} ({best.provider}); "
-                    f"{pick_rule(best, constraints)}; "
+                    f"{pick_rule(best, constraints, picked)}; "
                     f"quality_value_score={best_score:.2f}; "
                     f"cost=${avg_cost_1m:.2f}/1M tokens"
                 ),
+                **({"answer": picked.answer, "pick": picked.pick_dict()} if picked else {}),
             })
             yield _event("alternatives", {
                 "models": [
@@ -4817,26 +4908,25 @@ class _ProxyRequest(ChatCompletionsRequest):
 _infer_task_from_messages = _dispatch_entry.infer_task_from_messages
 
 
+def _last_user_text(messages: List[dict]) -> str:
+    """What the caller asked last, from a plain message or one made of parts."""
+    for message in reversed(messages):
+        if message.get("role") == "user":
+            content = message.get("content")
+            if isinstance(content, list):
+                content = " ".join(p["text"] for p in content if isinstance(p, dict) and isinstance(p.get("text"), str))
+            return content if isinstance(content, str) else ""
+    return ""
+
+
 def _format_routing_recommendation(requested_model: str, result) -> str:
-    """Build a human-readable routing recommendation text."""
+    """The recommendation as text: the same answer as GET /pick (v1.120.0)."""
     if result is None:
         return (
             f"No model found matching your constraints for '{requested_model}'. "
             "Try relaxing cost or quality filters."
         )
-    rec = result.recommended
-    avg_cost = (rec.cost_per_input_token + rec.cost_per_output_token) / 2 * 1_000_000
-    lines = [
-        f"Routing recommendation for '{requested_model}':",
-        f"  Recommended model: {rec.model_name} ({rec.provider})",
-        f"  Quality score: {rec.quality_score if rec.quality_score is not None else 'N/A'}/100",
-        f"  Avg cost: ${avg_cost:.4f} / 1M tokens",
-        f"  Reason: {result.reason}",
-    ]
-    if result.alternatives:
-        alt_names = ", ".join(a.model_name for a in result.alternatives)
-        lines.append(f"  Alternatives: {alt_names}")
-    return "\n".join(lines)
+    return result.answer
 
 
 def _dispatch_service_key(request: Request) -> Optional[str]:
@@ -5004,7 +5094,8 @@ async def openai_proxy(req: _ProxyRequest, request: Request):
     import uuid
     from src.services.router import RouterConstraints
     task_type = _infer_task_from_messages(req.messages)
-    constraints = RouterConstraints(task_type=task_type)
+    asked = _last_user_text(req.messages)
+    constraints = RouterConstraints(work=read_words(asked).without_words()) if asked.strip() else RouterConstraints(task_type=task_type)
     try:
         router = get_router()
         result = await router.get_optimal_model(constraints)
@@ -5032,6 +5123,7 @@ async def openai_proxy(req: _ProxyRequest, request: Request):
             "recommended_model": recommended_model,
             "actual_forwarding": False,
             "task_type_inferred": task_type,
+            "pick": result.pick.pick_dict() if result and result.pick else None,
         },
     }
 
