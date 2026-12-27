@@ -153,8 +153,32 @@
   </div>
 
   <!-- v1.90.4 -->
-  <!-- v1.118.0 -->
+  <!-- v1.119.0 -->
   <div class="release latest">
+    <div class="release-dot"></div>
+    <div class="release-header">
+      <span class="version-badge">v1.119.0</span>
+      <span class="release-date">Dec 27, 2026</span>
+      <span class="release-tag tag-feature">Feature</span>
+    </div>
+    <div class="release-body">
+      <div class="release-title">Let your coding tool pick the model</div>
+      <div class="section-label">Added</div>
+      <ul class="change-list">
+        <li><code>npx -y llm-pricing-mcp auto-pick</code> sets up Claude Code, GitHub Copilot in VS Code and Cursor to choose a model for each piece of work (npm package 1.7.0). Small jobs, ordinary coding and hard problems each get their own model, from the same figures and rule as <code>pick</code></li>
+        <li>It shows its plan and asks before it writes. It leaves your own files alone, and <code>--undo</code> removes what it wrote</li>
+      </ul>
+      <div class="section-label">Good to know</div>
+      <ul class="change-list">
+        <li>In Claude Code and Cursor, helpers run on the chosen models and your main chat keeps its own. In VS Code, the choice applies to the chat, through a preview feature that you turn on</li>
+        <li>It compares Claude models only, because all three tools offer them. When another maker's model would win, it says so</li>
+        <li>We tested it with Claude Code. The VS Code and Cursor files follow the makers' guides and have not been tried in those apps yet</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- v1.118.0 -->
+  <div class="release">
     <div class="release-dot"></div>
     <div class="release-header">
       <span class="version-badge">v1.118.0</span>

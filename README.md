@@ -61,6 +61,14 @@ npx -y llm-pricing-mcp ask "which model should I use for deep research, and why?
 
 `ask` sends your question to the server, where an AI model answers it from the same prices and scores, so check what matters. Questions and answers are stored for up to 90 days, and there is a daily limit. It needs no key.
 
+To let Claude Code, GitHub Copilot in VS Code and Cursor pick a model for each piece of work:
+
+```bash
+npx -y llm-pricing-mcp auto-pick
+```
+
+`auto-pick` writes small setup files from the same figures (from npm 1.7.0). It shows its plan, asks before it writes, and `--undo` removes them. [What each tool does with them](npm/llm-pricing-mcp/README.md#let-your-coding-tool-pick-the-model).
+
 The same figures are on the API, also without a key:
 
 ```bash
@@ -343,7 +351,7 @@ Full list: `src/config/settings.py`. Production settings: [docs/DEPLOYMENT.md](d
 pytest tests/ -q
 ```
 
-- 4975 passing tests, CI/CD on every PR (test → lint → bandit → OSV → gitleaks → deploy); CodeQL and Dependabot run as additional scanners
+- 4988 passing tests, CI/CD on every PR (test → lint → bandit → OSV → gitleaks → deploy); CodeQL and Dependabot run as additional scanners
 - Git Flow: `feature/*` → `develop` → `master`. See [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md).
 - Internals, services, data stores and CI: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 - Deploys to Fly.io from `master` when all CI gates pass: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
