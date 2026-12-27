@@ -225,6 +225,12 @@
     <div class="ref-inner">
 
       <div class="endpoint-group">
+        <h3>Which model should I start with?</h3>
+        <div class="endpoint-row"><span class="method GET">GET</span><span class="ep-path">/pick</span><span class="ep-desc">One answer in plain words, the same as <code>npx -y llm-pricing-mcp pick</code>. Try <code>/pick?task=fix+a+python+bug</code>. Optional limits: <code>max_cost</code> (coding: US dollars for one attempt; other work: average price per million tokens) and <code>min_score</code></span><span class="ep-auth">None</span></div>
+        <div class="endpoint-row"><span class="method POST">POST</span><span class="ep-path">/pick</span><span class="ep-desc">The same, with the words in the body instead of the address: <code>{"task": "write a sales email"}</code></span><span class="ep-auth">None</span></div>
+      </div>
+
+      <div class="endpoint-group">
         <h3>Pricing</h3>
         <div class="endpoint-row"><span class="method GET">GET</span><span class="ep-path">/pricing</span><span class="ep-desc">All model pricing, optional <code>?provider=</code> filter; <code>?max_size_billion=15</code> keeps small models with a recorded <code>size</code>; <code>?currency=</code> / <code>?country=</code> add <code>local_prices</code>; <code>price_page_url</code> links a price to the provider's own page when it was read there</span></div>
         <div class="endpoint-row"><span class="method GET">GET</span><span class="ep-path">/models</span><span class="ep-desc">List all available model names</span></div>

@@ -1,4 +1,5 @@
 """MCP Tool: Recommend a model from a free-text use-case description."""
+from dataclasses import replace
 from typing import Any, Dict, Optional
 
 from mcp.tools._client import (
@@ -10,6 +11,7 @@ from mcp.tools._client import (
 from mcp.tools._locale import resolve_tool_locale
 from src.services.currency import LocaleContext, conversion_metadata, local_prices_for
 from src.services.model_sizes import parse_max_size
+from src.services.pick_words import Reading, read_words
 from src.services.pricing_aggregator import PricingAggregatorService
 from src.services.quality_tradeoff_caveat import build_quality_tradeoff_caveat
 from src.services.recommendation_cache import RecommendationCache
@@ -55,6 +57,16 @@ def _to_router_task_type(task_type: str) -> str:
     return _TASK_TYPE_TO_ROUTER_TASK_TYPE.get(task_type, task_type)
 
 
+def _reading_for(description: str, task_type: Optional[str]) -> Reading:
+    """What the work is: the words, unless the caller also named a task type that says otherwise (v1.120.0)."""
+    reading = read_words(description)
+    if task_type == "code_generation":
+        return replace(reading, kind="coding", level=None, topic=None)
+    if task_type is not None and reading.kind == "coding":
+        return replace(reading, kind="general")
+    return reading
+
+
 def _model_summary(m, locale: Optional[LocaleContext] = None) -> Dict[str, Any]:
     """Build a compact JSON-friendly summary of a PricingMetrics model.
 
@@ -88,12 +100,12 @@ def _model_summary(m, locale: Optional[LocaleContext] = None) -> Dict[str, Any]:
 
 
 class RecommendModelTool:
-    """Classify a free-text use case and recommend the optimal model for it.
+    """Say which model, and for coding which effort level, to start with for plain words.
 
-    Wraps the existing routing engine (ModelRouter.get_optimal_model, already
-    live via REST at /router/recommend) with a free-text entry point so a
-    caller doesn't need to already know the routing engine's task_type
-    vocabulary. Read-only: no feedback submission.
+    ``answer`` and ``pick`` are the same as from GET /pick and the npm ``pick`` command
+    (v1.120.0): all of them use ``src/services/pick.py``. The words decide the kind of work.
+    Only a ``task_type`` the caller names filters models by their described use cases.
+    Read-only: no feedback submission.
     """
 
     def __init__(self, aggregator: Optional[PricingAggregatorService] = None):
@@ -153,13 +165,15 @@ class RecommendModelTool:
             if monthly_budget_usd is not None:
                 monthly_budget_usd = float(monthly_budget_usd)
 
+            reading = _reading_for(description, task_type_arg)
             constraints = RouterConstraints(
+                work=reading.without_words(),
                 max_cost_per_1m_tokens=max_cost_per_1m_tokens,
                 min_quality_score=min_quality_score,
                 min_context_window=min_context_window,
                 max_size_billion=max_size_billion,
                 preferred_provider=arguments.get("preferred_provider"),
-                task_type=_to_router_task_type(task_type),
+                task_type=_to_router_task_type(task_type_arg) if task_type_arg else None,
                 prefer_low_latency=bool(arguments.get("prefer_low_latency", False)),
                 exclude_reasoning_models=bool(arguments.get("exclude_reasoning_models", False)),
                 include_restricted=bool(arguments.get("include_restricted", False)),
@@ -232,6 +246,9 @@ class RecommendModelTool:
 
             response = {
                 "success": True,
+                "answer": result.answer,
+                "pick": result.pick.pick_dict() if result.pick else None,
+                "read_as": reading.kind,
                 "description": description,
                 "task_type": task_type,
                 "task_type_inferred": inferred,

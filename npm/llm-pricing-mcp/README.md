@@ -34,7 +34,8 @@ npx -y llm-pricing-mcp pick for 3d
 
 - Coding costs and scores come from one published test, which the answer names and links. They cover the models in that test, not every model or every kind of work.
 - Without a limit, `pick` takes the cheapest option within 10% of the top score. For work where a wrong answer is costly it takes the top score instead. That is a rule of thumb, not a test, and the answer says so.
-- `pick` reads only public prices and scores, and sends nothing about you or your code. The words you type are read on your computer and never sent.
+- `pick` sends nothing about you or your code. The words you type are read on your computer and never sent: the server only gets the kind of work they name, such as "coding", and your limits (from 1.8.0).
+- The API, the assistant tools and the website chat give the same answer for the same words.
 
 ## Ask a question
 

@@ -17,7 +17,8 @@ from mcp.tools.tool_manager import ToolManager  # noqa: E402
 from tests.support_helpers import FakeBackend, run, say  # noqa: E402
 
 PICK = "I recommend GPT-6.2 Sol."
-RESEARCH = "Which model should I use for deep research, and why?"
+# The word "price" keeps it with the AI model: a plain question gets the shared answer (test_pick_same_everywhere.py)
+RESEARCH = "Which model should I use for deep research, and at what price?"
 RECOMMENDED = [{"tool": "recommend_model"}]
 
 
@@ -84,4 +85,4 @@ def test_every_way_of_asking_adds_it(agent):
 
 
 def test_a_coding_answer_is_left_alone(agent):
-    assert run(agent.chat("best model for python?")).reply == PICK
+    assert run(agent.chat("best model for python, and its price?")).reply == PICK

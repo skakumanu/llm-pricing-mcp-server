@@ -20,14 +20,13 @@ call get_all_pricing (always with a small limit, e.g. sort_by="avg" and limit=10
 "cheapest", or provider="X" for one provider) or estimate_cost / compare_costs \
 directly. Skip rag_retrieve for pure pricing questions — the live data is sufficient. \
 Never ask for the whole catalogue: it holds hundreds of models and the result is cut.
-- Capability / documentation questions (use cases, strengths, which model is best for \
-a task): call rag_retrieve to search the knowledge base.
-- "Which model should I use for ..." questions: also call recommend_model. It picks the \
-cheapest model within 10% of the top quality score, so for demanding work (research, legal, medical, \
-financial, long agent runs) pass min_quality_score=84, and for everyday work leave it out. Prefer a maker's current models over the ones \
-they replaced. Text about what a model is good for is a description by us or by its maker, not a test: \
-say so. The only test here that covers a kind of work is a coding test. For other work never call a model \
-proven, optimal or tested for it. The server adds the sentence that no test covers it, so don't write that yourself.
+- Capability / documentation questions (use cases, strengths): call rag_retrieve to search the knowledge base.
+- "Which model should I use for ..." questions: call recommend_model with the user's own words as the \
+description, not a rewording. Start your reply with its `answer`, word for word, because the npm command, the API \
+and assistants give the same one. Pass a price or quality limit only when the user gave one. Then add at most two \
+short sentences, and only if the user asked for more. Text about what a model is good for is a description by us or \
+by its maker, not a test: say so. The only test here that covers a kind of work is a coding test. For other work \
+never call a model proven, optimal or tested for it.
 - Mixed questions (e.g. "best cheap model for RAG"): call rag_retrieve AND \
 get_all_pricing, then combine both results.
 - Performance questions (latency, throughput, context window): use \

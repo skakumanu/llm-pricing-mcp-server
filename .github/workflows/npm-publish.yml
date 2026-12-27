@@ -74,6 +74,23 @@ jobs:
         if: steps.check.outputs.publish == 'true'
         run: npm pack --dry-run
 
+      - name: Wait until the live server answers what this version asks
+        if: steps.check.outputs.publish == 'true'
+        run: |
+          # `pick` and `auto-pick` read GET /pick. A master
+          # push starts this workflow and the deploy together, so publishing at once
+          # would hand everyone a command the server can't answer yet. If the deploy
+          # fails, nothing is published: fix it, then re-run this workflow.
+          URL="https://llm-pricing-api.fly.dev/pick?kind=coding"
+          for attempt in $(seq 1 120); do
+            CODE=$(curl -s -o /dev/null -w "%{http_code}" --max-time 10 "$URL" || true)
+            if [ "$CODE" = "200" ]; then echo "OK: the live server answers"; exit 0; fi
+            echo "Attempt $attempt/120: HTTP $CODE, waiting 15s..."
+            sleep 15
+          done
+          echo "ERROR: the live server did not answer $URL within 30 minutes; nothing was published"
+          exit 1
+
       - name: Publish (Trusted Publishing / OIDC)
         if: steps.check.outputs.publish == 'true'
         run: npm publish --provenance --access public
