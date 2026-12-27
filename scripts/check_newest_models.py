@@ -14,7 +14,9 @@ service also learns their models from the maker's own model list when an API key
 is set, which this repository-side check cannot see.
 
 It also warns when an entry in ``src/services/model_access.py`` (who can use a
-model) was read from the maker's page more than 90 days ago.
+model) was read from the maker's page more than 90 days ago, and when a model
+the pickup added looks small by name but has no entry in
+``src/services/model_sizes.py``.
 
     python scripts/check_newest_models.py                    # live registry
     python scripts/check_newest_models.py --snapshot-only    # vendored snapshot, no network
@@ -24,10 +26,12 @@ Exit status: 0 = nothing missing for a required maker, 1 = something is
 missing, 2 = the check could not run.
 """
 import argparse
+import json
 import os
 import re
 import sys
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -36,6 +40,7 @@ sys.path.insert(0, os.path.join(ROOT, "scripts"))
 
 import pickup_registry_models as pickup  # noqa: E402
 from src.services.model_access import stale_entries  # noqa: E402
+from src.services.model_sizes import unrecorded_small_names  # noqa: E402
 
 REQUIRED_MAKERS = ("Anthropic", "Google")
 REPORTED_MAKERS = ("OpenAI", "xAI")
@@ -85,6 +90,14 @@ def missing_newest(catalogue: Iterable[str], absent: Iterable[str]) -> List[str]
     return sorted(name for _, name in newest_absent.values())
 
 
+def _picked_up_names(out_dir: str) -> List[str]:
+    """Every model name the weekly pickup has added, for all providers."""
+    names: List[str] = []
+    for path in sorted(Path(out_dir).glob("*.json")):
+        names.extend(json.loads(path.read_text(encoding="utf-8")).get("models") or {})
+    return names
+
+
 def run(
     *,
     registry: Optional[str] = None,
@@ -113,6 +126,7 @@ def run(
             {"models": list(e.models), "as_of": e.as_of, "source": e.source}
             for e in stale_entries(datetime.fromisoformat(date).date())
         ],
+        "unrecorded_sizes": unrecorded_small_names(_picked_up_names(out_dir)),
     }
 
 
@@ -127,6 +141,10 @@ def render(result: Dict[str, Any], markdown: bool = False) -> str:
     for entry in result["stale_access"]:
         lines.append(f"- Who can use {', '.join(map(code, entry['models']))}: last read {entry['as_of']}, "
                      f"re-check {entry['source']} (warning only)")
+    if result["unrecorded_sizes"]:
+        lines.append("- Small by name, size not recorded (warning only): "
+                     + ", ".join(map(code, result["unrecorded_sizes"]))
+                     + ". Read the maker's page and add it to `src/services/model_sizes.py`")
     if any(result["missing"].values()):
         lines += ["", "To fix: merge this week's price update. If the model is still missing there, "
                       "`scripts/pickup_registry_models.py --markdown` says why it was skipped."]

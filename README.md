@@ -50,6 +50,7 @@ Your own tasks will cost something else, and other kinds of work may rank differ
 - Or type what you want to do, such as `pick fix a python bug` or `pick write a sales email`. The answer says how it read your words and which figures it used. The words stay on your computer.
 - `pick 3d` links to two public boards that test 3D work and lists what the models cost. It picks no model, because this data has no 3D test results.
 - `pick general` compares price and quality for other kinds of work. It gives no effort level, because the published costs cover coding only.
+- `pick small` does the same for small language models, up to 15 billion parameters, and shows each one's size (from npm 1.6.0).
 - For other work, `pick` starts with quality when a wrong answer is costly, such as research or contracts, and with cost for everyday work, such as emails or translation. That is a rule of thumb, not a test, and the answer says so.
 
 For an answer about your own task, ask the pricing chat:
@@ -341,7 +342,7 @@ Full list: `src/config/settings.py`. Production settings: [docs/DEPLOYMENT.md](d
 pytest tests/ -q
 ```
 
-- 4883 passing tests, CI/CD on every PR (test → lint → bandit → OSV → gitleaks → deploy); CodeQL and Dependabot run as additional scanners
+- 4945 passing tests, CI/CD on every PR (test → lint → bandit → OSV → gitleaks → deploy); CodeQL and Dependabot run as additional scanners
 - Git Flow: `feature/*` → `develop` → `master`. See [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md).
 - Internals, services, data stores and CI: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 - Deploys to Fly.io from `master` when all CI gates pass: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).

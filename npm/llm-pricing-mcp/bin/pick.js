@@ -10,6 +10,7 @@
  * demanding work starts with quality, everyday work with cost, and anything else shows both ends.
  * For 3D work it picks nothing: it names public 3D boards and lists prices. It links to those boards
  * and copies no result from them, because their terms don't allow it or don't say.
+ * `pick small` compares small language models the same way as other work, and says how many have no score.
  * Plain words, such as `pick for 3d`, are read in ./words.js.
  */
 
@@ -17,17 +18,18 @@ const { readWords, explain } = require('./words.js');
 
 const USAGE = `Which model and effort level should I use? No sign-up, no key.
 
-  npx -y llm-pricing-mcp pick [coding|general|3d|your own words] [options]
+  npx -y llm-pricing-mcp pick [coding|general|small|3d|your own words] [options]
 
   coding      cost and score of one attempt at each effort level (default)
   general     price and quality score, for work with no published effort costs
+  small       the same for small language models, up to 15 billion parameters
   3d          where to see who is best at 3D, and what the models cost
   your words  such as: pick fix a python bug, or: pick write a sales email
               They are read on your computer and never sent.
 
   --max-cost <usd>    coding: most to pay for one attempt
-                      general and 3d: highest average price per 1M tokens
-  --min-score <n>     lowest score to accept (coding: test score, general and 3d: quality score)
+                      general, small and 3d: highest average price per 1M tokens
+  --min-score <n>     lowest score to accept (coding: test score, others: quality score)
   --json              print the answer as JSON
   --help              show this text
 `;
@@ -75,6 +77,8 @@ function parseArgs(argv) {
   }
   // Only `3d` alone asks for that answer: "3d blog post" still has to be read
   if (words.length === 1 && words[0].toLowerCase() === '3d') return { ...opts, kind: '3d' };
+  // The same for `small`: "small business website" is about the business
+  if (/^small(?: (?:language )?models?)?$/i.test(words.join(' '))) return { ...opts, kind: 'small' };
   const first = ['coding', 'general'].find((kind) => words.length && words[0].toLowerCase() === kind);
   if (first && words.length === 1) opts.kind = first;
   else if (words.length) {
@@ -139,10 +143,21 @@ function generalOptions(models) {
       input: m.cost_per_input_token * 1e6,
       output: m.cost_per_output_token * 1e6,
       // Rounded so that 2e-6 + 1e-5 is not a hair above the limit someone types
+      ...(isSmall(m) ? { billions: m.size.billion_parameters } : {}),
       cost: Number((((m.cost_per_input_token + m.cost_per_output_token) / 2) * 1e6).toFixed(6)),
       score: m.quality_score,
       source: m.quality_source,
     }));
+}
+
+const isSmall = (m) => Boolean(m.size && m.size.is_small);
+
+/** Small models with a price but no quality score: they can't be ranked, only counted and priced. */
+function unscoredSmall(models) {
+  const free = models.filter((m) => isSmall(m) && obtainable(m) && !m.quality_score && m.cost_per_input_token > 0 && m.cost_per_output_token > 0);
+  // Scored as 1 only to reuse the same price conversion; the score is dropped again
+  return generalOptions(free.map((m) => ({ ...m, quality_score: 1 })))
+    .map(({ score, source, ...o }) => o).sort((a, b) => a.cost - b.cost);
 }
 
 function table(rows) {
@@ -156,7 +171,7 @@ function answer(options, opts) {
   const top = list[list.length - 1];
   if (pick) pick.isTop = pick === top;
   // Nothing says how hard the work is: a single pick would only show the rule, so both ends are given
-  const unsure = opts.kind === 'general' && opts.maxCost === null && opts.minScore === null && !(opts.read && opts.read.level);
+  const unsure = opts.kind !== 'coding' && opts.maxCost === null && opts.minScore === null && !(opts.read && opts.read.level);
   return { list, pick, strongest: unsure && pick && pick !== top ? top : null };
 }
 
@@ -204,6 +219,27 @@ function renderGeneral(options, opts) {
     ...(opts.read && opts.read.board ? [`See how people rate models at this work: ${opts.read.board.name} (${opts.read.board.how})`, opts.read.board.url, ''] : []),
     'No effort level here: no published test in this data covers other kinds of work.',
     'A higher effort level means more thinking, and thinking is billed as output.',
+    `Quality is out of 100${source ? `, from the ${source.name} (${source.url}), read ${source.as_of}` : ''}. Prices are per 1M tokens in USD.`, '', ASK);
+  return out.join('\n');
+}
+
+function renderSmall(options, unscored, opts) {
+  const { list, pick, strongest } = answer(options, opts);
+  const about = (o) => `${o.model} from ${o.provider}: ${usd(o.input)} in and ${usd(o.output)} out per 1M tokens, quality ${o.score.toFixed(1)}`;
+  const source = (list.find((o) => o.source) || {}).source;
+  const out = ['Small language models, up to 15 billion parameters'];
+  if (strongest) out.push('', `  Low cost:  ${about(pick)}`, `  Strongest: ${about(strongest)}`);
+  else if (pick) out.push('', `  Start with ${about(pick)}`, `  (${reason(opts, pick)})`);
+  else out.push('', `  ${nothingFits(list, 'average price per 1M tokens')}`);
+  out.push('', 'Paying more only helps in these steps:', '',
+    table([['', 'IN', 'OUT', 'QUALITY', 'BILLIONS', 'MODEL', 'PROVIDER'],
+      ...list.map((o) => [o === pick || o === strongest ? '>' : '', usd(o.input), usd(o.output), o.score.toFixed(1), String(o.billions), o.model, o.provider])]), '');
+  if (unscored.length) {
+    const c = unscored[0];
+    out.push(`Not compared: ${unscored.length} more small ${unscored.length === 1 ? 'listing has' : 'listings have'} no quality score. The cheapest is ${c.model} from ${c.provider}, ${usd(c.input)} in and ${usd(c.output)} out.`);
+  }
+  out.push('Models without a recorded size are left out. BILLIONS is the total number of parameters.',
+    'Small models score lower than the largest ones: pick general compares them all.',
     `Quality is out of 100${source ? `, from the ${source.name} (${source.url}), read ${source.as_of}` : ''}. Prices are per 1M tokens in USD.`, '', ASK);
   return out.join('\n');
 }
@@ -273,6 +309,12 @@ async function run(argv, { endpoint, timeoutMs, stdout, stderr }) {
         url: t.about.url, published_on: t.about.published_on,
       }));
       text = () => tests.map((t) => renderCoding(t, opts)).join('\n\n');
+    } else if (opts.kind === 'small') {
+      const options = generalOptions(models.filter(isSmall));
+      const unscored = unscoredSmall(models);
+      results = options.length ? [asJson(options, opts, { kind: 'small', max_billion_parameters: 15,
+        cost: 'average USD per 1M tokens', without_score: unscored })] : [];
+      text = () => renderSmall(options, unscored, opts);
     } else if (opts.kind === '3d') {
       const options = generalOptions(models);
       const list = prices3d(options, opts);
@@ -290,7 +332,7 @@ async function run(argv, { endpoint, timeoutMs, stdout, stderr }) {
     if (!results.length) {
       throw new Error(opts.kind === 'coding'
         ? 'The server has no published costs by effort level right now. Try: npx -y llm-pricing-mcp pick general'
-        : 'The server has no priced models with a quality score right now.');
+        : `The server has no priced ${opts.kind === 'small' ? 'small models' : 'models'} with a quality score right now.`);
     }
     const intro = opts.read ? `${explain(opts.read, opts)}\n\n` : '';
     stdout.write((opts.json ? JSON.stringify(results, null, 2) : intro + text()) + '\n');

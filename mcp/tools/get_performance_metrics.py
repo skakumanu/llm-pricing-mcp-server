@@ -80,6 +80,8 @@ class GetPerformanceMetricsTool:
                     model_data["speed_measurement"] = pricing.speed_measurement.model_dump()
                 if pricing.access is not None:
                     model_data["access"] = pricing.access.model_dump()
+                if pricing.size is not None:
+                    model_data["size"] = pricing.size.model_dump()
 
                 models.append(model_data)
 

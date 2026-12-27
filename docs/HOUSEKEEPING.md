@@ -134,6 +134,7 @@ Additional to the five gates above; none of them is a deploy gate.
 | Waits for next week | The registry copy was refused, so parts that read it did not run | Read the refusal; nothing else to do |
 | Not updated, old data kept | A source did not answer or sent odd data | Nothing; it is tried again next week. Exchange rates older than 7 days are served flagged stale |
 | A who-can-use-it entry "last read" over 90 days ago | A warning under Newest models | Re-read the maker's page and update `src/services/model_access.py` |
+| A small model added by the pickup without a size | A warning under Newest models | Read the maker's page and add it to `src/services/model_sizes.py` |
 
 - **Tests:** the job runs the full suite before it opens the PR. It then starts `ci-cd.yml` on the branch, because
   GitHub starts no checks for a PR opened with `GITHUB_TOKEN`; deploy never runs on a branch.

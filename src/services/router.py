@@ -16,6 +16,7 @@ from src.services.client_models import (
     restriction_label,
 )
 from src.services.model_access import is_restricted
+from src.services.model_sizes import within_size
 
 logger = logging.getLogger(__name__)
 
@@ -27,6 +28,8 @@ class RouterConstraints:
     max_cost_per_1m_tokens: Optional[float] = None
     min_quality_score: Optional[float] = None
     min_context_window: Optional[int] = None
+    # Only models recorded at this size or smaller; an unrecorded size never passes (v1.114.0)
+    max_size_billion: Optional[float] = None
     preferred_provider: Optional[str] = None
     # Supported values: "code" | "chat" | "analysis" | "summarization" |
     #   "code_completion" | "code_chat" | "code_refactor" | "agentic_coding"
@@ -191,6 +194,9 @@ class ModelRouter:
             if m.context_window is None or m.context_window < constraints.min_context_window:
                 return "context_window_too_small"
 
+        if constraints.max_size_billion is not None and not within_size(m, constraints.max_size_billion):
+            return "above_size_limit"
+
         if constraints.task_type is not None:
             task_keywords = self._TASK_USE_CASES.get(constraints.task_type.lower(), [])
             if task_keywords and m.use_cases:
@@ -289,6 +295,8 @@ def _build_reason(
     entry = _client_entry(c)
     if entry is not None:
         parts.append(f"client={entry.id} (restricted to {restriction_label(entry)})")
+    if c.max_size_billion is not None:
+        parts.append(f"size={model.size.billion_parameters:g} billion parameters")
     if c.exclude_reasoning_models:
         parts.append("reasoning models excluded")
     if is_restricted(model):

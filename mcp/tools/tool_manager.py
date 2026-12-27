@@ -37,6 +37,7 @@ from mcp.tools.dispatch import DispatchTool
 from mcp.tools.support_chat import SupportChatTool
 from src.services.currency import SUPPORTED_CURRENCIES
 from src.models.dispatch import DispatchPolicy
+from src.models.pricing import SMALL_MAX_BILLION
 from mcp.caller import ANONYMOUS, OPERATOR_ONLY_NOTE, PUBLIC, McpCaller, authorize
 
 # v1.85.0 — optional on the three model-selection tools. Always pass it so the
@@ -127,6 +128,16 @@ _INCLUDE_RESTRICTED = {
         ),
         "default": False,
     },
+}
+
+
+# v1.114.0 — shared by the tools that can keep to small models.
+_MAX_SIZE_PROPERTY = {
+    "type": "number", "exclusiveMinimum": 0, "maximum": SMALL_MAX_BILLION,
+    "description": (
+        f"Only models with a recorded size of at most this many billion parameters. {SMALL_MAX_BILLION} means every "
+        "small language model. Models without a recorded size are left out"
+    ),
 }
 
 
@@ -228,7 +239,7 @@ class ToolManager:
                 "name": "get_all_pricing",
                 "description": (
                     "Get current pricing for all LLM models from all providers: input and output price "
-                    "per 1M tokens, as a short list. Narrow it with provider or model_contains. For every "
+                    "per 1M tokens, as a short list. Narrow it with provider, model_contains or max_size_billion (15 = small models). For every "
                     "field (cached price, context window, speed, use cases, price source and date) pass "
                     "detail='full' and narrow it too: the whole catalogue in full is too large for most "
                     "AI assistants."
@@ -244,6 +255,7 @@ class ToolManager:
                                      "description": "Only this provider (case-insensitive, e.g. 'OpenAI')"},
                         "model_contains": {"type": "string",
                                            "description": "Only models whose name contains this text"},
+                        "max_size_billion": _MAX_SIZE_PROPERTY,
                         **_LOCALE_PROPERTIES,
                     },
                     "required": [],
@@ -910,6 +922,7 @@ class ToolManager:
                             "description": "Minimum required context window size (tokens)",
                             "minimum": 0,
                         },
+                        "max_size_billion": _MAX_SIZE_PROPERTY,
                         "preferred_provider": {
                             "type": "string",
                             "description": "Preferred provider name (10% score boost applied)",
