@@ -17,6 +17,52 @@ class XAIPricingService(BasePricingProvider):
     PRICE_AS_OF = "2026-05-09"
 
     STATIC_PRICING = {
+        # Read on https://docs.grok.com/developers/pricing. These are the prices for prompts under
+        # 200,000 tokens; xAI charges double for longer ones.
+        "grok-4.7": {
+            "input": 0.002,
+            "output": 0.006,
+            "price_as_of": "2026-12-26",
+            "context_window": 500000,
+            "use_cases": ["General tasks", "Coding", "Image understanding"],
+            "strengths": ["Vision", "Tool use", "Long context"],
+            "best_for": "xAI's newest listed Grok. Prompts of 200,000 tokens or more cost double",
+            "supports_vision": True,
+            "supports_function_calling": True,
+        },
+        "grok-4.6": {
+            "input": 0.002,
+            "output": 0.006,
+            "price_as_of": "2026-12-26",
+            "context_window": 500000,
+            "use_cases": ["General tasks", "Coding", "Image understanding"],
+            "strengths": ["Vision", "Tool use", "Long context"],
+            "best_for": "Work already built on Grok 4.6. Prompts of 200,000 tokens or more cost double",
+            "supports_vision": True,
+            "supports_function_calling": True,
+        },
+        "grok-4.5": {
+            "input": 0.002,
+            "output": 0.006,
+            "price_as_of": "2026-12-26",
+            "context_window": 500000,
+            "use_cases": ["General tasks", "Coding", "Image understanding"],
+            "strengths": ["Vision", "Tool use", "Long context"],
+            "best_for": "Work already built on Grok 4.5. Prompts of 200,000 tokens or more cost double",
+            "supports_vision": True,
+            "supports_function_calling": True,
+        },
+        "grok-4.3": {
+            "input": 0.00125,
+            "output": 0.0025,
+            "price_as_of": "2026-12-26",
+            "context_window": 1000000,
+            "use_cases": ["General tasks", "Coding", "Image understanding"],
+            "strengths": ["Vision", "Tool use", "Long context"],
+            "best_for": "The lowest-priced current Grok, with the longest context. Prompts of 200,000 tokens or more cost double",
+            "supports_vision": True,
+            "supports_function_calling": True,
+        },
         "grok-4": {
             # Listed from the provider's current lineup. Price left unset and
             # price_confirmed=False so the price oracle fills it from the registry
@@ -28,21 +74,6 @@ class XAIPricingService(BasePricingProvider):
             "use_cases": ['Complex reasoning', 'Coding', 'Analysis'],
             "strengths": ["Current generation", "256,000 token context"],
             "best_for": "Frontier Grok model. Pricing sourced from the reference registry.",
-            "supports_vision": False,
-            "supports_function_calling": True,
-            "supports_json_mode": True,
-        },
-        "grok-4-fast-reasoning": {
-            # Listed from the provider's current lineup. Price left unset and
-            # price_confirmed=False so the price oracle fills it from the registry
-            # rather than a hand-typed guess.
-            "input": 0.0,
-            "output": 0.0,
-            "price_confirmed": False,
-            "context_window": 2000000,
-            "use_cases": ['High-volume reasoning', 'Long-context analysis'],
-            "strengths": ["Current generation", "2,000,000 token context"],
-            "best_for": "Fast reasoning at very low cost. Pricing sourced from the reference registry.",
             "supports_vision": False,
             "supports_function_calling": True,
             "supports_json_mode": True,
