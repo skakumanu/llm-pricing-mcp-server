@@ -62,7 +62,7 @@
     }
     .selector-bar h2 { font-size: 14px; font-weight: 600; color: var(--muted); margin-bottom: 14px; text-transform: uppercase; letter-spacing: .05em; }
     .selector-row { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end; }
-    .model-slot { display: flex; flex-direction: column; gap: 6px; min-width: 200px; flex: 1; }
+    .model-slot { position: relative; display: flex; flex-direction: column; gap: 6px; min-width: 200px; flex: 1; }
     .model-slot label { font-size: 12px; color: var(--muted); font-weight: 500; }
     .selector-hint { font-size: 12px; color: var(--muted); margin: -6px 0 14px; }
     .small-only { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; padding: 4px 0; margin-bottom: 12px; cursor: pointer; }
@@ -103,18 +103,21 @@
     .model-option[aria-selected="true"] { background: var(--border); box-shadow: inset 3px 0 var(--accent); }
     .model-list-empty { padding: 10px; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
     .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-    .slot-remove {
+    .slot-remove {                 /* on the label's line, so it adds no height */
+      position: absolute;
+      top: -8px;
+      right: 0;
       background: none;
-      border: 1px solid var(--border);
+      border: none;
       color: var(--muted);
       border-radius: 7px;
-      padding: 8px 10px;
+      width: 32px;
+      height: 28px;
       cursor: pointer;
       font-size: 13px;
-      align-self: flex-end;
       transition: all .15s;
     }
-    .slot-remove:hover { border-color: var(--danger); color: var(--danger); }
+    .slot-remove:hover { color: var(--danger); }
     .btn-add-model {
       background: none;
       border: 1px dashed var(--border);
@@ -595,12 +598,13 @@ window.LLMPCurrency = (function () {
   <!-- ── Cost Table ── -->
   <div id="table-section" style="display:none">
     <div class="comparison-table-wrapper">
-      <div class="table-header-bar">Cost at Different Volumes (50% input / 50% output split)</div>
+      <div class="table-header-bar">Quality, and Cost at Different Volumes (50% input / 50% output split)</div>
       <table class="comp-table" id="cost-table">
         <thead>
           <tr>
             <th>Model</th>
             <th>Provider</th>
+            <th>Quality / 100</th>
             <th id="th-in">Input USD/1M</th>
             <th id="th-out">Output USD/1M</th>
             <th id="th-v1">1K tokens</th>
@@ -625,10 +629,10 @@ const API_USE_CASES   = "/use-cases";
 
 // ── State ──────────────────────────────────────────────────────────────────
 let _allModels   = [];       // [{model_name, provider, input_usd, output_usd}]
-let _perfMap     = {};       // model_name → PerformanceMetrics
-let _useCaseMap  = {};       // model_name → ModelUseCase
-let _slotCount   = 2;
-let _slotValues  = ["", ""];  // selected model keys per slot
+let _perfMap     = {};       // modelKey → PerformanceMetrics; one name can have several hosts
+let _useCaseMap  = {};       // modelKey → ModelUseCase
+let _slotCount   = 3;
+let _slotValues  = ["", "", ""];  // selected model keys per slot
 let _compared    = [];        // model objects currently compared
 let _activeVol   = 1000;     // active token volume
 
@@ -642,19 +646,20 @@ async function init() {
   attachVolumeTabs();
   await loadData();
   populateSlots();
-  // Pre-select two popular models if available
-  // Both have published costs by effort level; other hosts of the same model don't, so match the maker.
-  const defaults = [["gpt-6.2-sol", "OpenAI"], ["claude-sonnet-5-6", "Anthropic"], ["gemini-4-neon", "Google"]];
-  let picked = 0;
-  for (const [name, maker] of defaults) {
-    if (picked >= 2) break;
-    const idx = _allModels.findIndex(m => m.model_name === name && m.provider === maker);
-    if (idx >= 0) {
-      setSlotValue(picked, modelKey(_allModels[idx]));
-      picked++;
-    }
-  }
-  if (picked === 2) runCompare();
+  preselect();
+}
+
+// Opens the page with three popular models already compared. All three have a quality score and
+// published costs by effort level; other hosts of the same model have no such costs, so match the maker.
+const DEFAULT_MODELS = [["gpt-6.2-sol", "OpenAI"], ["claude-sonnet-5-6", "Anthropic"], ["gemini-4-neon", "Google"]];
+
+function preselect() {
+  const found = DEFAULT_MODELS
+    .map(([name, maker]) => _allModels.find(m => m.model_name === name && m.provider === maker))
+    .filter(Boolean)
+    .slice(0, _slotCount);  // the visitor can remove a slot while the models load
+  found.forEach((m, i) => setSlotValue(i, modelKey(m)));
+  if (found.length >= 2) runCompare();
 }
 
 // ── Data loading ───────────────────────────────────────────────────────────
@@ -688,14 +693,14 @@ async function loadData() {
     // Performance map
     if (perfRes.models) {
       for (const m of perfRes.models) {
-        _perfMap[m.model_name] = m;
+        _perfMap[modelKey(m)] = m;
       }
     }
 
     // Use-case map
     if (ucRes.models) {
       for (const m of ucRes.models) {
-        _useCaseMap[m.model_name] = m;
+        _useCaseMap[modelKey(m)] = m;
       }
     }
   } catch (e) {
@@ -732,7 +737,8 @@ function renderSlots() {
     if (_slotCount > 2) {
       const rmBtn = document.createElement("button");
       rmBtn.className = "slot-remove";
-      rmBtn.title = "Remove slot";
+      rmBtn.title = "Remove this model";
+      rmBtn.setAttribute("aria-label", `Remove model ${i + 1}`);
       rmBtn.textContent = "✕";
       rmBtn.onclick = () => removeSlot(i);
       slot.appendChild(rmBtn);
@@ -1010,14 +1016,14 @@ function renderResults(models) {
   const minCost = Math.min(...costs);
 
   // Only measured speeds compete for the highlight; an estimate is labelled and never ranked
-  const measuredPerf = models.map(m => _perfMap[m.model_name]).filter(p => p?.speed_source_kind === "measured");
+  const measuredPerf = models.map(m => _perfMap[modelKey(m)]).filter(p => p?.speed_source_kind === "measured");
   const throughputs = measuredPerf.map(p => p.throughput).filter(Boolean);
   const maxThroughput = throughputs.length ? Math.max(...throughputs) : null;
 
   const latencies = measuredPerf.map(p => p.latency_ms).filter(Boolean);
   const minLatency = latencies.length ? Math.min(...latencies) : null;
 
-  const contexts = models.map(m => _perfMap[m.model_name]?.context_window || _useCaseMap[m.model_name]?.context_window).filter(Boolean);
+  const contexts = models.map(m => _perfMap[modelKey(m)]?.context_window || _useCaseMap[modelKey(m)]?.context_window).filter(Boolean);
   const maxContext = contexts.length ? Math.max(...contexts) : null;
 
   // ── Cards ──
@@ -1029,8 +1035,8 @@ function renderResults(models) {
   const anySize = models.some(m => m.size);
   models.forEach((m, idx) => {
     const cost = costs[idx];
-    const perf = _perfMap[m.model_name] || {};
-    const uc   = _useCaseMap[m.model_name] || {};
+    const perf = _perfMap[modelKey(m)] || {};
+    const uc   = _useCaseMap[modelKey(m)] || {};
     const isCheapest = cost === minCost;
 
     const tierClass = ({"ultra-low":"badge-tier-ultra-low", low:"badge-tier-low", medium:"badge-tier-medium", high:"badge-tier-high"})[uc.cost_tier] || "";
@@ -1074,6 +1080,8 @@ function renderResults(models) {
         </div>
         ${m.price_note ? `<div class="cost-row"><span class="cost-label">${m.price_note}</span></div>` : ""}
       </div>
+
+      ${renderQualitySection(perf)}
 
       <div class="card-section">
         <div class="section-title">Performance</div>
@@ -1149,6 +1157,24 @@ function priceNote(m) {
   return m.price_source_kind === "registry"
     ? `Price from LiteLLM's open price list${asOf}. Not confirmed with the provider.`
     : `Price from our own list${asOf}. We have not matched it to a provider page.`;
+}
+
+const hasScore = perf => typeof perf?.quality_score === "number";
+
+// The score is half of Epoch AI's index. Its licence asks for the credit, the link and a note of that change.
+function renderQualitySection(perf) {
+  const src = perf.quality_source;
+  const rows = hasScore(perf) && src
+    ? `<div class="cost-row"><span class="cost-label">Overall score</span><span class="cost-value highlight">${perf.quality_score.toFixed(1)} / 100</span></div>
+        <div class="cost-row"><span class="cost-label">
+          Half the value for ${src.model} in the <a href="${src.url}" target="_blank" rel="noopener">${src.name}</a>, ${src.as_of} (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>). It sums up many public tests.${perf.task_costs?.length ? " The scores by effort below are from one coding test, on a different scale." : ""}
+        </span></div>`
+    : '<div class="cost-row"><span class="cost-label">No score. We found no entry for this model in the index we use. That does not mean its quality is low.</span></div>';
+  return `
+      <div class="card-section">
+        <div class="section-title">Quality</div>
+        ${rows}
+      </div>`;
 }
 
 function renderSizeSection(size) {
@@ -1274,10 +1300,11 @@ function renderCostTable(models) {
   tbody.innerHTML = "";
 
   rows.forEach((row, ri) => {
-    const tr = document.createElement("tr");
+    const tr = document.createElement("tr"), perf = _perfMap[modelKey(row.m)];
     tr.innerHTML = `
       <td class="cell-model">${row.m.model_name}</td>
       <td class="cell-provider">${row.m.provider}</td>
+      <td class="${hasScore(perf) ? "cell-cost" : "cell-provider"}">${hasScore(perf) ? perf.quality_score.toFixed(1) : "No score"}</td>
       <td class="cell-cost">${fmtCost(row.m.input_usd)}</td>
       <td class="cell-cost">${fmtCost(row.m.output_usd)}</td>
       ${row.costs.map((c, vi) => `
