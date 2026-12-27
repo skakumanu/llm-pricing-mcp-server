@@ -241,6 +241,44 @@
     .sort-arrow { margin-left: 4px; color: var(--border); font-size: 10px; }
 
     .loading-row td { text-align: center; color: var(--muted); padding: 24px; }
+
+    /* Two views: pay per use, run it yourself */
+    [hidden] { display: none !important; }
+    .views { display: flex; gap: 8px; margin-bottom: 16px; }
+    .view-btn {
+      padding: 8px 14px;
+      font-size: 13px;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      background: var(--surface);
+      color: var(--muted);
+      cursor: pointer;
+    }
+    .view-btn:hover { color: var(--text); }
+    .view-btn[aria-pressed="true"] { background: rgba(124,106,247,0.15); border-color: var(--accent); color: var(--text); }
+    .own-intro { font-size: 14px; color: var(--muted); line-height: 1.5; margin-bottom: 16px; max-width: 720px; }
+    .own-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; align-items: start; }
+    .own-grid > * { min-width: 0; }
+    .own-grid .token-row { align-items: end; }
+    .own-hint { font-size: 12px; color: var(--muted); line-height: 1.5; margin: -8px 0 16px; }
+    .own-choice { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; margin-bottom: 14px; border: 0; }
+    .own-choice label { display: inline-flex; align-items: center; gap: 7px; padding: 4px 0; cursor: pointer; }
+    .own-choice input { width: 16px; height: 16px; accent-color: var(--accent); }
+    .own-step { margin-top: 6px; }
+    .own-answer { font-size: 19px; font-weight: 700; line-height: 1.35; margin-bottom: 8px; }
+    .own-sub { font-size: 14px; color: var(--muted); line-height: 1.5; margin-bottom: 16px; }
+    .own-rows .breakdown-row { gap: 14px; }
+    .own-rows .breakdown-value { text-align: right; }
+    .own-saving { font-size: 14px; font-weight: 600; line-height: 1.5; }
+    .own-sum { margin-top: 16px; font-size: 13px; color: var(--muted); line-height: 1.6; }
+    .own-sum summary { cursor: pointer; color: var(--text); }
+    .own-sum p { margin-top: 8px; }
+    @media (max-width: 760px) {
+      .own-grid { grid-template-columns: 1fr; }
+      .view-btn { flex: 1; }
+      .own-grid .form-control { font-size: 16px; }  /* iPhones zoom in on smaller text */
+    }
   </style>
 </head>
 <body>
@@ -437,7 +475,11 @@ window.LLMPCurrency = (function () {
 
 <main class="main">
   <div id="currency-control"></div>
-  <div class="layout">
+  <div class="views" role="group" aria-label="What to work out">
+    <button class="view-btn" id="btn-use" type="button" aria-pressed="true" onclick="showView(false)">Pay per use</button>
+    <button class="view-btn" id="btn-own" type="button" aria-pressed="false" onclick="showView(true)">Run it yourself</button>
+  </div>
+  <div class="layout" id="view-use">
 
     <!-- Left: Controls + Breakdown -->
     <div>
@@ -512,6 +554,93 @@ window.LLMPCurrency = (function () {
     </div>
 
   </div>
+
+  <!-- Run it yourself: the person's own machine against a price per use -->
+  <div id="view-own" hidden>
+    <p class="own-intro">You can download many small models and run them on your own machine. See how busy that machine
+      has to be before it costs less than paying per use. The starting numbers are only examples, so put in your own.</p>
+    <div class="own-grid">
+      <div class="card">
+        <div class="card-title">1. Your machine</div>
+        <fieldset class="own-choice" aria-label="How you get the machine">
+          <label><input type="radio" name="own-kind" id="own-rent" checked onchange="renderOwn()" /> I rent it</label>
+          <label><input type="radio" name="own-kind" id="own-buy" onchange="renderOwn()" /> I buy it</label>
+        </fieldset>
+        <div id="own-rent-fields">
+          <div class="form-group">
+            <label class="form-label" for="own-hourly">Rent for an hour (<span class="own-code">USD</span>)</label>
+            <input class="form-control" id="own-hourly" type="number" min="0" step="any" inputmode="decimal" />
+          </div>
+        </div>
+        <div id="own-buy-fields" hidden>
+          <div class="token-row">
+            <div class="form-group">
+              <label class="form-label" for="own-bought">Price paid (<span class="own-code">USD</span>)</label>
+              <input class="form-control" id="own-bought" type="number" min="0" step="any" inputmode="decimal" />
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="own-years">Years of use</label>
+              <input class="form-control" id="own-years" type="number" min="0" step="any" inputmode="decimal" value="3" />
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="own-watts">Watts while working</label>
+              <input class="form-control" id="own-watts" type="number" min="0" step="any" inputmode="decimal" value="400" />
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="own-power">One kilowatt-hour (<span class="own-code">USD</span>)</label>
+              <input class="form-control" id="own-power" type="number" min="0" step="any" inputmode="decimal" />
+            </div>
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="own-speed">Tokens written each second</label>
+          <input class="form-control" id="own-speed" type="number" min="0" step="any" inputmode="decimal" value="1000" aria-describedby="own-speed-hint" />
+        </div>
+        <p class="own-hint" id="own-speed-hint">Test it with the model you want: send a batch of real requests, then divide
+          all the tokens written by the seconds it took.</p>
+
+        <div class="card-title own-step">2. Your requests</div>
+        <div class="token-row">
+          <div class="form-group">
+            <label class="form-label" for="own-in">Input tokens each</label>
+            <input class="form-control" id="own-in" type="number" min="0" inputmode="numeric" value="1000" />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="own-out">Output tokens each</label>
+            <input class="form-control" id="own-out" type="number" min="0" inputmode="numeric" value="500" />
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="own-requests">Requests an hour, on average (optional)</label>
+          <input class="form-control" id="own-requests" type="number" min="0" step="any" inputmode="decimal" />
+        </div>
+
+        <div class="card-title own-step">3. The price per use</div>
+        <div class="form-group">
+          <label class="form-label" for="own-model">Small model and provider</label>
+          <select class="form-control" id="own-model"><option value="">My own price</option></select>
+        </div>
+        <div class="token-row">
+          <div class="form-group">
+            <label class="form-label" for="own-price-in">1M input tokens (<span class="own-code">USD</span>)</label>
+            <input class="form-control" id="own-price-in" type="number" min="0" step="any" inputmode="decimal" />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="own-price-out">1M output tokens (<span class="own-code">USD</span>)</label>
+            <input class="form-control" id="own-price-out" type="number" min="0" step="any" inputmode="decimal" />
+          </div>
+        </div>
+        <p class="own-hint">The list holds models up to 15 billion parameters whose size we have read. For any other
+          model, type its price.</p>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Which costs less (estimate)</div>
+        <p class="own-answer" id="own-answer" role="status"></p>
+        <div id="own-result"></div>
+      </div>
+    </div>
+  </div>
 </main>
 
 <script>
@@ -530,6 +659,8 @@ window.LLMPCurrency = (function () {
     // the USD /pricing payload — conversion is client-side.
     LLMPCurrency.renderControl(document.getElementById("currency-control"));
     window.addEventListener("llmp-currency-change", calculate);
+    window.addEventListener("llmp-currency-change", fillOwnMoney);
+    initOwn();
     try {
       const [res] = await Promise.all([fetch("/pricing"), LLMPCurrency.init()]);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -537,6 +668,7 @@ window.LLMPCurrency = (function () {
       allModels = data.models || [];
       populateSelect();
       calculate();
+      populateOwnModels();
     } catch (err) {
       document.getElementById("compare-tbody").innerHTML =
         `<tr class="loading-row"><td colspan="5">Failed to load: ${err.message}</td></tr>`;
@@ -727,6 +859,149 @@ window.LLMPCurrency = (function () {
     document.getElementById("output-tokens").value = output;
     calculate();
   }
+
+  // ---------------------------------------------------------------------------
+  // Run it yourself
+  // ---------------------------------------------------------------------------
+  const HOURS_A_YEAR = 8760, HOURS_A_MONTH = 730;
+  const OWN_START = { model: "llama-3.1-8b", provider: "DeepInfra" };  // chosen when listed, else the first small model
+  // Amounts are kept in USD and shown in the selected currency. The first four are examples, not quotes.
+  const ownUSD = { "own-hourly": 1, "own-bought": 2000, "own-power": 0.2, "own-price-in": 0.1, "own-price-out": 0.1 };
+  let ownModels = [];
+
+  // hourly: what the machine costs whether it works or not; running: what each working hour adds.
+  // Prices are USD per token. busy is the share of the time the machine must work to cost the same as paying per use.
+  function compareOwn({ hourly, running, speed, tokensIn, tokensOut, priceIn, priceOut, requests }) {
+    const capacity = speed * 3600 / tokensOut;                       // requests one machine can answer in an hour
+    const perRequest = tokensIn * priceIn + tokensOut * priceOut;    // one request, paid per use
+    const gain = capacity * perRequest - running;                    // what one working hour is worth
+    const busy = gain > 0 ? hourly / gain : Infinity;
+    const machines = Math.max(1, Math.ceil(requests / capacity));
+    return {
+      capacity, perRequest, busy, machines,
+      wins: busy <= 1,
+      breakEven: busy * capacity,
+      ownFull: (hourly + running) / capacity,                        // one request on a machine that never waits
+      ownHour: machines * hourly + requests / capacity * running,
+      useHour: requests * perRequest,
+    };
+  }
+
+  function showView(own) {
+    document.getElementById("view-use").hidden = own;
+    document.getElementById("view-own").hidden = !own;
+    document.getElementById("btn-use").setAttribute("aria-pressed", String(!own));
+    document.getElementById("btn-own").setAttribute("aria-pressed", String(own));
+    history.replaceState(null, "", own ? "#run-it-yourself" : location.pathname + location.search);
+  }
+
+  function initOwn() {
+    for (const input of document.querySelectorAll("#view-own input[type=number]")) {
+      input.addEventListener("input", () => {
+        if (input.id in ownUSD) ownUSD[input.id] = readNumber(input.id) / LLMPCurrency.convert(1);
+        if (input.id.startsWith("own-price-")) document.getElementById("own-model").value = "";
+        renderOwn();
+      });
+    }
+    document.getElementById("own-model").addEventListener("change", pickOwnModel);
+    const byAddress = () => { if (location.hash === "#run-it-yourself") showView(true); };
+    window.addEventListener("hashchange", byAddress);
+    byAddress();
+    fillOwnMoney();
+  }
+
+  function readNumber(id) {
+    const n = parseFloat(document.getElementById(id).value);
+    return n >= 0 ? n : NaN;
+  }
+
+  function fillOwnMoney() {
+    for (const [id, usd] of Object.entries(ownUSD)) {
+      document.getElementById(id).value = Number.isFinite(usd) ? +LLMPCurrency.convert(usd).toPrecision(4) : "";
+    }
+    document.querySelectorAll(".own-code").forEach(el => el.textContent = LLMPCurrency.currency);
+    renderOwn();
+  }
+
+  function populateOwnModels() {
+    ownModels = allModels
+      .filter(m => m.size?.is_small && m.cost_per_output_token > 0 && !/embed|rerank/i.test(m.model_name))
+      .sort((a, b) => shortName(a).localeCompare(shortName(b)) || a.cost_per_output_token - b.cost_per_output_token);
+    const sel = document.getElementById("own-model");
+    ownModels.forEach((m, i) => sel.add(new Option(`${shortName(m)} · ${m.provider}`, i)));
+    const start = ownModels.findIndex(m => shortName(m).toLowerCase().includes(OWN_START.model) && m.provider === OWN_START.provider);
+    if (ownModels.length) { sel.value = Math.max(0, start); pickOwnModel(); }
+  }
+
+  // "meta-llama/Llama-3.1-8B" and "llama-3.1-8b" belong side by side in the list.
+  function shortName(m) { return m.model_name.split("/").pop(); }
+
+  function pickOwnModel() {
+    const m = ownModels[document.getElementById("own-model").value];
+    if (!m) return;
+    ownUSD["own-price-in"] = m.cost_per_input_token * 1e6;
+    ownUSD["own-price-out"] = m.cost_per_output_token * 1e6;
+    fillOwnMoney();
+  }
+
+  function renderOwn() {
+    const rented = document.getElementById("own-rent").checked;
+    document.getElementById("own-rent-fields").hidden = !rented;
+    document.getElementById("own-buy-fields").hidden = rented;
+    const input = {
+      hourly: rented ? ownUSD["own-hourly"] : ownUSD["own-bought"] / (readNumber("own-years") * HOURS_A_YEAR),
+      running: rented ? 0 : readNumber("own-watts") / 1000 * ownUSD["own-power"],
+      speed: readNumber("own-speed"),
+      tokensIn: readNumber("own-in"),
+      tokensOut: readNumber("own-out"),
+      priceIn: ownUSD["own-price-in"] / 1e6,
+      priceOut: ownUSD["own-price-out"] / 1e6,
+      requests: readNumber("own-requests") || 0,
+    };
+    const answer = document.getElementById("own-answer"), out = document.getElementById("own-result");
+    if (!Object.values(input).every(Number.isFinite) || !(input.speed > 0 && input.tokensOut > 0)) {
+      answer.textContent = "Fill in every box except the optional one.";
+      out.innerHTML = `<p class="own-sub">Speed, output tokens and years must be more than 0.</p>`;
+      return;
+    }
+    const r = compareOwn(input);
+    const percent = r.busy < 0.01 ? "less than 1%" : `about ${Math.round(r.busy * 100)}%`;
+    const row = (label, value) => `<div class="breakdown-row"><span class="breakdown-label">${label}</span>
+      <span class="breakdown-value">${value}</span></div>`;
+    const saved = Math.abs(r.ownHour - r.useHour) * HOURS_A_MONTH;
+    answer.textContent = r.wins
+      ? `Running it yourself costs less once your machine is busy ${percent} of the time.`
+      : "Paying per use costs less, even if your machine never stops working.";
+    out.innerHTML = `
+      <p class="own-sub">${r.wins ? `That is about ${about(r.breakEven)} requests an hour. ` : ""}One machine like
+        yours can answer about ${about(r.capacity)}${r.wins ? "" : " requests an hour"}.</p>
+      <div class="breakdown own-rows">
+        ${row("1,000 requests, paid per use", fmtUSD(r.perRequest * 1000))}
+        ${row("1,000 requests, your machine always busy", fmtUSD(r.ownFull * 1000))}
+      </div>
+      ${input.requests > 0 ? `
+      <div class="card-title">A month at ${about(input.requests)} requests an hour</div>
+      <div class="breakdown own-rows">
+        ${row("Paid per use", fmtUSD(r.useHour * HOURS_A_MONTH))}
+        ${row(r.machines > 1 ? `${about(r.machines)} machines like yours` : "Your machine", fmtUSD(r.ownHour * HOURS_A_MONTH))}
+      </div>
+      <p class="own-saving">${r.ownHour < r.useHour ? "Running it yourself" : "Paying per use"} saves about
+        ${fmtUSD(saved)} a month.</p>` : ""}
+      <details class="own-sum">
+        <summary>How this is worked out</summary>
+        <p>${fmt(input.speed)} tokens a second for 3,600 seconds, at ${fmt(input.tokensOut)} output tokens a request, is
+          about ${about(r.capacity)} requests an hour.</p>
+        <p>Those requests would cost ${fmtUSD(r.capacity * r.perRequest)} paid per use. Your machine costs
+          ${fmtUSD(input.hourly)} an hour${input.running > 0 ? `, plus ${fmtUSD(input.running)} of electricity for each hour it works` : ""}.</p>
+        <p>A month is ${HOURS_A_MONTH} hours, with the machine on all the time.</p>
+      </details>
+      <p class="own-sum">Not counted: setting it up, looking after it, a spare machine, and electricity while a machine you
+        bought waits for work. A busy hour can need more machines than an average one. The provider's version of a model
+        can differ from the one you download.</p>`;
+  }
+
+  // Two or three figures are as exact as an estimate gets.
+  function about(n) { return n < 10 ? String(+n.toPrecision(2)) : fmt(+n.toPrecision(3)); }
 
   // ---------------------------------------------------------------------------
   // Formatters
