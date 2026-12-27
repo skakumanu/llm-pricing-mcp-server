@@ -736,6 +736,17 @@ async def test_balanced_uses_router_order(stores):
 
 
 @pytest.mark.asyncio
+async def test_recorded_saving_is_against_the_next_choice(stores):
+    """v1.121.0: not against model-a, the dearest; the receipt still shows that comparison by its name."""
+    service = _service(stores, FakeExecutor())
+    with patch.object(service._savings, "record_routing", new=AsyncMock()) as record:
+        body = await _dispatch(service, {})
+    kwargs = record.await_args.kwargs
+    assert (kwargs["recommended_model"], kwargs["baseline_model"]) == ("model-c", "model-b")
+    assert body["dispatch_receipt"]["savings"]["vs_most_expensive_eligible"]["model"] == "model-a"
+
+
+@pytest.mark.asyncio
 async def test_lowest_latency_puts_unknown_latency_last(stores):
     models = _catalogue()
     models[2].latency_ms = None   # C unknown

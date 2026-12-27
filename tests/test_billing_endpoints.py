@@ -128,7 +128,8 @@ def test_billing_me_with_mock_customer():
     mock_tracker = MagicMock()
     mock_tracker.get_savings = AsyncMock(return_value={
         "total": 5,
-        "total_savings_per_1m": 1.23,
+        "total_savings_per_1m": 6.15,
+        "avg_savings_per_1m": 1.23,
         "acceptance_rate": 0.8,
         "records": [],
     })
@@ -143,6 +144,7 @@ def test_billing_me_with_mock_customer():
     assert data["email"] == "test@example.com"
     assert data["tier"] == "free"
     assert data["router_calls_30d"] == 5
+    assert data["savings_per_1m_30d"] == 1.23   # the average, not the sum
     assert data["api_key_preview"] == "test-api" + "..."
 
 
