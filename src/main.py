@@ -64,7 +64,7 @@ from src.services.pick_words import Reading, read_words  # noqa: E402
 from src.services.recommendation_cache import RecommendationCache, get_cache_stats  # noqa: E402
 from src.services.log_privacy import caller_tag, configure_log_privacy  # noqa: E402
 from src.services.secret_text import redact_for_storage  # noqa: E402
-from src.services.savings_tracker import init_savings_tracker, get_savings_tracker  # noqa: E402
+from src.services.savings_tracker import init_savings_tracker, get_savings_tracker, next_choice  # noqa: E402
 from src.services.usage_tracker import init_usage_tracker, get_usage_tracker  # noqa: E402
 from src.services.session_recommendation import compute_session_recommendation  # noqa: E402
 from src.services.budget_alerts import init_budget_alert_service, get_budget_alert_service  # noqa: E402
@@ -2575,16 +2575,6 @@ async def router_recommend(
         recommended_cost_1m = (
             result.recommended.cost_per_input_token + result.recommended.cost_per_output_token
         ) / 2 * 1_000_000
-        baseline_model = None
-        baseline_cost_1m = None
-        if result.alternatives:
-            # Use most expensive alternative as baseline
-            alts_with_cost = [
-                (a, (a.cost_per_input_token + a.cost_per_output_token) / 2 * 1_000_000)
-                for a in result.alternatives
-            ]
-            baseline_alt, baseline_cost_1m = max(alts_with_cost, key=lambda x: x[1])
-            baseline_model = baseline_alt.model_name
         tracker = get_savings_tracker()
         await tracker.record_routing(
             recommended_model=result.recommended.model_name,
@@ -2592,11 +2582,10 @@ async def router_recommend(
             recommended_cost_per_1m=recommended_cost_1m,
             org_id=org_id,
             api_key_tier=api_key_tier,
-            baseline_model=baseline_model,
-            baseline_cost_per_1m=baseline_cost_1m,
             task_type=req.task_type,
             routing_id=routing_id,
             ide_context=client_entry.id if client_entry else client_raw,
+            **next_choice(result.recommended, result.alternatives),
         )
     except Exception as exc:
         logger.warning("Failed to record routing savings: %s", exc)
@@ -2652,8 +2641,8 @@ async def telemetry_savings(
 
     Pass `X-Organization-Id` header (or `org_id` query param) when calling
     `/router/recommend` to enable per-org tracking.  This endpoint aggregates
-    those records and computes the total savings vs. the most expensive
-    alternative considered at the time of each routing decision.
+    those records. Each saving is the difference from the next choice at the time
+    of the decision; `avg_savings_per_1m` is their average.
 
     A customer key reads its own organisation's report.
     """
@@ -2667,6 +2656,7 @@ async def telemetry_savings(
         records=records,
         total=result["total"],
         total_savings_per_1m=result["total_savings_per_1m"],
+        avg_savings_per_1m=result.get("avg_savings_per_1m"),
         org_id=org_id,
         days=days,
         acceptance_rate=result.get("acceptance_rate"),
@@ -3113,11 +3103,6 @@ async def router_recommend_stream(req: RouterRequest, request: Request):
             try:
                 org_id = _resolve_org_id(request)
                 api_key_tier = request.headers.get("X-Api-Key-Tier")
-                baseline_model = alternatives[0].model_name if alternatives else None
-                baseline_cost_1m = (
-                    (alternatives[0].cost_per_input_token + alternatives[0].cost_per_output_token)
-                    / 2 * 1_000_000
-                ) if alternatives else None
                 tracker = get_savings_tracker()
                 await tracker.record_routing(
                     recommended_model=best.model_name,
@@ -3125,11 +3110,10 @@ async def router_recommend_stream(req: RouterRequest, request: Request):
                     recommended_cost_per_1m=avg_cost_1m,
                     org_id=org_id,
                     api_key_tier=api_key_tier,
-                    baseline_model=baseline_model,
-                    baseline_cost_per_1m=baseline_cost_1m,
                     task_type=req.task_type,
                     routing_id=stream_routing_id,
                     ide_context=client_entry.id if client_entry else client_raw,
+                    **next_choice(best, alternatives),
                 )
             except Exception as exc:
                 logger.warning("Failed to record stream routing savings: %s", exc)
@@ -3484,7 +3468,7 @@ async def billing_me(request: Request):
         tracker = get_savings_tracker()
         savings = await tracker.get_savings(org_id=customer.org_id, days=30)
         router_calls = savings.get("total", 0)
-        savings_per_1m = savings.get("total_savings_per_1m", 0.0)
+        savings_per_1m = savings.get("avg_savings_per_1m") or 0.0
         acceptance_rate = savings.get("acceptance_rate")
     except Exception:
         router_calls = 0

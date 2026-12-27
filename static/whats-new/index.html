@@ -153,8 +153,32 @@
   </div>
 
   <!-- v1.90.4 -->
-  <!-- v1.120.0 -->
+  <!-- v1.121.0 -->
   <div class="release latest">
+    <div class="release-dot"></div>
+    <div class="release-header">
+      <span class="version-badge">v1.121.0</span>
+      <span class="release-date">Dec 27, 2026</span>
+      <span class="release-tag tag-fix">Fix</span>
+    </div>
+    <div class="release-body">
+      <div class="release-title">Savings figures no longer overstate</div>
+      <div class="section-label">Fixed</div>
+      <ul class="change-list">
+        <li>A saving is now the difference from the next choice on the list. It was the difference from the dearest alternative, which made every pick look like a large saving. The same model from another provider doesn't count as another choice</li>
+        <li>The billing page shows the average saving for a million tokens. It used to add up the savings of every pick, so the figure grew with each call</li>
+        <li><code>GET /telemetry/savings</code> adds the average as <code>avg_savings_per_1m</code></li>
+      </ul>
+      <div class="section-label">Good to know</div>
+      <ul class="change-list">
+        <li>Your figures will be lower than before. Entries recorded before this version keep their old comparison and leave the 30-day figure as they age</li>
+        <li>The receipt for a request run on your own keys still shows the saving against the dearest model that qualified, and says so</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- v1.120.0 -->
+  <div class="release">
     <div class="release-dot"></div>
     <div class="release-header">
       <span class="version-badge">v1.120.0</span>
