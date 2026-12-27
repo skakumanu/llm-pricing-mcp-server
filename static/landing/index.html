@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>LLM Pricing API: know which model and effort level to use before you spend</title>
-  <meta name="description" content="Compare price and quality for 600+ models from 30 providers, and see what a coding task cost at each effort level in a published test. No sign-up to compare.">
+  <title>LLM Pricing: know which model and effort level to use before you spend</title>
+  <meta name="description" content="Say what the work is and get one AI model to start with, its effort level and its cost. 600+ models from 30 providers. Free, no sign-up.">
   <style>
     :root {
       --bg: #0f1117;
@@ -15,16 +15,13 @@
       --accent2: #4ecdc4;
       --text: #e2e8f0;
       --muted: #8892a4;
-      --success: #48bb78;
-      --warn: #ed8936;
-      --danger: #f56565;
       --radius: 10px;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    html { scroll-behavior: smooth; }
-    body { background: var(--bg); color: var(--text); font-family: 'Segoe UI', system-ui, sans-serif; line-height: 1.6; }
-    a { color: var(--accent); text-decoration: none; }
-    a:hover { text-decoration: underline; }
+    body { background: var(--bg); color: var(--text); font-family: 'Segoe UI', system-ui, sans-serif; font-size: 16px; line-height: 1.55; }
+    a { color: var(--accent2); }
+    button, input { font: inherit; }
+    :focus-visible { outline: 2px solid var(--accent2); outline-offset: 2px; }
 
     /* ── Shared nav (identical on every page; scripts/sync_nav.py, tests/test_nav_consistency.py) ── */
     .main-nav{display:flex;align-items:center;background:#0f1117;padding:0 1.25rem;height:52px;border-bottom:1px solid #23263a;position:sticky;top:0;z-index:200;gap:.5rem;flex-shrink:0}
@@ -44,150 +41,68 @@
       .nav-links a{padding:.6rem .75rem;font-size:.875rem}
       .nav-links a.nav-cta{margin-left:0;text-align:center}
     }
-    .btn { display: inline-flex; align-items: center; gap: 0.4rem; padding: 7px 16px; border-radius: 7px; font-size: 13px; font-weight: 600; cursor: pointer; transition: opacity .15s; border: none; text-decoration: none; }
-    .btn-primary { background: var(--accent); color: #fff; }
-    .btn-primary:hover { opacity: .85; text-decoration: none; }
-    .btn-outline { background: transparent; border: 1px solid var(--border); color: var(--text); }
-    .btn-outline:hover { border-color: var(--accent); color: var(--accent); text-decoration: none; opacity: 1; }
 
-    /* ── Hero ── */
-    .hero {
-      text-align: center;
-      padding: 6rem 1.5rem 4rem;
-      max-width: 760px; margin: 0 auto;
+    main { max-width: 680px; margin: 0 auto; padding: 56px 20px 40px; }
+    h1 { font-size: 32px; line-height: 1.25; margin-bottom: 28px; text-wrap: balance; }
+    h2 { font-size: 18px; margin-bottom: 12px; }
+    .quiet { color: var(--muted); font-size: 14px; }
+
+    label { display: block; font-weight: 600; margin-bottom: 8px; }
+    .ask { display: flex; gap: 10px; }
+    .ask input { flex: 1; min-width: 0; padding: 12px 14px; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+    .ask input::placeholder { color: var(--muted); }
+    .ask button { padding: 12px 20px; font-weight: 600; color: #fff; background: #6552ec; border: 0; border-radius: var(--radius); cursor: pointer; white-space: nowrap; }
+    .ask button:hover { background: #5541e0; }
+    .tries { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 10px; }
+    .link { background: none; border: 0; color: var(--accent2); text-decoration: underline; cursor: pointer; padding: 4px 0; font-size: 14px; }
+    .tries .link { margin-right: 10px; }
+
+    #answer { margin: 24px 0 44px; padding: 22px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); min-height: 220px; }
+    #answer[aria-busy="true"] { opacity: .6; }
+    .choice { margin: 6px 0 14px; }
+    .choice .name { font-size: 24px; font-weight: 700; line-height: 1.3; overflow-wrap: anywhere; }
+    .choice .name span { font-weight: 400; }
+    .choice .cost { font-size: 18px; }
+    .choice .tag { font-size: 14px; font-weight: 600; color: var(--accent2); }
+    #answer p + p { margin-top: 8px; }
+    details { margin-top: 16px; border-top: 1px solid var(--border); padding-top: 14px; }
+    summary { cursor: pointer; font-weight: 600; }
+    details p { margin-top: 8px; }
+    .scroll { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 14px; }
+    th { text-align: left; color: var(--muted); font-weight: 600; }
+    th, td { padding: 7px 12px 7px 0; border-bottom: 1px solid var(--border); vertical-align: top; }
+    td.model { overflow-wrap: anywhere; }
+    tr.picked td { color: var(--accent2); font-weight: 600; }
+
+    .chart { position: relative; margin: 18px 0 14px; }
+    .chart svg { display: block; width: 100%; height: auto; touch-action: pan-y; }
+    .chart text { font: 13px 'Segoe UI', system-ui, sans-serif; fill: var(--muted); stroke: var(--surface); stroke-width: 4px; paint-order: stroke; }
+    .chart text.on { fill: var(--text); font-weight: 600; }
+    .chart .grid { stroke: var(--border); }
+    .chart .line { fill: none; stroke: #6f788d; stroke-width: 2; stroke-linejoin: round; }
+    .chart .dot { fill: #6f788d; stroke: var(--surface); stroke-width: 2; }
+    .chart .line.on { stroke: #9085e9; }
+    .chart .dot.on { fill: #9085e9; }
+    .chart .tip { position: absolute; pointer-events: none; width: max-content; max-width: 220px; padding: 8px 10px; font-size: 13px; line-height: 1.4; background: var(--surface2); border: 1px solid var(--border); border-radius: 8px; }
+
+    .ways { list-style: none; }
+    .ways li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; padding: 10px 0; border-top: 1px solid var(--border); }
+    .ways b { flex: 0 0 170px; }
+    code { font-family: ui-monospace, Consolas, monospace; font-size: 14px; overflow-wrap: anywhere; }
+
+    footer { max-width: 680px; margin: 0 auto; padding: 24px 20px 48px; border-top: 1px solid var(--border); color: var(--muted); font-size: 14px; }
+    footer p + p { margin-top: 10px; }
+    footer a { color: var(--muted); display: inline-block; margin-right: 14px; padding: 3px 0; }
+    footer .inline { display: inline; margin: 0; }
+    @media (max-width: 560px) {
+      main { padding-top: 32px; }
+      h1 { font-size: 26px; margin-bottom: 22px; }
+      .ask { flex-direction: column; }
+      #answer { padding: 18px 16px; }
+      .ways b { flex-basis: 100%; }
+      footer a { padding: 7px 0; }
     }
-    .hero-badge {
-      display: inline-flex; align-items: center; gap: 0.4rem;
-      background: rgba(124,106,247,0.12); border: 1px solid rgba(124,106,247,0.3);
-      color: var(--accent); font-size: 0.8rem; font-weight: 600;
-      padding: 0.3rem 0.8rem; border-radius: 999px; margin-bottom: 1.5rem;
-    }
-    .hero h1 { font-size: clamp(2rem, 5vw, 3.2rem); font-weight: 800; line-height: 1.15; margin-bottom: 1.2rem; }
-    .hero h1 span { background: linear-gradient(135deg, var(--accent), var(--accent2)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
-    .hero p { font-size: 1.1rem; color: var(--muted); max-width: 560px; margin: 0 auto 2rem; }
-    .hero-cta { display: flex; gap: 1rem; justify-content: center; flex-wrap: wrap; }
-    .hero-cta .btn { font-size: 1rem; padding: 0.7rem 1.6rem; }
-
-    /* ── Stats bar ── */
-    .stats-bar {
-      display: flex; justify-content: center; gap: 3rem; flex-wrap: wrap;
-      padding: 2rem 1.5rem;
-      border-top: 1px solid var(--border); border-bottom: 1px solid var(--border);
-      background: var(--surface);
-    }
-    .stat { text-align: center; }
-    .stat .val { font-size: 1.8rem; font-weight: 700; color: var(--accent); }
-    .stat .lbl { font-size: 0.8rem; color: var(--muted); margin-top: 0.2rem; }
-
-    /* ── How it works ── */
-    .section { max-width: 1000px; margin: 0 auto; padding: 5rem 1.5rem; }
-    .section-label { font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em; color: var(--accent); margin-bottom: 0.8rem; }
-    .section h2 { font-size: clamp(1.5rem, 3vw, 2.2rem); font-weight: 700; margin-bottom: 1rem; }
-    .section > p { color: var(--muted); max-width: 560px; margin-bottom: 3rem; }
-
-    .steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1.5rem; }
-    .step { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 1.5rem; }
-    .step-num { width: 32px; height: 32px; border-radius: 50%; background: rgba(124,106,247,0.15); color: var(--accent); font-weight: 700; font-size: 0.85rem; display: flex; align-items: center; justify-content: center; margin-bottom: 1rem; }
-    .step h3 { font-size: 1rem; font-weight: 600; margin-bottom: 0.4rem; }
-    .step p { font-size: 0.875rem; color: var(--muted); }
-
-    /* ── Features ── */
-    .features { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1.5rem; }
-    .feature { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 1.5rem; }
-    .feature-icon { font-size: 1.5rem; margin-bottom: 0.8rem; }
-    .feature h3 { font-size: 1rem; font-weight: 600; margin-bottom: 0.4rem; }
-    .feature p { font-size: 0.875rem; color: var(--muted); }
-
-    /* ── Code demo ── */
-    .demo-block {
-      background: var(--surface2); border: 1px solid var(--border); border-radius: var(--radius);
-      padding: 1.5rem; font-family: 'Cascadia Code', 'Fira Code', monospace; font-size: 0.85rem;
-      overflow-x: auto; margin: 2rem 0;
-    }
-    .demo-block .comment { color: #4b5563; }
-    .demo-block .key { color: var(--accent2); }
-    .demo-block .val { color: #f9a8d4; }
-    .demo-block .str { color: var(--success); }
-    .demo-block .url { color: var(--warn); }
-
-    /* ── Pricing tiers ── */
-    .tiers { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 1.5rem; }
-    .tier { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 2rem; position: relative; }
-    .tier.popular { border-color: var(--accent); }
-    .popular-badge { position: absolute; top: -12px; left: 50%; transform: translateX(-50%); background: var(--accent); color: #fff; font-size: 0.7rem; font-weight: 700; padding: 0.2rem 0.8rem; border-radius: 999px; text-transform: uppercase; letter-spacing: 0.05em; white-space: nowrap; }
-    .tier h3 { font-size: 1.1rem; font-weight: 600; margin-bottom: 0.5rem; }
-    .tier .price { font-size: 2.2rem; font-weight: 800; color: var(--accent); margin: 0.5rem 0; }
-    .tier .price span { font-size: 0.9rem; color: var(--muted); font-weight: normal; }
-    .tier ul { list-style: none; margin: 1.2rem 0 1.5rem; }
-    .tier ul li { font-size: 0.875rem; color: var(--muted); padding: 0.3rem 0; display: flex; gap: 0.5rem; }
-    .tier ul li::before { content: "✓"; color: var(--success); flex-shrink: 0; }
-    .tier .btn { width: 100%; justify-content: center; }
-
-    /* ── Tools grid ── */
-    .tools { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 1rem; }
-    .tool { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 1rem 1.2rem; display: flex; align-items: center; gap: 0.8rem; transition: border-color 0.15s; text-decoration: none; color: var(--text); }
-    .tool:hover { border-color: var(--accent); text-decoration: none; }
-    .tool-icon { font-size: 1.2rem; }
-    .tool-info .name { font-size: 0.875rem; font-weight: 600; }
-    .tool-info .desc { font-size: 0.75rem; color: var(--muted); }
-
-    /* ── MCP section ── */
-    .mcp-step { margin-bottom: 2rem; }
-    .mcp-step-label { font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin-bottom: 0.6rem; }
-    .mcp-tabs { display: flex; gap: 0.4rem; margin-bottom: 0; flex-wrap: wrap; }
-    .mcp-tab {
-      background: none; border: 1px solid var(--border); color: var(--muted);
-      padding: 0.4rem 1rem; border-radius: 6px 6px 0 0; cursor: pointer;
-      font-size: 0.8rem; font-weight: 600; transition: all 0.15s;
-      border-bottom: none; position: relative; top: 1px;
-    }
-    .mcp-tab:hover { color: var(--text); border-color: var(--accent); }
-    .mcp-tab.active { background: var(--surface2); color: var(--accent); border-color: var(--border); border-bottom-color: var(--surface2); }
-    .mcp-panel { display: none; }
-    .mcp-panel.active { display: block; }
-    .mcp-config-path {
-      font-size: 0.75rem; color: var(--muted); background: var(--surface);
-      border: 1px solid var(--border); border-radius: 6px; padding: 8px 12px;
-      margin-bottom: 0; border-bottom: none; border-radius: 0 6px 0 0;
-    }
-    .mcp-config-path span { display: block; line-height: 1.6; }
-    .copy-config-btn {
-      display: inline-flex; align-items: center; gap: 5px;
-      background: var(--surface2); border: 1px solid var(--border);
-      color: var(--muted); padding: 5px 12px; border-radius: 0 0 6px 6px;
-      cursor: pointer; font-size: 0.75rem; font-weight: 600;
-      border-top: none; transition: all 0.15s; width: 100%; justify-content: center;
-    }
-    .copy-config-btn:hover { color: var(--accent); border-color: var(--accent); }
-    .mcp-prompts { display: flex; flex-direction: column; gap: 0.5rem; margin-top: 0.8rem; }
-    .mcp-prompt {
-      background: var(--surface); border: 1px solid var(--border);
-      border-radius: 8px; padding: 0.6rem 1rem; font-size: 0.875rem;
-      color: var(--text); font-style: italic;
-    }
-    .mcp-prompt::before { content: "💬 "; font-style: normal; }
-    .mcp-tool-chips { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 1.5rem; }
-    .mcp-tool-chip {
-      background: rgba(124,106,247,0.1); border: 1px solid rgba(124,106,247,0.25);
-      color: var(--accent); font-size: 0.75rem; font-weight: 600;
-      padding: 0.25rem 0.7rem; border-radius: 999px; font-family: 'Cascadia Code', 'Fira Code', monospace;
-    }
-
-    /* ── CTA banner ── */
-    .cta-banner {
-      text-align: center;
-      background: linear-gradient(135deg, rgba(124,106,247,0.12), rgba(78,205,196,0.08));
-      border: 1px solid rgba(124,106,247,0.25);
-      border-radius: 16px; padding: 3.5rem 2rem; margin: 0 1.5rem 4rem;
-    }
-    .cta-banner h2 { font-size: clamp(1.4rem, 3vw, 2rem); font-weight: 700; margin-bottom: 0.8rem; }
-    .cta-banner p { color: var(--muted); margin-bottom: 1.8rem; }
-    .cta-banner .btn { font-size: 1rem; padding: 0.75rem 2rem; }
-
-    /* ── Footer ── */
-    footer { border-top: 1px solid var(--border); padding: 2rem 1.5rem; text-align: center; color: var(--muted); font-size: 0.85rem; }
-    footer a { color: var(--muted); }
-    footer a:hover { color: var(--accent); }
   </style>
 </head>
 <body>
@@ -196,13 +111,10 @@
   <a href="/" class="nav-brand">⚡ LLM Pricing</a>
   <span class="nav-spacer"></span>
   <div class="nav-links" id="navLinks">
-    <a href="/calculator">Calculator</a>
     <a href="/compare">Compare</a>
-    <a href="/trends">Trends</a>
     <a href="/chat">Chat</a>
-    <a href="/mcp-setup">MCP</a>
+    <a href="/mcp-setup">Assistants</a>
     <a href="/api-docs">API</a>
-    <a href="/whats-new">What's New</a>
     <a href="/billing" class="nav-cta">Sign in</a>
   </div>
   <button class="nav-toggle" id="navToggle" aria-label="Menu" aria-expanded="false" aria-controls="navLinks">☰</button>
@@ -221,521 +133,834 @@
 })();
 </script>
 
-<script>
-/* llmp-currency v1 */
-window.LLMPCurrency = (function () {
-  "use strict";
-  // Shared by /calculator, /compare and / (landing). The three copies must stay
-  // byte-identical: tests/test_currency_ui.py compares them. Conversion happens
-  // here, client-side, from the USD payloads; the server's /currency/rates is
-  // the same vendored table the API converts with, and /locale is the preset.
-  var STORAGE_KEY = "llmp.currency";
-  var SUPPORTED = ["USD", "EUR", "GBP", "INR", "JPY", "CAD", "AUD", "BRL", "CNY", "SGD", "CHF", "KRW", "MXN"];
-  var ZERO_DECIMAL = { JPY: true, KRW: true };
-  var NOTE = "indicative, providers bill in USD";
-  var COUNTRY_NAMES = {
-    AT: "Austria", AU: "Australia", BE: "Belgium", BR: "Brazil", CA: "Canada", CH: "Switzerland",
-    CN: "China", CY: "Cyprus", DE: "Germany", EE: "Estonia", ES: "Spain", FI: "Finland", FR: "France",
-    GB: "United Kingdom", GR: "Greece", HR: "Croatia", IE: "Ireland", IN: "India", IT: "Italy",
-    JP: "Japan", KR: "South Korea", LI: "Liechtenstein", LT: "Lithuania", LU: "Luxembourg",
-    LV: "Latvia", MT: "Malta", MX: "Mexico", NL: "Netherlands", PT: "Portugal", SG: "Singapore",
-    SI: "Slovenia", SK: "Slovakia", US: "United States"
-  };
-  var state = { currency: "USD", source: "default", country: null, rates: null, asOf: null, stale: false, placeholder: false, ready: false };
-  var containers = [];
+<main>
+  <h1>Know which model and effort level to use before you spend</h1>
 
-  function load() {
-    try {
-      var raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) return null;
-      var v = JSON.parse(raw);
-      return (v && SUPPORTED.indexOf(v.currency) >= 0) ? v : null;
-    } catch (e) { return null; }
-  }
-  function save(v) { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(v)); } catch (e) { /* private mode */ } }
-  function rateFor(code) {
-    if (code === "USD") return 1;
-    return (state.rates && state.rates[code] > 0) ? state.rates[code] : null;
-  }
-
-  async function init() {
-    try {
-      var r = await fetch("/currency/rates");
-      if (r.ok) {
-        var t = await r.json();
-        state.rates = t.rates || null; state.asOf = t.as_of || null;
-        state.stale = !!t.stale; state.placeholder = !!t.placeholder;
-      }
-    } catch (e) { /* USD only */ }
-    var stored = load();
-    if (stored) {
-      // A visitor's own choice wins, across pages and reloads; never re-prompt.
-      state.currency = stored.currency; state.source = "user"; state.country = stored.country || null;
-    } else {
-      try {
-        var l = await fetch("/locale");
-        if (l.ok) {
-          var d = await l.json();
-          if (SUPPORTED.indexOf(d.currency) >= 0) {
-            state.currency = d.currency; state.country = d.country || null;
-            state.source = d.country ? "detected" : "default";
-          }
-        }
-      } catch (e) { /* undetected -> USD */ }
-    }
-    if (!rateFor(state.currency)) state.currency = "USD";
-    state.ready = true;
-    renderAll();
-    emit();
-  }
-
-  function set(code, source) {
-    if (SUPPORTED.indexOf(code) < 0 || !rateFor(code)) return;
-    state.currency = code; state.source = source || "user";
-    if (state.source === "user") save({ currency: code, source: "user", country: state.country });
-    renderAll();
-    emit();
-  }
-  function emit() {
-    try { window.dispatchEvent(new CustomEvent("llmp-currency-change", { detail: { currency: state.currency } })); } catch (e) { /* old browser */ }
-  }
-  function convert(usd) { return usd * (rateFor(state.currency) || 1); }
-
-  function money(v, minFd, maxFd) {
-    try {
-      return new Intl.NumberFormat(undefined, { style: "currency", currency: state.currency, minimumFractionDigits: minFd, maximumFractionDigits: maxFd }).format(v);
-    } catch (e) { return v.toFixed(maxFd) + " " + state.currency; }
-  }
-  // Amounts: the pages' existing magnitude bands, in the selected currency.
-  // JPY/KRW: no minor units from 1 up, up to 4 significant digits below 1.
-  function format(usd) {
-    var v = convert(usd), c = state.currency, zero = !!ZERO_DECIMAL[c];
-    if (v === 0) return money(0, zero ? 0 : 2, zero ? 0 : 2);
-    if (v < 0.000001) return v.toExponential(2) + " " + c;
-    if (zero) {
-      if (v >= 1) return money(v, 0, 0);
-      try {
-        return new Intl.NumberFormat(undefined, { style: "currency", currency: c, minimumFractionDigits: 0, maximumSignificantDigits: 4 }).format(v);
-      } catch (e) { return v.toPrecision(4) + " " + c; }
-    }
-    if (v < 0.01) return money(v, 6, 6);
-    if (v < 1) return money(v, 4, 4);
-    if (v < 100) return money(v, 2, 2);
-    return money(v, 0, 0);
-  }
-  // Per-token rates stay unit-less numbers followed by the code; never collapse to 0.
-  function formatRate(usdPerToken) {
-    var v = convert(usdPerToken);
-    var s = v === 0 ? "0" : (v < 0.000001 ? v.toExponential(2) : v.toPrecision(4));
-    return s + " " + state.currency;
-  }
-
-  function countryName(code) { return code ? (COUNTRY_NAMES[code] || code) : null; }
-  function noteHtml() {
-    var c = state.currency, parts = ["Prices in <strong>" + c + "</strong>"];
-    if (state.source === "detected" && state.country) parts.push("detected: " + countryName(state.country));
-    parts.push('<a href="#" class="currency-change">change</a>');
-    if (c !== "USD" && rateFor(c)) {
-      parts.push("1 USD = " + rateFor(c) + " " + c + (state.asOf ? " as of " + state.asOf : "")
-        + (state.stale ? ' <span class="currency-stale">(stale)</span>' : "")
-        + (state.placeholder ? " (placeholder rates)" : ""));
-      parts.push(NOTE);
-    }
-    return parts.join(" &middot; ");
-  }
-  function ensureStyle() {
-    if (document.getElementById("llmp-currency-style")) return;
-    var s = document.createElement("style");
-    s.id = "llmp-currency-style";
-    s.textContent = ".currency-control{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:12px;color:#8892a4;margin:0 0 14px;min-width:0;max-width:100%}"
-      + ".currency-control label{font-weight:600;text-transform:uppercase;letter-spacing:.05em;font-size:11px}"
-      + ".currency-control select{background:#22263a;color:#e2e8f0;border:1px solid #2e3347;border-radius:6px;padding:4px 8px;font-size:12px;max-width:100%}"
-      + ".currency-note{overflow-wrap:anywhere;min-width:0;flex:1 1 200px}.currency-note strong{color:#e2e8f0}"
-      + ".currency-note a{color:#7c6af7;text-decoration:none}.currency-note a:hover{text-decoration:underline}"
-      + ".currency-stale{color:#ed8936;font-weight:600}";
-    document.head.appendChild(s);
-  }
-  function renderControl(el) {
-    if (!el) return;
-    ensureStyle();
-    if (containers.indexOf(el) < 0) containers.push(el);
-    if (!/\bcurrency-control\b/.test(el.className)) el.className = (el.className ? el.className + " " : "") + "currency-control";
-    var opts = SUPPORTED.map(function (c) {
-      return '<option value="' + c + '"' + (c === state.currency ? " selected" : "") + ">" + c + "</option>";
-    }).join("");
-    el.innerHTML = '<label for="currency-select">Currency</label>'
-      + '<select id="currency-select" aria-label="Display currency">' + opts + "</select>"
-      + '<span class="currency-note">' + noteHtml() + "</span>";
-    var sel = el.querySelector("select");
-    sel.onchange = function () { set(sel.value, "user"); };
-    var ch = el.querySelector(".currency-change");
-    if (ch) ch.onclick = function (ev) { ev.preventDefault(); sel.focus(); };
-  }
-  function renderAll() { containers.forEach(renderControl); }
-
-  return {
-    STORAGE_KEY: STORAGE_KEY, SUPPORTED: SUPPORTED,
-    init: init, set: set, convert: convert, format: format, formatRate: formatRate, renderControl: renderControl,
-    get currency() { return state.currency; },
-    get state() { return state; }
-  };
-})();
-</script>
-
-<!-- Hero -->
-<div class="hero">
-  <div class="hero-badge">⚡ Price, quality and effort level</div>
-  <h1>Know which model and effort level to use <span>before you spend</span></h1>
-  <p>Compare price and quality across 30 providers. For 9 models, see what one attempt at a coding task cost at each effort level in a published test. Our <a href="/data-quality" style="color:var(--accent2)">live report</a> shows how many prices are confirmed with the provider and how many come from an open price list.</p>
-  <div class="hero-cta">
-    <a href="/compare" class="btn btn-primary">Compare models, no sign-up</a>
-    <a href="/billing" class="btn btn-outline">Get free API key</a>
+  <form id="ask">
+    <label for="work">What is the work?</label>
+    <div class="ask">
+      <input id="work" type="text" maxlength="300" placeholder="For example: fix a Python bug" autocomplete="off">
+      <button type="submit">Pick a model</button>
+    </div>
+  </form>
+  <div class="tries" id="tries">
+    <button type="button" class="link">Fix a Python bug</button>
+    <button type="button" class="link">Write a sales email</button>
+    <button type="button" class="link">Review a contract</button>
   </div>
-</div>
+  <p class="quiet">Free, no sign-up. What you type here stays in your browser.</p>
 
-<!-- Stats -->
-<div class="stats-bar">
-  <div class="stat"><div class="val">30</div><div class="lbl">Providers tracked</div></div>
-  <div class="stat"><div class="val">600+</div><div class="lbl">Models compared</div></div>
-  <div class="stat"><div class="val">Free</div><div class="lbl">API key, no credit card</div></div>
-  <div class="stat"><div class="val">Weekly</div><div class="lbl">Check against an open price list</div></div>
-</div>
+  <section id="answer" aria-live="polite" aria-busy="true"><p>Finding a model to start with…</p></section>
+  <noscript><p>This page needs JavaScript. In a terminal, <code>npx -y llm-pricing-mcp pick</code> gives the same answer.</p></noscript>
 
-<!-- Currency (OWNER DECISION: selector and note only — the landing has no live prices to convert;
-     the choice carries to /calculator and /compare via the shared llmp.currency key) -->
-<div id="currency-control" style="justify-content:center;max-width:1100px;margin:0 auto 1.5rem;padding:0 1.5rem"></div>
+  <h2 id="tools">Use it where you work</h2>
+  <ul class="ways">
+    <li><b>In a terminal</b> <code id="command">npx -y llm-pricing-mcp pick</code> <button type="button" class="link" id="copy">Copy</button></li>
+    <li id="mcp"><b>In your AI assistant</b> <a href="/mcp-setup">Connect Claude, Cursor or VS Code</a></li>
+    <li><b>In your own code</b> <a href="/api-docs">See the API</a></li>
+    <li><b>Have a question?</b> <a href="/chat">Ask in the chat</a></li>
+  </ul>
+</main>
 
-<!-- How it works -->
-<div class="section">
-  <div class="section-label">How it works</div>
-  <h2>Choose before you spend, check after</h2>
-  <p>Models with the same price per token can cost very different amounts per task. A higher effort level means more thinking, and thinking is billed.</p>
-  <div class="steps">
-    <div class="step">
-      <div class="step-num">1</div>
-      <h3>Compare price and quality</h3>
-      <p>See current prices next to quality scores. You don't need a key.</p>
-    </div>
-    <div class="step">
-      <div class="step-num">2</div>
-      <h3>Check the effort level</h3>
-      <p>For 9 models, see the cost and score of one attempt at a coding task at each effort level.</p>
-    </div>
-    <div class="step">
-      <div class="step-num">3</div>
-      <h3>Set your limits</h3>
-      <p>With a free key, give the router a price limit and a lowest quality score, and it picks a model.</p>
-    </div>
-    <div class="step">
-      <div class="step-num">4</div>
-      <h3>Check your own cost</h3>
-      <p>Report your calls to see cost per finished task by model and effort level, failed attempts included.</p>
-    </div>
-  </div>
-
-  <!-- Command demo: tests/test_npm_pick.py checks it against the command's output -->
-  <pre class="demo-block" id="pick-demo" style="overflow-x:auto;white-space:pre"><span class="comment"># One command. No sign-up, no key.</span>
-npx -y llm-pricing-mcp pick
-
-<span class="str">  Start with claude-opus-5-6 at low effort: $1.28 an attempt, score 56.2</span>
-<span class="str">  (the cheapest within 10% of the top score)</span>
-
-     COST   SCORE  MODEL              EFFORT
-     $0.27  7.9    gemini-helium      low
-     $0.28  9.7    claude-sonnet-5-5  low
-     $0.37  15.0   claude-sonnet-5-5  medium
-     $0.40  33.1   gpt-6.2-sol        low
-     $0.48  42.1   claude-sonnet-5-6  low
-     $0.59  46.6   claude-sonnet-5-6  medium
-     $0.96  49.5   claude-sonnet-5-6  high
-  &gt;  $1.28  56.2   claude-opus-5-6    low
-     $3.12  57.6   claude-opus-5-6    xhigh</pre>
-  <p style="margin:1.5rem 0 .6rem;font-size:.95rem;color:var(--muted)">For your own question, <code>npx -y llm-pricing-mcp ask "your question"</code> sends it to the pricing chat, where an AI model answers. <code>pick</code> keeps your words on your computer.</p>
-  <p style="margin:0 0 .6rem;font-size:.95rem;color:var(--muted)">The same figures are on the API, also without a key:</p>
-
-  <!-- Code demo: tests/test_front_page.py checks the figures against data/task_costs.json -->
-  <div class="demo-block">
-    <span class="comment"># Price, quality and cost by effort level</span><br>
-    curl <span class="url">"https://llm-pricing-api.fly.dev/performance?provider=anthropic"</span><br><br>
-    <span class="comment"># Part of the answer for one model, read on Dec 25, 2026</span><br>
-    {<br>
-    &nbsp;&nbsp;<span class="key">"model_name"</span>: <span class="str">"claude-sonnet-5-6"</span>,<br>
-    &nbsp;&nbsp;<span class="key">"cost_per_input_token"</span>: <span class="val">0.000002</span>, <span class="key">"cost_per_output_token"</span>: <span class="val">0.00001</span>,<br>
-    &nbsp;&nbsp;<span class="key">"quality_score"</span>: <span class="val">84.5</span>,<br>
-    &nbsp;&nbsp;<span class="key">"task_costs"</span>: [{ <span class="key">"test"</span>: <span class="str">"FrontierCode 2.0"</span>, <span class="key">"levels"</span>: [<br>
-    &nbsp;&nbsp;&nbsp;&nbsp;{ <span class="key">"effort"</span>: <span class="str">"low"</span>, <span class="key">"cost_usd"</span>: <span class="val">0.48</span>, <span class="key">"score"</span>: <span class="val">42.1</span> },<br>
-    &nbsp;&nbsp;&nbsp;&nbsp;{ <span class="key">"effort"</span>: <span class="str">"medium"</span>, <span class="key">"cost_usd"</span>: <span class="val">0.59</span>, <span class="key">"score"</span>: <span class="val">46.6</span> },<br>
-    &nbsp;&nbsp;&nbsp;&nbsp;{ <span class="key">"effort"</span>: <span class="str">"high"</span>, <span class="key">"cost_usd"</span>: <span class="val">0.96</span>, <span class="key">"score"</span>: <span class="val">49.5</span> },<br>
-    &nbsp;&nbsp;&nbsp;&nbsp;{ <span class="key">"effort"</span>: <span class="str">"xhigh"</span>, <span class="key">"cost_usd"</span>: <span class="val">1.61</span>, <span class="key">"score"</span>: <span class="val">52.1</span> },<br>
-    &nbsp;&nbsp;&nbsp;&nbsp;{ <span class="key">"effort"</span>: <span class="str">"max"</span>, <span class="key">"cost_usd"</span>: <span class="val">3.79</span>, <span class="key">"score"</span>: <span class="val">52.0</span> }<br>
-    &nbsp;&nbsp;] }]<br>
-    }
-  </div>
-  <p style="margin-top:.6rem;font-size:.85rem;color:var(--muted)">Effort costs come from one coding test, FrontierCode 2.0 by Cognition, with results <a href="https://www.anthropic.com/claude-opus-5-6-and-sonnet-5-6" target="_blank" rel="noopener" style="color:var(--accent)">published by Anthropic</a> on Dec 21, 2026. They cover 9 models and say nothing about other kinds of work.</p>
-</div>
-
-<!-- Features -->
-<div class="section" id="features" style="padding-top:0">
-  <div class="section-label">Features</div>
-  <h2>Everything you need to optimize AI spend</h2>
-  <p>Built for developers and teams who care about cost without sacrificing quality.</p>
-  <div class="features">
-    <div class="feature">
-      <div class="feature-icon">🔀</div>
-      <h3>Smart Router</h3>
-      <p>Filter by cost, quality score, context window, provider, and task type. Get the optimal model every time.</p>
-    </div>
-    <div class="feature">
-      <div class="feature-icon">📊</div>
-      <h3>Prices With a Source</h3>
-      <p>Prices from OpenAI, Anthropic, Google, DeepSeek, xAI, Cerebras, NVIDIA NIM, Groq, Mistral, Cohere, Together AI and more. Our data marks each price as confirmed with the provider or taken from LiteLLM's open price list. Retired models, and confirmed prices that no longer match that list, are withheld.</p>
-    </div>
-    <div class="feature">
-      <div class="feature-icon">💰</div>
-      <h3>Savings Tracker</h3>
-      <p>Automatically tracks how much you save vs. the most expensive alternative on every routing decision.</p>
-    </div>
-    <div class="feature">
-      <div class="feature-icon">⚡</div>
-      <h3>Streaming Router</h3>
-      <p>SSE streaming endpoint for real-time routing decisions. See every step of the recommendation process.</p>
-    </div>
-    <div class="feature">
-      <div class="feature-icon">🏆</div>
-      <h3>Quality Index</h3>
-      <p>Models scored 0–100 on quality, with a quality-per-dollar score. Scores are half the <a href="https://epoch.ai/eci" target="_blank" rel="noopener">Epoch Capabilities Index</a> by Epoch AI (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>).</p>
-    </div>
-    <div class="feature">
-      <div class="feature-icon">🔌</div>
-      <h3>OpenAI Compatible</h3>
-      <p>Drop-in replacement for the OpenAI SDK. Point your <code style="font-size:0.8rem;color:var(--accent2)">base_url</code> here — no code changes needed.</p>
-    </div>
-  </div>
-</div>
-
-<!-- MCP Integration -->
-<div class="section" id="mcp" style="padding-top:0">
-  <div class="section-label">MCP Integration</div>
-  <h2>Use from Claude, VS Code &amp; Cursor</h2>
-  <p>Connect any MCP-compatible AI assistant in under 2 minutes. <strong style="color:var(--success)">No API key required</strong> for the pricing tools — nothing to clone, no Python: the hosted server answers every tool call. The usage and budget tools take your free service key on the connection (<a href="/mcp-setup" style="color:var(--accent)">how</a>).</p>
-
-  <!-- Step 1 -->
-  <div class="mcp-step">
-    <div class="mcp-step-label">Step 1 — Pick a connection</div>
-    <div class="demo-block">
-      <span class="comment"># Option A — clients that speak HTTP: point them at the hosted server</span><br>
-      <span class="url">https://llm-pricing-api.fly.dev/mcp?tools=short</span><br><br>
-      <span class="comment"># Option B — STDIO-only clients: the npm bridge (Node 22.23.4+ / 24.22.1+ / 26.12.1+)</span><br>
-      <span class="str">npx -y llm-pricing-mcp</span>
-    </div>
-    <p style="margin-top:.6rem;font-size:.85rem;color:var(--muted)">Published on <a href="https://www.npmjs.com/package/llm-pricing-mcp" style="color:var(--accent)">npm as llm-pricing-mcp</a> (v1.6.0, MIT) and in the MCP Registry as <code>io.github.skakumanu/llm-pricing-mcp-server</code>. Full setup, including a local Python option, on the <a href="/mcp-setup" style="color:var(--accent)">MCP page</a>.</p>
-  </div>
-
-  <!-- Step 2 -->
-  <div class="mcp-step">
-    <div class="mcp-step-label">Step 2 — Add to your client config</div>
-    <div class="mcp-tabs">
-      <button class="mcp-tab active" onclick="showMcpTab('claude')">Claude Desktop</button>
-      <button class="mcp-tab" onclick="showMcpTab('vscode')">VS Code (Cline)</button>
-      <button class="mcp-tab" onclick="showMcpTab('cursor')">Cursor</button>
-    </div>
-
-    <!-- Claude Desktop -->
-    <div class="mcp-panel active" id="mcp-claude">
-      <div class="mcp-config-path">
-        <span>📁 <strong>Windows:</strong> %APPDATA%\Claude\claude_desktop_config.json</span>
-        <span>📁 <strong>Mac:</strong> ~/Library/Application Support/Claude/claude_desktop_config.json</span>
-      </div>
-      <div class="demo-block" style="border-radius:0;border-top:none;border-bottom:none;margin:0">
-{<br>
-&nbsp;&nbsp;<span class="key">"mcpServers"</span>: {<br>
-&nbsp;&nbsp;&nbsp;&nbsp;<span class="key">"llm-pricing"</span>: {<br>
-&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="key">"command"</span>: <span class="str">"npx"</span>,<br>
-&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="key">"args"</span>: [<span class="str">"-y"</span>, <span class="str">"llm-pricing-mcp"</span>]<br>
-&nbsp;&nbsp;&nbsp;&nbsp;}<br>
-&nbsp;&nbsp;}<br>
-}
-      </div>
-      <button class="copy-config-btn" onclick="copyMcpConfig('claude')">📋 Copy JSON</button>
-    </div>
-
-    <!-- VS Code Cline -->
-    <div class="mcp-panel" id="mcp-vscode">
-      <div class="mcp-config-path">
-        <span>📁 Open Cline in VS Code → Settings (⚙️) → MCP Servers → Edit JSON</span>
-      </div>
-      <div class="demo-block" style="border-radius:0;border-top:none;border-bottom:none;margin:0">
-{<br>
-&nbsp;&nbsp;<span class="key">"mcpServers"</span>: {<br>
-&nbsp;&nbsp;&nbsp;&nbsp;<span class="key">"llm-pricing"</span>: {<br>
-&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="key">"command"</span>: <span class="str">"npx"</span>,<br>
-&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="key">"args"</span>: [<span class="str">"-y"</span>, <span class="str">"llm-pricing-mcp"</span>]<br>
-&nbsp;&nbsp;&nbsp;&nbsp;}<br>
-&nbsp;&nbsp;}<br>
-}
-      </div>
-      <button class="copy-config-btn" onclick="copyMcpConfig('vscode')">📋 Copy JSON</button>
-    </div>
-
-    <!-- Cursor -->
-    <div class="mcp-panel" id="mcp-cursor">
-      <div class="mcp-config-path">
-        <span>📁 <strong>Windows:</strong> %USERPROFILE%\.cursor\mcp.json</span>
-        <span>📁 <strong>Mac/Linux:</strong> ~/.cursor/mcp.json</span>
-      </div>
-      <div class="demo-block" style="border-radius:0;border-top:none;border-bottom:none;margin:0">
-{<br>
-&nbsp;&nbsp;<span class="key">"mcpServers"</span>: {<br>
-&nbsp;&nbsp;&nbsp;&nbsp;<span class="key">"llm-pricing"</span>: {<br>
-&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="key">"command"</span>: <span class="str">"npx"</span>,<br>
-&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="key">"args"</span>: [<span class="str">"-y"</span>, <span class="str">"llm-pricing-mcp"</span>]<br>
-&nbsp;&nbsp;&nbsp;&nbsp;}<br>
-&nbsp;&nbsp;}<br>
-}
-      </div>
-      <button class="copy-config-btn" onclick="copyMcpConfig('cursor')">📋 Copy JSON</button>
-    </div>
-  </div>
-
-  <!-- Step 3 -->
-  <div class="mcp-step">
-    <div class="mcp-step-label">Step 3 — Restart your client and ask</div>
-    <div class="mcp-prompts">
-      <div class="mcp-prompt">What's the cheapest model for RAG right now?</div>
-      <div class="mcp-prompt">Compare GPT-6.2 Sol and Claude Sonnet 5.6 on cost and quality</div>
-      <div class="mcp-prompt">What would 10M tokens cost on Gemini 4 Neon?</div>
-      <div class="mcp-prompt">Which model gives the best quality per dollar under $5/1M tokens?</div>
-    </div>
-  </div>
-
-  <!-- Available tools -->
-  <div class="mcp-step" style="margin-bottom:0">
-    <div class="mcp-step-label">32 tools available, 8 of them shown at the Option A address</div>
-    <div class="mcp-tool-chips">
-      <span class="mcp-tool-chip">support_chat</span>
-      <span class="mcp-tool-chip">get_all_pricing</span>
-      <span class="mcp-tool-chip">estimate_cost</span>
-      <span class="mcp-tool-chip">compare_costs</span>
-      <span class="mcp-tool-chip">get_performance_metrics</span>
-      <span class="mcp-tool-chip">get_pricing_trends</span>
-      <span class="mcp-tool-chip">get_pricing_history</span>
-      <span class="mcp-tool-chip">get_use_cases</span>
-      <span class="mcp-tool-chip">ask_agent</span>
-      <span class="mcp-tool-chip">register_price_alert</span>
-      <span class="mcp-tool-chip">manage_price_alert</span>
-      <span class="mcp-tool-chip">get_telemetry</span>
-      <span class="mcp-tool-chip">get_pricing_export_url</span>
-    </div>
-  </div>
-</div>
-
-<!-- Pricing tiers -->
-<div class="section" id="pricing">
-  <div class="section-label">Pricing</div>
-  <h2>Simple, honest plans</h2>
-  <p>Start free. Paid plans raise your rate limit, your support assistant allowance and your place in the owner's escalation queue; the data and every tool are the same for everyone. Details in the <a href="/faq" style="color:var(--accent)">FAQ</a>.</p>
-  <div class="tiers">
-    <div class="tier">
-      <h3>Free</h3>
-      <div class="price">$0 <span>/mo</span></div>
-      <ul>
-        <li>30 requests / minute</li>
-        <li>Live pricing, router and every tool</li>
-        <li>Support assistant: $0.50/day allowance</li>
-        <li>Escalations: standard priority</li>
-      </ul>
-      <a href="/billing" class="btn btn-outline">Get started free</a>
-    </div>
-    <div class="tier popular">
-      <div class="popular-badge">Most popular</div>
-      <h3>Pro</h3>
-      <div class="price">$29 <span>/mo</span></div>
-      <ul>
-        <li>120 requests / minute</li>
-        <li>Everything in Free</li>
-        <li>Support assistant: $3.00/day allowance</li>
-        <li>Escalations: pro priority (ahead of free)</li>
-      </ul>
-      <a href="/billing" class="btn btn-primary">Upgrade to Pro</a>
-    </div>
-    <div class="tier">
-      <h3>Enterprise</h3>
-      <div class="price">$299 <span>/mo</span></div>
-      <ul>
-        <li>600 requests / minute</li>
-        <li>Everything in Free</li>
-        <li>Support assistant: $10.00/day allowance</li>
-        <li>Escalations: enterprise priority (first in the queue)</li>
-      </ul>
-      <a href="/billing" class="btn btn-outline">Upgrade</a>
-    </div>
-  </div>
-</div>
-
-<!-- Tools -->
-<div class="section" id="tools">
-  <div class="section-label">Tools</div>
-  <h2>Explore the full platform</h2>
-  <p>Every tool is free. No API key required for read-only access.</p>
-  <div class="tools">
-    <a href="/calculator" class="tool"><span class="tool-icon">🧮</span><div class="tool-info"><div class="name">Calculator</div><div class="desc">Estimate costs</div></div></a>
-    <a href="/compare" class="tool"><span class="tool-icon">⚖️</span><div class="tool-info"><div class="name">Compare</div><div class="desc">Side-by-side models</div></div></a>
-    <a href="/history" class="tool"><span class="tool-icon">📈</span><div class="tool-info"><div class="name">Price History</div><div class="desc">Track changes</div></div></a>
-    <a href="/trends" class="tool"><span class="tool-icon">📉</span><div class="tool-info"><div class="name">Trends</div><div class="desc">Market trends</div></div></a>
-    <a href="/chat" class="tool"><span class="tool-icon">💬</span><div class="tool-info"><div class="name">AI Agent</div><div class="desc">Ask questions</div></div></a>
-    <a href="/widget" class="tool"><span class="tool-icon">🪟</span><div class="tool-info"><div class="name">Widget</div><div class="desc">Embed anywhere</div></div></a>
-    <a href="/api-docs" class="tool"><span class="tool-icon">📖</span><div class="tool-info"><div class="name">API Docs</div><div class="desc">OpenAPI spec</div></div></a>
-    <a href="/whats-new" class="tool"><span class="tool-icon">✨</span><div class="tool-info"><div class="name">What's New</div><div class="desc">Release notes</div></div></a>
-    <a href="/mcp-setup" class="tool"><span class="tool-icon">🔌</span><div class="tool-info"><div class="name">MCP Server</div><div class="desc">Claude, Cursor, VS Code</div></div></a>
-  </div>
-</div>
-
-<!-- CTA -->
-<div class="cta-banner">
-  <h2>Check the cost before your next AI task</h2>
-  <p>Comparing needs no sign-up. A free API key adds the router and your own cost per finished task.</p>
-  <a href="/billing" class="btn btn-primary">Get your free API key →</a>
-</div>
-
-<!-- Footer -->
 <footer>
-  <p>
-    <a href="/docs">API Docs</a> ·
-    <a href="/billing">Billing</a> ·
-    <a href="/admin">Admin</a> ·
-    <a href="https://github.com/skakumanu/llm-pricing-mcp-server" target="_blank">GitHub</a>
+  <p id="features">
+    <a href="/compare">Compare</a>
+    <a href="/calculator">Calculator</a>
+    <a href="/trends">Price trends</a>
+    <a href="/history">Price history</a>
+    <a href="/widget">Widget</a>
+    <a href="/whats-new">What's New</a>
+    <a id="pricing" href="/billing">Plans</a>
+    <a href="/faq">Questions</a>
+    <a href="https://github.com/skakumanu/llm-pricing-mcp-server" target="_blank" rel="noopener">GitHub</a>
+    <a href="/admin">Admin</a>
   </p>
-  <p style="margin-top:0.5rem">
-    <a href="/terms">Terms</a> ·
-    <a href="/privacy">Privacy</a> ·
-    <a href="/refunds">Refunds</a> ·
-    <a href="/dpa">DPA</a> ·
-    <a href="/subprocessors">Subprocessors</a> ·
+  <p>
+    <a href="/terms">Terms</a>
+    <a href="/privacy">Privacy</a>
+    <a href="/refunds">Refunds</a>
+    <a href="/dpa">Data processing</a>
+    <a href="/subprocessors">Subprocessors</a>
     <a href="/security">Security</a>
   </p>
-  <p style="margin-top:0.5rem">Open source · 30 providers · 600+ models · Built with FastAPI · Hosted on Fly.io</p>
+  <p>600+ models from 30 providers. Some prices are confirmed with the provider and the rest come from LiteLLM's open price list: <a class="inline" href="/data-quality">see how many</a>.</p>
 </footer>
 
 <script>
-    function showMcpTab(name) {
-    document.querySelectorAll('.mcp-tab').forEach(function(b){ b.classList.remove('active'); });
-    document.querySelectorAll('.mcp-panel').forEach(function(p){ p.classList.remove('active'); });
-    event.target.classList.add('active');
-    document.getElementById('mcp-' + name).classList.add('active');
+/* pick: copied from npm/llm-pricing-mcp/bin by scripts/sync_pick.py */
+function pickWords(module) {
+'use strict';
+
+/**
+ * Reads the plain words someone types after `pick`, such as "for 3d" or "fix a python bug".
+ *
+ * The published costs by effort level come from a coding test, so the words count as coding only
+ * when they clearly name code. Words that name 3D work get the 3D answer, which has no figures of its
+ * own. Words that name other work, several kinds or none get the general figures. Everything is
+ * matched here, on the user's computer; the words are never sent anywhere.
+ */
+
+const set = (words) => new Set(words.split(/\s+/));
+
+// Words that hardly mean anything but code
+const CODE = set(`
+  code coding codebase programming programmer refactor refactoring debug debugging debugger bugfix
+  python javascript typescript kotlin golang php haskell c++ c# sql mysql postgres postgresql sqlite html css
+  django fastapi laravel node.js nodejs next.js three.js webgl opengl shader shaders powershell terraform kubernetes
+  dockerfile regex backend frontend api apis sdk repo repos repository compiler unittest unittests github gitlab
+`.trim());
+
+// Names of languages and tools that are also everyday words. They need a word from PARTS beside them
+const TOOLS = set('rust react java swift ruby perl scala angular vue svelte flask rails bash apex docker unity unreal');
+const PARTS = set(`
+  app apps script scripts function functions program programs component components module class server servers
+  database endpoint endpoints library package game games bug bugs error errors test tests query service
+`.trim());
+
+// Things that are code when someone builds them, and something else when someone writes about them
+const BUILT = set('app apps website websites webpage webapp software plugin plugins chatbot');
+const BUILD = set('build develop developing make making create creating write writing fix fixing implement implementing deploy');
+
+// Words that name other work
+const OTHER = set(`
+  about email emails mail letter letters essay essays blog blogs article articles post posts newsletter story stories
+  poem poems novel book books speech presentation slides report reports summary summaries summarize summarise
+  summarizing translate translating translation copy copywriting text description descriptions documentation docs
+  proofread proofreading edit editing rewrite rewriting marketing sales advert ads campaign slogan seo resume cv
+  interview interviews contract contracts legal law policy policies research analysis analyze analyse plan planning
+  strategy brainstorm brainstorming ideas advice chat conversation support customer explain explaining teach teaching
+  learn learning lesson lessons course tutorial homework quiz questions math maths medical health finance accounting
+  tax taxes budget invoice invoices recipe recipes travel trip meeting meetings notes minutes classify classification
+  extract extraction spreadsheet image images picture pictures photo photos logo video videos audio music voice
+  transcribe transcription
+`.trim());
+
+// Work where a wrong answer is costly, so the answer starts with quality. A rule of thumb, not a test
+const DEMANDING = set(`
+  research analysis analyze analyse strategy legal law contract contracts policy policies medical health finance accounting
+  tax taxes math maths
+`.trim());
+
+// Short, routine work that a low-cost model is usually tried on first
+const EVERYDAY = set(`
+  email emails mail newsletter post posts summary summaries summarize summarise summarizing translate translating translation
+  proofread proofreading rewrite rewriting description descriptions notes minutes classify classification extract extraction
+  support customer chat conversation recipe recipes
+`.trim());
+
+// Making these takes another kind of model. Reading or writing about them does not
+const MEDIA = set('image images picture pictures photo photos logo video videos audio music voice song songs');
+const MAKE = set('make making create creating generate generating generation generator draw drawing design designing edit editing produce compose');
+const ABOUT = set(`about describe description descriptions explain read caption captions analyze analyse analysis extract script lyrics title titles text copy
+  summarize summarise summarizing summary summaries transcribe transcription email emails post posts blog blogs article articles
+  speech lesson quiz questions ideas plan`);
+
+// Where people can see results for this kind of work. Nothing is copied from these pages
+const BOARDS = [
+  { words: set('research'), name: 'Arena, search', how: 'people vote between two answers that used web search',
+    url: 'https://arena.ai/leaderboard/chat/search' },
+  { words: set('story stories poem poems novel book books essay essays blog blogs article articles speech copywriting'),
+    name: 'Arena, creative writing', how: 'people vote between two texts', url: 'https://arena.ai/leaderboard/text/creative-writing' },
+  { words: set('contract contracts report reports docs documentation'), name: 'Arena, documents',
+    how: 'people vote between two answers about a document', url: 'https://arena.ai/leaderboard/document' },
+];
+
+// Words that name 3D models. Beside words for code or other work they only add a pointer to the 3D answer
+const THREE_D = set('3d blender cad freecad openscad cadquery solidworks onshape autocad');
+
+// "Code" in these phrases has nothing to do with programs
+const NOT_CODE = new RegExp('\\b(?:dress|zip|post|postal|area|country|promo|discount|coupon|voucher|gift|access|door|building|secret|cheat|dial|team'
+  + '|tax|penal|legal|civil|morse|qr|bar|medical|billing|diagnosis) cod(?:e|es|ing)\\b|\\bcodes? of (?:conduct|ethics|honou?r)\\b', 'g');
+
+const PHRASES = /\b(?:unit tests?|pull requests?|merge conflicts?|stack traces?|computer programs?|visual basic|fix(?:ing)? (?:\S+ ){0,2}bugs?)\b/g;
+
+// A limit in plain words is easy to miss, so it gets its own notice. PowerShell turns "$1" into nothing.
+const LIMIT = /\$\s*\d|\b\d+(?:\.\d+)?\s*(?:dollars?|usd|cents?)\b|\b(?:max|min)(?:imum)?[- ]?(?:cost|price|score)\b|\b(?:under|below|less than|at most|up to|no more than)\s*(?:$|\$|\d)/;
+
+const unique = (list) => [...new Set(list)];
+
+/** What the words say: { asked, kind, clear, because, limit, threeD, level, board }. `first` is the kind they started with, if any. */
+function readWords(words, first = null) {
+  // Control characters would let pasted text repaint the terminal
+  const asked = words.join(' ').replace(/[\p{Cc}\p{Cf}]+/gu, ' ').replace(/\s+/g, ' ').trim();
+  const text = asked.toLowerCase();
+  const limit = LIMIT.test(text);
+  const rest = text.replace(NOT_CODE, ' ');
+  const tokens = (rest.match(/[\p{L}\p{N}][\p{L}\p{N}+#.]*/gu) || []).map((t) => t.replace(/\.+$/, ''));
+  const solid = tokens.filter((t) => THREE_D.has(t));
+  const threeD = solid.length > 0;
+  if (first) return { asked, kind: first, clear: true, because: [first], limit, threeD, level: null, board: null };
+
+  const code = [...(rest.match(PHRASES) || []), ...tokens.filter((t) => CODE.has(t))];
+  if (tokens.some((t) => BUILD.has(t))) code.push(...tokens.filter((t) => BUILT.has(t)));
+  if (tokens.some((t) => PARTS.has(t))) code.push(...tokens.filter((t) => TOOLS.has(t)));
+  const other = tokens.filter((t) => OTHER.has(t));
+
+  if (threeD && !code.length && !other.length) return { asked, kind: '3d', clear: true, because: unique(solid), limit, threeD };
+  if (code.length && !other.length) return { asked, kind: 'coding', clear: true, because: unique(code), limit, threeD };
+  // Words for code too, or for 3D: it isn't clear which work this is, so nothing more is read into it
+  const level = code.length || threeD ? null
+    : tokens.some((t) => DEMANDING.has(t)) ? 'demanding' : tokens.some((t) => EVERYDAY.has(t)) ? 'everyday' : null;
+  const board = BOARDS.find((b) => tokens.some((t) => b.words.has(t))) || null;
+  const media = tokens.filter((t) => MEDIA.has(t));
+  if (media.length && !code.length && !threeD && tokens.some((t) => MAKE.has(t)) && !tokens.some((t) => ABOUT.has(t))) {
+    return { asked, kind: 'media', clear: true, because: unique(media), limit, threeD };
+  }
+  // "a 3d logo" and "a post about 3d printing" look alike here, so neither reading is called clear
+  if (other.length && !code.length && !threeD) return { asked, kind: 'general', clear: true, because: unique(other), limit, threeD, level, board };
+  return { asked, kind: 'general', clear: false, because: unique([...code, ...other]), limit, threeD, level, board };
+}
+
+/** The lines above the answer: how the words were read, which figures that means, and how to get the other answer. */
+function explain(read, opts) {
+  const quoted = read.because.slice(0, 3).map((w) => `"${w}"`).join(', ');
+  const out = [`You asked about: ${read.asked}`];
+  if (read.kind === '3d') {
+    out.push(`Read as 3D work, because of ${quoted}.`,
+      'Figures used: prices only. There are no 3D test results here, so no model is picked.',
+      'If you are writing code, run: npx -y llm-pricing-mcp pick coding');
+  } else if (read.kind === 'coding') {
+    out.push(`Read as coding work, because of ${quoted}.`,
+      'Figures used: one published coding test. It did not test your own task.',
+      'If this is not about writing code, run: npx -y llm-pricing-mcp pick general');
+  } else {
+    out.push(read.clear ? `Read as work other than coding, because of ${quoted}.`
+      : 'These words could mean writing code or other work, so this is the general answer.',
+    'Figures used: price and a general quality score. There are no test results here for this kind of work.',
+    'If you are writing code, run: npx -y llm-pricing-mcp pick coding');
+    if (read.level === 'demanding') out.push('Our rule of thumb: this is demanding work, so the answer starts with quality.');
+    if (read.level === 'everyday') out.push('Our rule of thumb: this is everyday work, so the answer starts with cost.');
+  }
+  if (read.threeD && read.kind !== '3d') out.push('If you want a 3D model made, run: npx -y llm-pricing-mcp pick 3d');
+  if (read.limit && opts.maxCost === null && opts.minScore === null) {
+    out.push('A limit in plain words is not applied. Set it with --max-cost 1 or --min-score 45.');
+  }
+  if (opts.maxCost !== null) {
+    out.push(`--max-cost ${opts.maxCost} is read as ${read.kind === 'coding' ? 'USD for one attempt' : 'the average price in USD per 1M tokens'}.`);
+  }
+  return out.join('\n');
+}
+
+module.exports = { readWords, explain };
+}
+function pickCommand(module, require, fetch) {
+'use strict';
+
+/**
+ * `llm-pricing-mcp pick`: which model and effort level to use, answered in the terminal.
+ *
+ * Reads the hosted server's public GET /performance, which needs no key, and does the
+ * comparison here. For coding it uses the published cost and score of one attempt at each
+ * effort level, one test at a time, because figures from two tests can't be compared. For
+ * other work there are no such figures, so it compares price and quality score and says so:
+ * demanding work starts with quality, everyday work with cost, and anything else shows both ends.
+ * For 3D work it picks nothing: it names public 3D boards and lists prices. It links to those boards
+ * and copies no result from them, because their terms don't allow it or don't say.
+ * `pick small` compares small language models the same way as other work, and says how many have no score.
+ * Plain words, such as `pick for 3d`, are read in ./words.js.
+ */
+
+const { readWords, explain } = require('./words.js');
+
+const USAGE = `Which model and effort level should I use? No sign-up, no key.
+
+  npx -y llm-pricing-mcp pick [coding|general|small|3d|your own words] [options]
+
+  coding      cost and score of one attempt at each effort level (default)
+  general     price and quality score, for work with no published effort costs
+  small       the same for small language models, up to 15 billion parameters
+  3d          where to see who is best at 3D, and what the models cost
+  your words  such as: pick fix a python bug, or: pick write a sales email
+              They are read on your computer and never sent.
+
+  --max-cost <usd>    coding: most to pay for one attempt
+                      general, small and 3d: highest average price per 1M tokens
+  --min-score <n>     lowest score to accept (coding: test score, others: quality score)
+  --json              print the answer as JSON
+  --help              show this text
+`;
+
+// Without limits, the pick is the cheapest option that scores at least this share of the top score.
+const NEAR_TOP = 0.9;
+
+const BOARDS_3D = [
+  { name: 'Design Arena, Blender', good_for: 'Blender models and scenes', how: 'people vote between two results',
+    url: 'https://intelligence.ai/leaderboard/code/blender' },
+  { name: 'BenchCAD', good_for: 'Exact parts from drawings', how: 'measured; makers report some of the scores themselves',
+    url: 'https://benchcad.com/leaderboard.html' },
+];
+const PRICES_SHOWN = 10;
+
+const MEDIA_ANSWER = (read) => `You asked about: ${read.asked}
+Read as making images, video or sound, because of ${read.because.slice(0, 3).map((w) => `"${w}"`).join(', ')}.
+
+No answer: this command covers models that write text. It has no prices or tests for this kind of work.
+If you want text about it, run: npx -y llm-pricing-mcp pick general`;
+
+const ASK = 'For an answer about your own task, an AI model can help. This sends your question to the server:\n'
+  + 'npx -y llm-pricing-mcp ask "your question"';
+
+class UsageError extends Error {}
+
+function parseArgs(argv) {
+  const opts = { kind: 'coding', read: null, maxCost: null, minScore: null, json: false, help: false };
+  const words = [];
+  for (let i = 0; i < argv.length; i++) {
+    const [flag, inline] = argv[i].split(/=(.*)/s);
+    if (flag === '--json') opts.json = true;
+    else if (flag === '--help' || flag === '-h') opts.help = true;
+    else if (flag === '--max-cost' || flag === '--min-score') {
+      const raw = inline !== undefined ? inline : argv[++i];
+      const value = Number(raw);
+      if (raw === undefined || raw.trim() === '' || !Number.isFinite(value) || value < 0) {
+        throw new UsageError(`${flag} needs a number, for example ${flag} ${flag === '--max-cost' ? '1' : '45'}`);
+      }
+      opts[flag === '--max-cost' ? 'maxCost' : 'minScore'] = value;
+    } else if (/^[-\u2010-\u2015\u2212]/.test(argv[i])) {
+      // Also the long dashes that a document editor puts in, or a limit would be taken for a word
+      throw new UsageError(`Unknown option: ${argv[i]}`);
+    } else words.push(...argv[i].split(/\s+/).filter(Boolean));
+  }
+  // Only `3d` alone asks for that answer: "3d blog post" still has to be read
+  if (words.length === 1 && words[0].toLowerCase() === '3d') return { ...opts, kind: '3d' };
+  // The same for `small`: "small business website" is about the business
+  if (/^small(?: (?:language )?models?)?$/i.test(words.join(' '))) return { ...opts, kind: 'small' };
+  const first = ['coding', 'general'].find((kind) => words.length && words[0].toLowerCase() === kind);
+  if (first && words.length === 1) opts.kind = first;
+  else if (words.length) {
+    opts.read = readWords(words, first);
+    opts.kind = opts.read.kind;
+  }
+  return opts;
+}
+
+/** Options worth considering: cheapest first, each one scoring higher than every cheaper one. */
+function worthConsidering(options) {
+  const sorted = [...options].sort((a, b) => a.cost - b.cost || b.score - a.score);
+  let best = -Infinity;
+  return sorted.filter((o) => o.score > best && ((best = o.score), true));
+}
+
+function choose(options, { maxCost, minScore, read }) {
+  const list = worthConsidering(options);
+  const affordable = maxCost === null ? list : list.filter((o) => o.cost <= maxCost);
+  if (minScore !== null) return affordable.find((o) => o.score >= minScore) || null;
+  if (maxCost !== null) return affordable[affordable.length - 1] || null;
+  const top = list[list.length - 1];
+  if (read && read.level === 'demanding') return top;
+  return list.find((o) => o.score >= top.score * NEAR_TOP);
+}
+
+function reason(opts, pick) {
+  const { maxCost, minScore } = opts;
+  if (minScore !== null && maxCost !== null) return 'the cheapest that meets both limits';
+  if (minScore !== null) return `the cheapest that scores ${minScore} or more`;
+  if (maxCost !== null) return `the highest score for ${usd(maxCost)} or less`;
+  return pick.isTop ? 'the highest score' : 'the cheapest within 10% of the top score';
+}
+
+function usd(n) {
+  return `$${n >= 0.1 || n === 0 ? n.toFixed(2) : Number(n.toPrecision(2))}`;
+}
+
+const obtainable = (m) => !(m.access && m.access.status === 'restricted');
+
+function codingTests(models) {
+  const tests = new Map();
+  for (const m of models.filter(obtainable)) {
+    for (const t of m.task_costs || []) {
+      if (!tests.has(t.test)) tests.set(t.test, { about: t, models: new Set(), options: [] });
+      const entry = tests.get(t.test);
+      entry.models.add(m.model_name);
+      for (const l of t.levels) {
+        entry.options.push({ model: m.model_name, provider: m.provider, effort: l.effort, cost: l.cost_usd, score: l.score });
+      }
+    }
+  }
+  return [...tests.values()];
+}
+
+function generalOptions(models) {
+  return models
+    .filter((m) => obtainable(m) && m.quality_score && m.cost_per_input_token > 0 && m.cost_per_output_token > 0)
+    .map((m) => ({
+      model: m.model_name,
+      provider: m.provider,
+      input: m.cost_per_input_token * 1e6,
+      output: m.cost_per_output_token * 1e6,
+      // Rounded so that 2e-6 + 1e-5 is not a hair above the limit someone types
+      ...(isSmall(m) ? { billions: m.size.billion_parameters } : {}),
+      cost: Number((((m.cost_per_input_token + m.cost_per_output_token) / 2) * 1e6).toFixed(6)),
+      score: m.quality_score,
+      source: m.quality_source,
+    }));
+}
+
+const isSmall = (m) => Boolean(m.size && m.size.is_small);
+
+/** Small models with a price but no quality score: they can't be ranked, only counted and priced. */
+function unscoredSmall(models) {
+  const free = models.filter((m) => isSmall(m) && obtainable(m) && !m.quality_score && m.cost_per_input_token > 0 && m.cost_per_output_token > 0);
+  // Scored as 1 only to reuse the same price conversion; the score is dropped again
+  return generalOptions(free.map((m) => ({ ...m, quality_score: 1 })))
+    .map(({ score, source, ...o }) => o).sort((a, b) => a.cost - b.cost);
+}
+
+function table(rows) {
+  const widths = rows[0].map((_, c) => Math.max(...rows.map((r) => r[c].length)));
+  return rows.map((r) => ('  ' + r.map((cell, c) => cell.padEnd(widths[c])).join('  ')).trimEnd()).join('\n');
+}
+
+function answer(options, opts) {
+  const list = worthConsidering(options);
+  const pick = choose(options, opts);
+  const top = list[list.length - 1];
+  if (pick) pick.isTop = pick === top;
+  // Nothing says how hard the work is: a single pick would only show the rule, so both ends are given
+  const unsure = opts.kind !== 'coding' && opts.maxCost === null && opts.minScore === null && !(opts.read && opts.read.level);
+  return { list, pick, strongest: unsure && pick && pick !== top ? top : null };
+}
+
+function nothingFits(list, what) {
+  const [cheapest, top] = [list[0], list[list.length - 1]];
+  return `Nothing fits those limits. The cheapest ${what} is ${usd(cheapest.cost)} and the top score is ${top.score}.`;
+}
+
+function renderCoding(test, opts) {
+  const { list, pick } = answer(test.options, opts);
+  const a = test.about;
+  // The publisher is not a neutral party when it tested its own models
+  const makers = [...new Set(test.options.map((o) => o.provider))].filter((p) => a.credit.includes(p));
+  const out = ['For a coding task'];
+  if (pick) {
+    out.push('', `  Start with ${pick.model} at ${pick.effort} effort: ${usd(pick.cost)} an attempt, score ${pick.score.toFixed(1)}`,
+      `  (${reason(opts, pick)})`);
+  } else out.push('', `  ${nothingFits(list, 'attempt')}`);
+  out.push('', 'Paying more only helps in these steps:', '',
+    table([['', 'COST', 'SCORE', 'MODEL', 'EFFORT'],
+      ...list.map((o) => [o === pick ? '>' : '', usd(o.cost), o.score.toFixed(1), o.model, o.effort])]), '',
+    `The other ${test.options.length - list.length} of ${test.options.length} combinations cost as much or more without scoring higher.`, '',
+    `Source: ${a.test}, ${a.measures}. ${a.credit}, ${a.published_on}.`,
+    `${a.url}`,
+    `One test, ${test.models.size} models. Cost is one attempt, finished or not; score is out of 100.`,
+    ...(makers.length ? [`${makers.join(' and ')} makes some of the models in this test.`] : []),
+    'Your own tasks will cost something else, and other kinds of work may rank differently.');
+  return out.join('\n');
+}
+
+function renderGeneral(options, opts) {
+  const { list, pick, strongest } = answer(options, opts);
+  const about = (o) => `${o.model} from ${o.provider}: ${usd(o.input)} in and ${usd(o.output)} out per 1M tokens, quality ${o.score.toFixed(1)}`;
+  const source = (list.find((o) => o.source) || {}).source;
+  const out = [opts.read && !opts.read.clear ? 'General answer' : 'For work other than coding'];
+  if (strongest) {
+    out.push('', `  Low cost:  ${about(pick)}`, `  Strongest: ${about(strongest)}`,
+      '  Try the first for simple, repeated work and the second where a wrong answer is costly.');
+  } else if (pick) {
+    out.push('', `  Start with ${about(pick)}`, `  (${reason(opts, pick)})`);
+  } else out.push('', `  ${nothingFits(list, 'average price per 1M tokens')}`);
+  out.push('', 'Paying more only helps in these steps:', '',
+    table([['', 'IN', 'OUT', 'QUALITY', 'MODEL', 'PROVIDER'],
+      ...list.map((o) => [o === pick || o === strongest ? '>' : '', usd(o.input), usd(o.output), o.score.toFixed(1), o.model, o.provider])]), '',
+    ...(opts.read && opts.read.board ? [`See how people rate models at this work: ${opts.read.board.name} (${opts.read.board.how})`, opts.read.board.url, ''] : []),
+    'No effort level here: no published test in this data covers other kinds of work.',
+    'A higher effort level means more thinking, and thinking is billed as output.',
+    `Quality is out of 100${source ? `, from the ${source.name} (${source.url}), read ${source.as_of}` : ''}. Prices are per 1M tokens in USD.`, '', ASK);
+  return out.join('\n');
+}
+
+function renderSmall(options, unscored, opts) {
+  const { list, pick, strongest } = answer(options, opts);
+  const about = (o) => `${o.model} from ${o.provider}: ${usd(o.input)} in and ${usd(o.output)} out per 1M tokens, quality ${o.score.toFixed(1)}`;
+  const source = (list.find((o) => o.source) || {}).source;
+  const out = ['Small language models, up to 15 billion parameters'];
+  if (strongest) out.push('', `  Low cost:  ${about(pick)}`, `  Strongest: ${about(strongest)}`);
+  else if (pick) out.push('', `  Start with ${about(pick)}`, `  (${reason(opts, pick)})`);
+  else out.push('', `  ${nothingFits(list, 'average price per 1M tokens')}`);
+  out.push('', 'Paying more only helps in these steps:', '',
+    table([['', 'IN', 'OUT', 'QUALITY', 'BILLIONS', 'MODEL', 'PROVIDER'],
+      ...list.map((o) => [o === pick || o === strongest ? '>' : '', usd(o.input), usd(o.output), o.score.toFixed(1), String(o.billions), o.model, o.provider])]), '');
+  if (unscored.length) {
+    const c = unscored[0];
+    out.push(`Not compared: ${unscored.length} more small ${unscored.length === 1 ? 'listing has' : 'listings have'} no quality score. The cheapest is ${c.model} from ${c.provider}, ${usd(c.input)} in and ${usd(c.output)} out.`);
+  }
+  out.push('Models without a recorded size are left out. BILLIONS is the total number of parameters.',
+    'Small models score lower than the largest ones: pick general compares them all.',
+    `Quality is out of 100${source ? `, from the ${source.name} (${source.url}), read ${source.as_of}` : ''}. Prices are per 1M tokens in USD.`, '', ASK);
+  return out.join('\n');
+}
+
+/** The models with the highest general quality score within the limits, cheapest first. */
+function prices3d(options, { maxCost, minScore }) {
+  return options
+    .filter((o) => (maxCost === null || o.cost <= maxCost) && (minScore === null || o.score >= minScore))
+    .sort((a, b) => b.score - a.score || a.cost - b.cost)
+    .slice(0, PRICES_SHOWN)
+    .sort((a, b) => a.cost - b.cost || b.score - a.score);
+}
+
+function render3d(list) {
+  const out = ['For 3D work', '', '  No pick: price and general quality do not show which model is good at 3D.', '',
+    'See who leads on the board that fits your work:', ''];
+  for (const b of BOARDS_3D) out.push(`  ${b.good_for}: ${b.name} (${b.how})`, `  ${b.url}`, '');
+  if (!list.length) return [...out, 'No model here fits those limits.'].join('\n');
+  out.push('Then check what it costs, per 1M tokens in USD:', '',
+    table([['IN', 'OUT', 'MODEL', 'PROVIDER'], ...list.map((o) => [usd(o.input), usd(o.output), o.model, o.provider])]), '',
+    `Shown: up to ${PRICES_SHOWN} models with the highest general quality scores here, cheapest first. This is not a 3D ranking.`,
+    'The boards are run by others and can change. Their results are not copied here.', '', ASK);
+  return out.join('\n');
+}
+
+function asJson(options, opts, extra) {
+  const { list, pick, strongest } = answer(options, opts);
+  const clean = ({ isTop, source, ...o }) => o;
+  return { ...extra, pick: pick ? { ...clean(pick), reason: reason(opts, pick) } : null,
+    ...(strongest ? { strongest: clean(strongest) } : {}), steps: list.map(clean) };
+}
+
+async function fetchModels(endpoint, timeoutMs) {
+  const url = new URL('performance', endpoint).href;
+  let res;
+  try {
+    res = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
+  } catch (err) {
+    throw new Error(err.name === 'TimeoutError' ? `No answer from ${url} in time. Please try again.` : `Could not reach ${url}: ${err.message}`);
+  }
+  if (!res.ok) throw new Error(`${url} answered HTTP ${res.status}. Please try again later.`);
+  const body = await res.json().catch(() => null);
+  if (!body || !Array.isArray(body.models)) throw new Error(`${url} did not answer with a list of models.`);
+  return body.models;
+}
+
+/** Runs the command and returns the exit code: 0 answered, 1 nothing fits or no data, 2 wrong usage. */
+async function run(argv, { endpoint, timeoutMs, stdout, stderr }) {
+  try {
+    const opts = parseArgs(argv);
+    if (opts.help) {
+      stdout.write(USAGE);
+      return 0;
+    }
+    if (opts.kind === 'media') {
+      const asked = { asked: opts.read.asked, read_as: 'media', kind: 'media', pick: null };
+      stdout.write((opts.json ? JSON.stringify([asked], null, 2) : MEDIA_ANSWER(opts.read)) + '\n');
+      return 1;
+    }
+    const models = await fetchModels(endpoint, timeoutMs);
+    const asked = opts.read ? { asked: opts.read.asked, read_as: opts.read.clear ? opts.kind : 'unclear' } : {};
+    let results, text;
+    if (opts.kind === 'coding') {
+      const tests = codingTests(models);
+      results = tests.map((t) => asJson(t.options, opts, {
+        ...asked, kind: 'coding', test: t.about.test, cost: 'USD for one attempt', credit: t.about.credit,
+        url: t.about.url, published_on: t.about.published_on,
+      }));
+      text = () => tests.map((t) => renderCoding(t, opts)).join('\n\n');
+    } else if (opts.kind === 'small') {
+      const options = generalOptions(models.filter(isSmall));
+      const unscored = unscoredSmall(models);
+      results = options.length ? [asJson(options, opts, { kind: 'small', max_billion_parameters: 15,
+        cost: 'average USD per 1M tokens', without_score: unscored })] : [];
+      text = () => renderSmall(options, unscored, opts);
+    } else if (opts.kind === '3d') {
+      const options = generalOptions(models);
+      const list = prices3d(options, opts);
+      results = options.length ? [{ ...asked, kind: '3d', pick: null, why_no_pick: 'no 3D test results in this data',
+        boards: BOARDS_3D, cost: 'average USD per 1M tokens', prices: list.map(({ source, ...o }) => o) }] : [];
+      text = () => render3d(list);
+    } else {
+      const options = generalOptions(models);
+      results = options.length ? [asJson(options, opts, { ...asked, kind: 'general',
+        ...(opts.read && opts.read.level ? { level: opts.read.level } : {}),
+        ...(opts.read && opts.read.board ? { board: { name: opts.read.board.name, how: opts.read.board.how, url: opts.read.board.url } } : {}),
+        cost: 'average USD per 1M tokens' })] : [];
+      text = () => renderGeneral(options, opts);
+    }
+    if (!results.length) {
+      throw new Error(opts.kind === 'coding'
+        ? 'The server has no published costs by effort level right now. Try: npx -y llm-pricing-mcp pick general'
+        : `The server has no priced ${opts.kind === 'small' ? 'small models' : 'models'} with a quality score right now.`);
+    }
+    const intro = opts.read ? `${explain(opts.read, opts)}\n\n` : '';
+    stdout.write((opts.json ? JSON.stringify(results, null, 2) : intro + text()) + '\n');
+    return results.some((r) => r.pick || (r.prices && r.prices.length)) ? 0 : 1;
+  } catch (err) {
+    stderr.write(`llm-pricing-mcp: ${err.message}\n${err instanceof UsageError ? `\n${USAGE}` : ''}`);
+    return err instanceof UsageError ? 2 : 1;
+  }
+}
+
+module.exports = { run, USAGE };
+}
+/* end of pick */
+
+(function () {
+  "use strict";
+  // Asks for the models once and lets every later question use the same answer
+  var models = null;
+  function loadOnce(url, options) {
+    if (!models) {
+      models = fetch(url, options).then(function (res) {
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        return res.json();
+      });
+      models.catch(function () { models = null; });
+    }
+    return models.then(function (body) { return { ok: true, json: function () { return Promise.resolve(body); } }; });
+  }
+  var words = { exports: {} }, command = { exports: {} };
+  pickWords(words);
+  pickCommand(command, function () { return words.exports; }, loadOnce);
+
+  // The same as typing these words after `pick`, with its JSON answer. A leading dash would be read as an option.
+  function pick(text) {
+    var out = "", asked = text.split(/\s+/).map(function (w) { return w.replace(/^[-‐-―−]+/, ""); }).filter(Boolean);
+    return command.exports.run(asked.concat("--json"), {
+      endpoint: location.origin + "/", timeoutMs: 30000,
+      stdout: { write: function (s) { out += s; } }, stderr: { write: function () {} }
+    }).then(function () { return out ? JSON.parse(out) : null; });
   }
 
-  var _mcpJson = '{\n  "mcpServers": {\n    "llm-pricing": {\n      "command": "npx",\n      "args": ["-y", "llm-pricing-mcp"]\n    }\n  }\n}';
+  // el("p", {className: "quiet"}, "text", node): text is never read as HTML
+  function el(tag, props) {
+    var node = Object.assign(document.createElement(tag), props || {});
+    node.append.apply(node, Array.prototype.slice.call(arguments, 2));
+    return node;
+  }
+  function link(href, text) { return el("a", { href: href, target: "_blank", rel: "noopener" }, text); }
+  function usd(n) { return "$" + (n >= 0.1 || n === 0 ? n.toFixed(2) : Number(n.toPrecision(2))); }
+  function day(iso) { return new Date(iso + "T12:00").toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }); }
+  function same(a, b) { return a && b && a.model === b.model && a.provider === b.provider && a.effort === b.effort; }
 
-  function copyMcpConfig(tab) {
-    navigator.clipboard.writeText(_mcpJson).then(function() {
-      var btn = document.querySelector('#mcp-' + tab + ' .copy-config-btn');
-      if (btn) { btn.textContent = '✓ Copied!'; setTimeout(function(){ btn.textContent = '📋 Copy JSON'; }, 2000); }
+  var EFFORT = { low: "low", medium: "medium", high: "high", xhigh: "extra high", max: "maximum" };
+
+  function choice(o, tag) {
+    var coding = "effort" in o;
+    return el("div", { className: "choice" },
+      tag ? el("div", { className: "tag" }, tag) : "",
+      el("div", { className: "name" }, o.model, el("span", {}, coding ? " at " + EFFORT[o.effort] + " effort" : "")),
+      el("div", { className: "cost" }, coding ? usd(o.cost) + " for one attempt, score " + o.score.toFixed(1) + " out of 100"
+        : usd(o.input) + " in, " + usd(o.output) + " out, quality " + o.score.toFixed(1) + " out of 100"),
+      coding ? "" : el("div", { className: "quiet" }, "From " + o.provider + ", per million tokens"));
+  }
+
+  function table(heads, rows, picked) {
+    return el("div", { className: "scroll" }, el("table", {},
+      el("thead", {}, el("tr", {}, ...heads.map(function (h) { return el("th", { scope: "col" }, h); }))),
+      el("tbody", {}, ...rows.map(function (r, i) {
+        return el("tr", { className: picked(i) ? "picked" : "" }, ...r.map(function (c, n) { return el("td", { className: n ? "" : "model" }, c); }));
+      }))));
+  }
+
+  function others(a) {
+    var coding = a.kind === "coding", chosen = function (i) { return same(a.steps[i], a.pick) || same(a.steps[i], a.strongest); };
+    return el("details", {}, el("summary", {}, "See the other choices"),
+      el("p", { className: "quiet" }, "Cheapest first. Models that cost more without scoring higher are left out."),
+      coding ? table(["Model", "Effort", "One attempt", "Score"], a.steps.map(function (o) { return [o.model, EFFORT[o.effort], usd(o.cost), o.score.toFixed(1)]; }), chosen)
+        : table(["Model", "Provider", "In", "Out", "Quality"], a.steps.map(function (o) { return [o.model, o.provider, usd(o.input), usd(o.output), o.score.toFixed(1)]; }), chosen));
+  }
+
+  // ── The chart: cost across (each step multiplies it), score up, the pick in color ──
+  function svg(tag, attrs, text) {
+    var node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+    Object.keys(attrs || {}).forEach(function (k) { node.setAttribute(k, attrs[k]); });
+    if (text) node.textContent = text;
+    return node;
+  }
+  var redraw = null;
+  // spec: { title, across, lines: [{ name, on, dots: [{ cost, score, tip, label }] }] }. A dot with a label is a pick.
+  function chart(spec) {
+    var holder = el("div", { className: "chart" });
+    var draw = function () {
+      var W = holder.clientWidth, H = W < 480 ? 280 : 320, box = { l: 30, r: 12, t: 40, b: 46 };
+      if (!W) return;
+      var dots = spec.lines.flatMap(function (l) { return l.dots; }), costs = dots.map(function (d) { return d.cost; }), scores = dots.map(function (d) { return d.score; });
+      // Cost axis: steps of 2 for dollars, steps of 10 once prices go down to cents
+      var step = Math.min(...costs) < 0.2 ? 10 : 2, power = function (c) { return Math.log(c) / Math.log(step); };
+      var lo = Math.floor(power(Math.min(...costs)) + 1e-9), hi = Math.max(lo + 1, Math.ceil(power(Math.max(...costs)) - 1e-9));
+      var from = Math.floor(Math.min(...scores) / 10) * 10, to = Math.max(from + 10, Math.ceil(Math.max(...scores) / 10) * 10);
+      var x = function (c) { return box.l + 10 + (power(c) - lo) / (hi - lo) * (W - box.l - box.r - 20); };
+      var y = function (v) { return H - box.b - (v - from) / (to - from) * (H - box.t - box.b); };
+      var pic = svg("svg", { viewBox: "0 0 " + W + " " + H, role: "img", "aria-label": spec.title });
+      var write = function (px, py, text, anchor, on) { return pic.appendChild(svg("text", { x: px, y: py, "text-anchor": anchor, class: on ? "on" : "" }, text)); };
+      holder.replaceChildren(pic);  // on the page already, so that labels can be measured
+
+      write(0, 14, "Score out of 100", "start");
+      for (var v = from; v <= to; v += 10) {
+        pic.append(svg("line", { class: "grid", x1: box.l, x2: W - box.r, y1: y(v), y2: y(v) }));
+        write(box.l - 8, y(v) + 4, String(v), "end");
+      }
+      var every = Math.ceil((hi - lo + 1) / (W < 480 ? 5 : 8));
+      for (var p = lo; p <= hi; p += every) write(x(Math.pow(step, p)), H - box.b + 20, usd(Math.pow(step, p)).replace(/\.00$/, ""), "middle");
+      write((box.l + W - box.r) / 2, H - 4, spec.across, "middle");
+
+      // Gray first, so that the picked line lies on top
+      var order = spec.lines.slice().sort(function (a, b) { return a.on - b.on; }), taken = [], places = [];
+      order.forEach(function (l) {
+        pic.append(svg("polyline", { class: "line" + (l.on ? " on" : ""), points: l.dots.map(function (d) { return x(d.cost) + "," + y(d.score); }).join(" ") }));
+      });
+      order.forEach(function (l) {
+        l.dots.forEach(function (d) {
+          var px = x(d.cost), py = y(d.score), r = d.label ? 8 : 5;
+          pic.append(svg("circle", { class: "dot" + (l.on || d.label ? " on" : ""), cx: px, cy: py, r: r }));
+          places.push({ x: px, y: py, d: d });
+          taken.push([px - r, py - r, px + r, py + r]);
+        });
+      });
+
+      // Each label takes the first spot beside its dot that is inside the picture and free
+      var label = function (d, text, on) {
+        var px = x(d.cost), py = y(d.score), node = write(px, py, text, "start", on), w = node.getComputedTextLength();
+        var spots = [[px, py - 16, "middle"], [px + 12, py + 4, "start"], [px, py - 14, "end"], [px, py - 30, "end"], [px, py + 24, "end"], [px, py + 24, "middle"], [px, py + 24, "start"], [px - 12, py + 4, "end"], [W, py + 24, "end"]];
+        if (!on) spots.unshift(spots.splice(1, 1)[0]);
+        for (var i = 0; i < spots.length; i++) {
+          var s = spots[i], left = s[2] === "start" ? s[0] : s[2] === "end" ? s[0] - w : s[0] - w / 2, area = [left, s[1] - 12, left + w, s[1] + 4];
+          if (left < box.l || left + w > W || taken.some(function (t) { return area[0] < t[2] && area[2] > t[0] && area[1] < t[3] && area[3] > t[1]; })) continue;
+          taken.push(area);
+          node.setAttribute("x", s[0]); node.setAttribute("y", s[1]); node.setAttribute("text-anchor", s[2]);
+          return true;
+        }
+        node.remove();
+      };
+      dots.forEach(function (d) { if (d.label && !label(d, d.label, true)) label(d, d.label.split(":")[0], true); });
+      order.slice().reverse().forEach(function (l) { if (l.name) label(l.dots[l.dots.length - 1], l.name, l.on); });
+
+      var tip = el("div", { className: "tip", hidden: true });
+      pic.onpointermove = pic.onpointerdown = function (e) {
+        var at = pic.getBoundingClientRect(), mx = e.clientX - at.left, my = e.clientY - at.top;
+        var near = places.reduce(function (a, b) { return Math.hypot(a.x - mx, a.y - my) <= Math.hypot(b.x - mx, b.y - my) ? a : b; });
+        tip.hidden = Math.hypot(near.x - mx, near.y - my) > 40;
+        if (tip.hidden) return;
+        tip.textContent = near.d.tip;
+        tip.style.left = Math.max(0, Math.min(W - tip.offsetWidth, near.x - tip.offsetWidth / 2)) + "px";
+        tip.style.top = (near.y > 90 ? near.y - tip.offsetHeight - 14 : near.y + 16) + "px";
+      };
+      pic.onpointerleave = function () { tip.hidden = true; };
+      holder.append(tip);
+    };
+    redraw = draw;
+    requestAnimationFrame(draw);  // once it is on the page and has a width
+    return holder;
+  }
+  var lastWidth = 0;
+  new ResizeObserver(function () {
+    var w = document.getElementById("answer").clientWidth;
+    if (w !== lastWidth && redraw) redraw();
+    lastWidth = w;
+  }).observe(document.getElementById("answer"));
+
+  // Coding: every effort level of the picked model and of the next two best models worth paying for
+  function effortLines(a, models) {
+    var peak = {}, names = [];
+    a.steps.forEach(function (o) { peak[o.model] = Math.max(peak[o.model] || 0, o.score); if (names.indexOf(o.model) < 0) names.push(o.model); });
+    names = names.filter(function (n) { return n !== a.pick.model; }).sort(function (m, n) { return peak[n] - peak[m]; }).slice(0, 2).concat(a.pick.model);
+    return names.map(function (name) {
+      var test = models.flatMap(function (m) { return m.model_name === name ? m.task_costs || [] : []; }).find(function (t) { return t.test === a.test; });
+      return { name: name, on: name === a.pick.model, dots: test.levels.map(function (l) {
+        return { cost: l.cost_usd, score: l.score, tip: name + ", " + EFFORT[l.effort] + " effort: " + usd(l.cost_usd) + " for one attempt, score " + l.score.toFixed(1),
+          label: name === a.pick.model && l.effort === a.pick.effort ? "Start here: " + usd(l.cost_usd) : "" };
+      }) };
     });
   }
+  function codingChart(a, lines) {
+    return [chart({ title: "What one attempt at a coding task cost and how it scored, by effort level. The table under See the other choices has the main figures.", across: "Cost of one attempt", lines: lines }),
+      el("p", { className: "quiet" }, "Each dot is an effort level, from low to the highest. Shown: " + lines.length + " of the models in the test.")];
+  }
+  // Other work has no effort levels: the choices worth paying for, by price and quality
+  function priceChart(a) {
+    return chart({ title: "Price and quality of the models worth paying for. The table under See the other choices has the same figures.", across: "Average price for a million tokens",
+      lines: [{ name: "", on: false, dots: a.steps.map(function (o) {
+        return { cost: o.cost, score: o.score, tip: o.model + " from " + o.provider + ": " + usd(o.input) + " in, " + usd(o.output) + " out, quality " + o.score.toFixed(1),
+          label: same(o, a.pick) ? (a.strongest ? "Low cost" : "Start here") : same(o, a.strongest) ? "Strongest" : "" };
+      }) }] });
+  }
 
-  // Currency selector + note (no landing numbers are converted — see the comment above the control).
-  LLMPCurrency.renderControl(document.getElementById('currency-control'));
-  LLMPCurrency.init();
+  // One line on how the words were read, with a way to the other answer
+  function reading(a) {
+    var line = el("p", { className: "quiet" });
+    var other = function (text, kind) { return el("button", { type: "button", className: "link", onclick: function () { answer(kind); } }, text); };
+    if (a.kind === "small") line.append("Small models, up to 15 billion parameters");
+    else if (a.kind === "coding") line.append("For writing code. ", other("Not code?", "general"));
+    else if (a.kind === "3d") line.append("For 3D work. ", other("Writing code?", "coding"));
+    else line.append(a.read_as === "unclear" ? "This could be code or other work. " : "For work other than code. ", other("Writing code?", "coding"));
+    return line;
+  }
+
+  function codingSource(a) {
+    var makers = a.steps.map(function (o) { return o.provider; }).filter(function (p, i, all) { return a.credit.indexOf(p) >= 0 && all.indexOf(p) === i; });
+    return el("p", { className: "quiet" }, "From one published coding test, ", link(a.url, a.test), ". " + a.credit + ", " + day(a.published_on) + "."
+      + (makers.length ? " " + makers.join(" and ") + " makes some of the models in it." : "") + " Your own tasks will cost something else.");
+  }
+  function qualitySource() {
+    return el("p", { className: "quiet" }, "Quality is half the ", link("https://epoch.ai/eci", "Epoch Capabilities Index"), " by Epoch AI (",
+      link("https://creativecommons.org/licenses/by/4.0/", "CC BY 4.0"), "), which sums up many public tests. No published test here covers effort levels for this work.");
+  }
+
+  function show(a, models) {
+    if (a.kind === "media") return [el("p", {}, "No pick for this one. We only cover models that write text, not ones that make images, video or sound.")];
+    if (a.kind === "3d") {
+      return [reading(a), el("p", {}, "No pick for this one: price and general quality don't show who is good at 3D. These boards do:"),
+        ...a.boards.map(function (b) { return el("p", {}, b.good_for + ": ", link(b.url, b.name), " (" + b.how + ")"); }),
+        el("details", {}, el("summary", {}, "See what strong models cost"), el("p", { className: "quiet" }, "Per million tokens. This is not a 3D ranking."),
+          table(["Model", "Provider", "In", "Out"], a.prices.map(function (o) { return [o.model, o.provider, usd(o.input), usd(o.output)]; }), function () { return false; }))];
+    }
+    var parts = [reading(a)], lines = null;
+    if (a.strongest) {
+      parts.push(choice(a.pick, "Low cost"), choice(a.strongest, "Strongest"),
+        el("p", {}, "Try the first for simple, repeated work and the second where a wrong answer is costly."));
+    } else {
+      var why = "Why: " + (a.pick.reason === "the highest score" ? "it has " : "it's ") + a.pick.reason;
+      if (a.level === "demanding") why += ", because this looks like work where a wrong answer is costly";
+      parts.push(choice(a.pick, "Start with"));
+      why += ".";
+      if (a.kind === "coding") {
+        lines = effortLines(a, models);
+        var own = lines[lines.length - 1].dots, last = own[own.length - 1];
+        if (last.cost > a.pick.cost) why += " At its highest effort it costs " + usd(last.cost) + " and scores " + last.score.toFixed(1) + ".";
+      }
+      parts.push(el("p", {}, why));
+    }
+    if (lines) parts.push(...codingChart(a, lines)); else if (a.steps.length > 1) parts.push(priceChart(a));
+    parts.push(a.kind === "coding" ? codingSource(a) : qualitySource());
+    if (a.board) parts.push(el("p", { className: "quiet" }, "See how people rate models at this work: ", link(a.board.url, a.board.name), "."));
+    parts.push(others(a));
+    return parts;
+  }
+
+  var box = document.getElementById("answer"), work = document.getElementById("work"), asked = 0;
+  function answer(text) {
+    var mine = ++asked;
+    box.setAttribute("aria-busy", "true");
+    return pick(text).then(function (results) {
+      return models.then(function (body) { return [results, body.models]; });
+    }).catch(function () { return [null]; }).then(function (got) {
+      var results = got[0];
+      if (mine !== asked) return;  // a newer question is on its way
+      box.setAttribute("aria-busy", "false");
+      redraw = null;
+      if (!results) {
+        box.replaceChildren(el("p", {}, "The prices didn't load. "), el("button", { type: "button", className: "link", onclick: function () { answer(text); } }, "Try again"));
+        return;
+      }
+      box.replaceChildren(...results.flatMap(function (a) { return show(a, got[1]); }));
+      if (words.exports.readWords(text.split(/\s+/)).limit) {
+        box.append(el("p", { className: "quiet" }, "A price limit in your words isn't used yet. The other choices show what costs less."));
+      }
+    });
+  }
+  document.getElementById("ask").onsubmit = function (e) { e.preventDefault(); answer(work.value); };
+  document.getElementById("tries").onclick = function (e) {
+    if (e.target.tagName !== "BUTTON") return;
+    work.value = e.target.textContent;
+    answer(work.value);
+  };
+  document.getElementById("copy").onclick = function (e) {
+    navigator.clipboard.writeText(document.getElementById("command").textContent).then(function () {
+      e.target.textContent = "Copied";
+      setTimeout(function () { e.target.textContent = "Copy"; }, 2000);
+    }, function () {});
+  };
+  answer("");
+})();
 </script>
 </body>
 </html>

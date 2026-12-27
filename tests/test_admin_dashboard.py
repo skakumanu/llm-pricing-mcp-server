@@ -384,7 +384,7 @@ class TestAdminOrchestratorBlock:
 
     def test_shared_nav_unchanged(self):
         html = self._html()
-        assert '<a href="/whats-new">What\'s New</a>' in html
+        assert '<a href="/compare">Compare</a>' in html
 
     # v1.88.0 — Compliance audit panel (AC15)
     def test_compliance_audit_panel_markup(self):

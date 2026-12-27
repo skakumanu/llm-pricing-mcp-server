@@ -1,5 +1,4 @@
 """`npx -y llm-pricing-mcp pick` (npm 1.2.0) against a local stand-in for GET /performance."""
-import html
 import json
 import os
 import re
@@ -159,15 +158,10 @@ def test_server_trouble_is_one_plain_line(serve):
         assert result.returncode == 1 and text in result.stderr and "    at " not in result.stderr
 
 
-def test_the_front_page_and_homepage_show_the_real_output(serve):
+def test_the_front_page_shows_the_real_output(serve):
     out = pick(serve(_published())).stdout.rstrip("\n")
     readme = (project_root / "README.md").read_text(encoding="utf-8")
     assert re.search(r"<!-- command output:[^>]*-->\n```text\n(.*?)\n```", readme, re.S).group(1) == out
-    landing = (project_root / "static" / "landing" / "index.html").read_text(encoding="utf-8")
-    demo = html.unescape(re.sub(r"<[^>]+>", "", re.search(r'id="pick-demo"[^>]*>(.*?)</pre>', landing, re.S).group(1)))
-    shown = [line for line in demo.split("\n")[2:] if line.strip()]
-    assert len(shown) > 5 and all(line in out.split("\n") for line in shown)
-
 
 @pytest.mark.skipif(shutil.which("npm") is None, reason="npm is not installed")
 def test_the_packed_package_answers(serve, tmp_path):

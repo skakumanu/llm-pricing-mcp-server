@@ -287,13 +287,10 @@
   <a href="/" class="nav-brand">⚡ LLM Pricing</a>
   <span class="nav-spacer"></span>
   <div class="nav-links" id="navLinks">
-    <a href="/calculator">Calculator</a>
     <a href="/compare">Compare</a>
-    <a href="/trends">Trends</a>
     <a href="/chat">Chat</a>
-    <a href="/mcp-setup">MCP</a>
+    <a href="/mcp-setup">Assistants</a>
     <a href="/api-docs">API</a>
-    <a href="/whats-new">What's New</a>
     <a href="/billing" class="nav-cta">Sign in</a>
   </div>
   <button class="nav-toggle" id="navToggle" aria-label="Menu" aria-expanded="false" aria-controls="navLinks">☰</button>
@@ -316,7 +313,7 @@
 /* llmp-currency v1 */
 window.LLMPCurrency = (function () {
   "use strict";
-  // Shared by /calculator, /compare and / (landing). The three copies must stay
+  // Shared by /calculator and /compare. The two copies must stay
   // byte-identical: tests/test_currency_ui.py compares them. Conversion happens
   // here, client-side, from the USD payloads; the server's /currency/rates is
   // the same vendored table the API converts with, and /locale is the preset.
