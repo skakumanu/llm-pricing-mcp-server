@@ -200,6 +200,80 @@ console.log(JSON.stringify([...before, names(""), names("phi"), names("large"), 
         assert [len(found) for found in self.search("", "  ", "zzz", "??")] == [len(self.MODELS)] * 2 + [0, 0]
 
 
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
+class TestCompareQuality:
+    """The page's own code, run in node: quality scores and the models it opens with."""
+
+    PAGE = (project_root / "static" / "compare" / "index.html").read_text(encoding="utf-8")
+    SOURCE = {"name": "Epoch Capabilities Index, Epoch AI", "model": "Model A", "value": 169.33,
+              "url": "https://epoch.ai/eci", "as_of": "2026-12-23"}
+
+    def part(self, start, end):
+        return self.PAGE[self.PAGE.index(start):self.PAGE.index(end)]
+
+    def run_js(self, script):
+        run = subprocess.run(["node", "-"], input=script, capture_output=True, text=True, encoding="utf-8", timeout=30)
+        assert run.returncode == 0, run.stderr
+        return json.loads(run.stdout)
+
+    def quality(self, *perfs):
+        code = self.part("const hasScore", "function renderSizeSection(")
+        return self.run_js(f"{code}\nconsole.log(JSON.stringify({json.dumps(perfs)}.map(renderQualitySection)))")
+
+    def test_a_score_is_shown_with_its_credit_and_link(self):
+        html = self.quality({"quality_score": 84.7, "quality_source": self.SOURCE})[0]
+        for text in ("84.7 / 100", "Half the value for Model A", 'href="https://epoch.ai/eci"', "Epoch AI",
+                     "2026-12-23", "CC BY 4.0"):
+            assert text in html, text
+        assert "scores by effort" not in html
+
+    def test_effort_scores_are_told_apart_from_the_quality_score(self):
+        html = self.quality({"quality_score": 84.7, "quality_source": self.SOURCE, "task_costs": [{}]})[0]
+        assert "on a different scale" in html
+
+    def test_a_model_without_a_score_says_so_and_gets_no_number(self):
+        for html in self.quality({"quality_score": None}, {}, {"quality_score": 84.7}):
+            assert "No score." in html and "/ 100" not in html
+
+    def opens_with(self, models, slots=3):
+        code = self.part("const DEFAULT_MODELS", "// ── Data loading")
+        key = next(line for line in self.PAGE.splitlines() if line.startswith("function modelKey("))
+        rows = json.dumps([{"provider": p, "model_name": n} for p, n in models])
+        return self.run_js(f"""const _allModels = {rows}, _slotCount = {slots}, picked = [];
+let compared = false;
+const setSlotValue = (i, k) => {{ picked[i] = k; }}, runCompare = () => {{ compared = true; }};
+{key}
+{code}
+preselect();
+console.log(JSON.stringify([picked, compared]));""")
+
+    def test_the_page_opens_with_three_makers_own_listings(self):
+        listed = [("Azure OpenAI", "gpt-6.2-sol"), ("Google", "gemini-4-neon"), ("OpenAI", "gpt-6.2-sol"),
+                  ("Anthropic", "claude-sonnet-5-6")]
+        three = ["OpenAI||gpt-6.2-sol", "Anthropic||claude-sonnet-5-6", "Google||gemini-4-neon"]
+        assert self.opens_with(listed) == [three, True]
+        assert self.opens_with(listed, slots=2) == [three[:2], True]
+        assert self.opens_with(listed[:1]) == [[], False]
+
+    def test_the_models_it_opens_with_have_effort_costs(self):
+        defaults = self.run_js(self.part("const DEFAULT_MODELS", "function preselect(")
+                               + "\nconsole.log(JSON.stringify(DEFAULT_MODELS))")
+        doc = json.loads((project_root / "data" / "task_costs.json").read_text(encoding="utf-8"))
+        published = {(r["model_name"], r["provider"]) for t in doc["tests"] for r in t["results"]}
+        assert len(defaults) == 3 and {tuple(d) for d in defaults} <= published
+
+    def test_the_models_it_opens_with_have_a_quality_score(self):
+        from src.services.benchmark_service import quality_source
+        for name in ("gpt-6.2-sol", "claude-sonnet-5-6", "gemini-4-neon"):
+            assert name in self.PAGE and quality_source(name), name
+
+    def test_figures_are_looked_up_by_provider_and_name(self):
+        """Two hosts can list one name with different context windows, so the name alone is not enough."""
+        for figures in ("_perfMap", "_useCaseMap"):
+            assert f"{figures}[modelKey(m)] = m;" in self.PAGE
+            assert f"{figures}[m.model_name]" not in self.PAGE
+
+
 def test_compare_search_boxes_are_labelled_for_screen_readers():
     page = (project_root / "static" / "compare" / "index.html").read_text(encoding="utf-8")
     for part in ('<label for="sel-${i}">', 'role="combobox"', 'role="listbox"', 'aria-controls="list-${i}"',
