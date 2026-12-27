@@ -364,7 +364,7 @@ class SupportAgent:
         try:
             from src.services.savings_tracker import get_savings_tracker
             s = await get_savings_tracker().get_savings(org_id=record.org_id, days=30)
-            savings = {"router_calls_30d": s.get("total", 0), "savings_per_1m_30d": s.get("total_savings_per_1m", 0.0),
+            savings = {"router_calls_30d": s.get("total", 0), "savings_per_1m_30d": s.get("avg_savings_per_1m") or 0.0,
                        "acceptance_rate": s.get("acceptance_rate")}
         except Exception:
             savings = {"router_calls_30d": 0, "savings_per_1m_30d": 0.0, "acceptance_rate": None}

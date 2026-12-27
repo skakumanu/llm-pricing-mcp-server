@@ -32,7 +32,7 @@ class CustomerDashboard(BaseModel):
     org_id: str
     api_key_preview: str        # first 8 chars + "..."
     router_calls_30d: int
-    savings_per_1m_30d: float
+    savings_per_1m_30d: float  # average per pick, against the next choice (a sum before v1.121.0)
     acceptance_rate: Optional[float]
     # v1.84.0 — payment state and the tier actually served (free once past_due exceeds the grace period)
     effective_tier: str = "free"

@@ -1167,7 +1167,9 @@ class SavingsRecord(BaseModel):
     recommended_model: str = Field(..., description="Recommended model name")
     recommended_provider: str = Field(..., description="Recommended model provider")
     recommended_cost_per_1m: float = Field(..., description="Recommended model cost per 1M tokens")
-    baseline_model: Optional[str] = Field(None, description="Most expensive alternative considered")
+    baseline_model: Optional[str] = Field(
+        None, description="The next choice after the recommended model (before v1.121.0, the most expensive one)"
+    )
     baseline_cost_per_1m: Optional[float] = Field(None, description="Baseline model cost per 1M tokens")
     savings_per_1m: Optional[float] = Field(None, description="Cost savings per 1M tokens vs baseline")
     task_type: Optional[str] = Field(None, description="Task type hint provided by caller")
@@ -1179,7 +1181,12 @@ class SavingsResponse(BaseModel):
 
     records: List[SavingsRecord] = Field(..., description="Routing savings records")
     total: int = Field(..., description="Total matching records")
-    total_savings_per_1m: float = Field(..., description="Sum of savings_per_1m across records")
+    total_savings_per_1m: float = Field(
+        ..., description="Sum of savings_per_1m across records. Not money saved: see avg_savings_per_1m"
+    )
+    avg_savings_per_1m: Optional[float] = Field(
+        None, description="Average saving per 1M tokens over the picks that had another choice"
+    )
     org_id: Optional[str] = Field(None, description="Organisation filter applied")
     days: int = Field(..., description="Look-back window in days")
     acceptance_rate: Optional[float] = Field(

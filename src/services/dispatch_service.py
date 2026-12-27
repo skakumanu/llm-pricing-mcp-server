@@ -51,6 +51,7 @@ from src.services.dispatch_executors import (
     is_executable_provider,
 )
 from src.services.router import ModelRouter, RouterConstraints
+from src.services.savings_tracker import next_choice
 from src.services.token_counter import count_tokens
 
 logger = logging.getLogger(__name__)
@@ -900,7 +901,7 @@ class DispatchService:
             shadow_report.setdefault("latency_delta_ms", None)
 
         await self._write_ledgers(
-            dispatch_id, customer, chosen, result, actual, most_expensive, task_type, policy,
+            dispatch_id, customer, chosen, result, actual, plan.ordered, task_type, policy,
             plan.webhook_secret, is_estimated=usage_estimated,
         )
 
@@ -1472,7 +1473,7 @@ class DispatchService:
     # Ledger writes
     # ------------------------------------------------------------------
 
-    async def _write_ledgers(self, dispatch_id, customer, chosen, result, actual, most_expensive, task_type, policy,
+    async def _write_ledgers(self, dispatch_id, customer, chosen, result, actual, ordered, task_type, policy,
                              webhook_secret, is_estimated: bool = False) -> None:
         m = chosen.model
         org_id = getattr(customer, "org_id", None)
@@ -1490,9 +1491,8 @@ class DispatchService:
                 recommended_model=m.model_name, recommended_provider=m.provider,
                 recommended_cost_per_1m=chosen.blended_per_1m, org_id=org_id,
                 api_key_tier=getattr(customer, "tier", None),
-                baseline_model=most_expensive.model.model_name if most_expensive is not chosen else None,
-                baseline_cost_per_1m=most_expensive.blended_per_1m if most_expensive is not chosen else None,
                 task_type=task_type, routing_id=dispatch_id,
+                **next_choice(m, (c.model for c in ordered[ordered.index(chosen) + 1:])),
             )
             await self._savings.record_feedback(routing_id=dispatch_id, was_used=True, actual_model_used=m.model_name)
         except Exception as exc:
