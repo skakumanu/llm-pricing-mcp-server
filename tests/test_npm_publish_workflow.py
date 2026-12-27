@@ -55,6 +55,12 @@ class TestNpmPublishWorkflow:
         assert f"working-directory: {PACKAGE_DIR}" in text
         assert "npm publish" in text
 
+    def test_waits_for_the_server_before_publishing(self, text):
+        # The command asks the live server's GET /pick, and the deploy starts at the same moment.
+        assert text.index("fly.dev/pick?kind=coding") < text.index("run: npm publish")
+        registry = (WORKFLOW.parent / "mcp-registry-publish.yml").read_text(encoding="utf-8")
+        assert "time.time() + 2700" in registry, "the registry must wait longer than this workflow does"
+
     def test_structure(self, text):
         yaml = pytest.importorskip("yaml")
         wf = yaml.safe_load(text)

@@ -148,7 +148,7 @@
     <button type="button" class="link">Write a sales email</button>
     <button type="button" class="link">Review a contract</button>
   </div>
-  <p class="quiet">Free, no sign-up. What you type here stays in your browser.</p>
+  <p class="quiet">Free, no sign-up. What you type stays in your browser: we only get the kind of work it names.</p>
 
   <section id="answer" aria-live="polite" aria-busy="true"><p>Finding a model to start with…</p></section>
   <noscript><p>This page needs JavaScript. In a terminal, <code>npx -y llm-pricing-mcp pick</code> gives the same answer.</p></noscript>
@@ -188,7 +188,121 @@
 
 <script>
 /* pick: copied from npm/llm-pricing-mcp/bin by scripts/sync_pick.py */
-function pickWords(module) {
+var pickLists = {
+  "about": "The words that pick reads, used by src/services/pick_words.py and by the npm package, which ships this file as bin/words.json. A test keeps the two files the same.",
+  "lists": {
+    "code": {
+      "what": "Words that hardly mean anything but code",
+      "words": [
+        "code coding codebase programming programmer refactor refactoring debug debugging debugger bugfix python",
+        "javascript typescript kotlin golang php haskell c++ c# sql mysql postgres postgresql sqlite html css django",
+        "fastapi laravel node.js nodejs next.js three.js webgl opengl shader shaders powershell terraform kubernetes",
+        "dockerfile regex backend frontend api apis sdk repo repos repository compiler unittest unittests github",
+        "gitlab"
+      ]
+    },
+    "tools": {
+      "what": "Names of languages and tools that are also everyday words. They need a word from parts beside them",
+      "words": [
+        "rust react java swift ruby perl scala angular vue svelte flask rails bash apex docker unity unreal"
+      ]
+    },
+    "parts": {
+      "what": "Parts of programs",
+      "words": [
+        "app apps script scripts function functions program programs component components module class server servers",
+        "database endpoint endpoints library package game games bug bugs error errors test tests query service"
+      ]
+    },
+    "built": {
+      "what": "Things that are code when someone builds them, and something else when someone writes about them",
+      "words": [
+        "app apps website websites webpage webapp software plugin plugins chatbot"
+      ]
+    },
+    "build": {
+      "what": "Words for building",
+      "words": [
+        "build develop developing make making create creating write writing fix fixing implement implementing deploy"
+      ]
+    },
+    "other": {
+      "what": "Words that name other work",
+      "words": [
+        "about email emails mail letter letters essay essays blog blogs article articles post posts newsletter story",
+        "stories poem poems novel book books speech presentation slides report reports summary summaries summarize",
+        "summarise summarizing translate translating translation copy copywriting text description descriptions",
+        "documentation docs proofread proofreading edit editing rewrite rewriting marketing sales advert ads campaign",
+        "slogan seo resume cv interview interviews contract contracts legal law policy policies research analysis",
+        "analyze analyse plan planning strategy brainstorm brainstorming ideas advice chat conversation support",
+        "customer explain explaining teach teaching learn learning lesson lessons course tutorial homework quiz",
+        "questions math maths medical health finance accounting tax taxes budget invoice invoices recipe recipes",
+        "travel trip meeting meetings notes minutes classify classification extract extraction spreadsheet image",
+        "images picture pictures photo photos logo video videos audio music voice transcribe transcription"
+      ]
+    },
+    "demanding": {
+      "what": "Work where a wrong answer is costly, so the answer starts with quality. A rule of thumb, not a test",
+      "words": [
+        "research analysis analyze analyse strategy legal law contract contracts policy policies medical health",
+        "finance accounting tax taxes math maths"
+      ]
+    },
+    "everyday": {
+      "what": "Short, routine work that a low-cost model is usually tried on first",
+      "words": [
+        "email emails mail newsletter post posts summary summaries summarize summarise summarizing translate",
+        "translating translation proofread proofreading rewrite rewriting description descriptions notes minutes",
+        "classify classification extract extraction support customer chat conversation recipe recipes"
+      ]
+    },
+    "media": {
+      "what": "Making these takes another kind of model. Reading or writing about them does not",
+      "words": [
+        "image images picture pictures photo photos logo video videos audio music voice song songs"
+      ]
+    },
+    "make": {
+      "what": "Words for making pictures, video or sound",
+      "words": [
+        "make making create creating generate generating generation generator draw drawing design designing edit",
+        "editing produce compose"
+      ]
+    },
+    "text_about": {
+      "what": "Words that show someone wants text about a picture, video or sound",
+      "words": [
+        "about describe description descriptions explain read caption captions analyze analyse analysis extract",
+        "script lyrics title titles text copy summarize summarise summarizing summary summaries transcribe",
+        "transcription email emails post posts blog blogs article articles speech lesson quiz questions ideas plan"
+      ]
+    },
+    "three_d": {
+      "what": "Words that name 3D models",
+      "words": [
+        "3d blender cad freecad openscad cadquery solidworks onshape autocad"
+      ]
+    }
+  },
+  "topics": {
+    "research": [
+      "research"
+    ],
+    "writing": [
+      "story stories poem poems novel book books essay essays blog blogs article articles speech copywriting"
+    ],
+    "documents": [
+      "contract contracts report reports docs documentation"
+    ]
+  },
+  "patterns": {
+    "not_code": "\\b(?:dress|zip|post|postal|area|country|promo|discount|coupon|voucher|gift|access|door|building|secret|cheat|dial|team|tax|penal|legal|civil|morse|qr|bar|medical|billing|diagnosis) cod(?:e|es|ing)\\b|\\bcodes? of (?:conduct|ethics|honou?r)\\b",
+    "phrases": "\\b(?:unit tests?|pull requests?|merge conflicts?|stack traces?|computer programs?|visual basic|fix(?:ing)? (?:\\S+ ){0,2}bugs?)\\b",
+    "limit": "\\$\\s*\\d|\\b\\d+(?:\\.\\d+)?\\s*(?:dollars?|usd|cents?)\\b|\\b(?:max|min)(?:imum)?[- ]?(?:cost|price|score)\\b|\\b(?:under|below|less than|at most|up to|no more than)\\s*(?:$|\\$|\\d)",
+    "small": "^small(?: (?:language )?models?)?$"
+  }
+};
+function pickWords(module, require) {
 'use strict';
 
 /**
@@ -198,88 +312,26 @@ function pickWords(module) {
  * when they clearly name code. Words that name 3D work get the 3D answer, which has no figures of its
  * own. Words that name other work, several kinds or none get the general figures. Everything is
  * matched here, on the user's computer; the words are never sent anywhere.
+ *
+ * The word lists are in ./words.json, a copy of the server's src/services/pick_words.json. The server
+ * reads words the same way for its API, its assistant tools and its chat (src/services/pick_words.py).
  */
 
-const set = (words) => new Set(words.split(/\s+/));
+const data = require('./words.json');
 
-// Words that hardly mean anything but code
-const CODE = set(`
-  code coding codebase programming programmer refactor refactoring debug debugging debugger bugfix
-  python javascript typescript kotlin golang php haskell c++ c# sql mysql postgres postgresql sqlite html css
-  django fastapi laravel node.js nodejs next.js three.js webgl opengl shader shaders powershell terraform kubernetes
-  dockerfile regex backend frontend api apis sdk repo repos repository compiler unittest unittests github gitlab
-`.trim());
-
-// Names of languages and tools that are also everyday words. They need a word from PARTS beside them
-const TOOLS = set('rust react java swift ruby perl scala angular vue svelte flask rails bash apex docker unity unreal');
-const PARTS = set(`
-  app apps script scripts function functions program programs component components module class server servers
-  database endpoint endpoints library package game games bug bugs error errors test tests query service
-`.trim());
-
-// Things that are code when someone builds them, and something else when someone writes about them
-const BUILT = set('app apps website websites webpage webapp software plugin plugins chatbot');
-const BUILD = set('build develop developing make making create creating write writing fix fixing implement implementing deploy');
-
-// Words that name other work
-const OTHER = set(`
-  about email emails mail letter letters essay essays blog blogs article articles post posts newsletter story stories
-  poem poems novel book books speech presentation slides report reports summary summaries summarize summarise
-  summarizing translate translating translation copy copywriting text description descriptions documentation docs
-  proofread proofreading edit editing rewrite rewriting marketing sales advert ads campaign slogan seo resume cv
-  interview interviews contract contracts legal law policy policies research analysis analyze analyse plan planning
-  strategy brainstorm brainstorming ideas advice chat conversation support customer explain explaining teach teaching
-  learn learning lesson lessons course tutorial homework quiz questions math maths medical health finance accounting
-  tax taxes budget invoice invoices recipe recipes travel trip meeting meetings notes minutes classify classification
-  extract extraction spreadsheet image images picture pictures photo photos logo video videos audio music voice
-  transcribe transcription
-`.trim());
-
-// Work where a wrong answer is costly, so the answer starts with quality. A rule of thumb, not a test
-const DEMANDING = set(`
-  research analysis analyze analyse strategy legal law contract contracts policy policies medical health finance accounting
-  tax taxes math maths
-`.trim());
-
-// Short, routine work that a low-cost model is usually tried on first
-const EVERYDAY = set(`
-  email emails mail newsletter post posts summary summaries summarize summarise summarizing translate translating translation
-  proofread proofreading rewrite rewriting description descriptions notes minutes classify classification extract extraction
-  support customer chat conversation recipe recipes
-`.trim());
-
-// Making these takes another kind of model. Reading or writing about them does not
-const MEDIA = set('image images picture pictures photo photos logo video videos audio music voice song songs');
-const MAKE = set('make making create creating generate generating generation generator draw drawing design designing edit editing produce compose');
-const ABOUT = set(`about describe description descriptions explain read caption captions analyze analyse analysis extract script lyrics title titles text copy
-  summarize summarise summarizing summary summaries transcribe transcription email emails post posts blog blogs article articles
-  speech lesson quiz questions ideas plan`);
-
-// Where people can see results for this kind of work. Nothing is copied from these pages
-const BOARDS = [
-  { words: set('research'), name: 'Arena, search', how: 'people vote between two answers that used web search',
-    url: 'https://arena.ai/leaderboard/chat/search' },
-  { words: set('story stories poem poems novel book books essay essays blog blogs article articles speech copywriting'),
-    name: 'Arena, creative writing', how: 'people vote between two texts', url: 'https://arena.ai/leaderboard/text/creative-writing' },
-  { words: set('contract contracts report reports docs documentation'), name: 'Arena, documents',
-    how: 'people vote between two answers about a document', url: 'https://arena.ai/leaderboard/document' },
-];
-
-// Words that name 3D models. Beside words for code or other work they only add a pointer to the 3D answer
-const THREE_D = set('3d blender cad freecad openscad cadquery solidworks onshape autocad');
-
-// "Code" in these phrases has nothing to do with programs
-const NOT_CODE = new RegExp('\\b(?:dress|zip|post|postal|area|country|promo|discount|coupon|voucher|gift|access|door|building|secret|cheat|dial|team'
-  + '|tax|penal|legal|civil|morse|qr|bar|medical|billing|diagnosis) cod(?:e|es|ing)\\b|\\bcodes? of (?:conduct|ethics|honou?r)\\b', 'g');
-
-const PHRASES = /\b(?:unit tests?|pull requests?|merge conflicts?|stack traces?|computer programs?|visual basic|fix(?:ing)? (?:\S+ ){0,2}bugs?)\b/g;
-
+const set = (lines) => new Set(lines.join(' ').split(/\s+/));
+const LISTS = Object.fromEntries(Object.entries(data.lists).map(([name, { words }]) => [name, set(words)]));
+const TOPICS = Object.entries(data.topics).map(([name, words]) => ({ name, words: set(words) }));
+// "Code" in phrases like "dress code" has nothing to do with programs
+const NOT_CODE = new RegExp(data.patterns.not_code, 'g');
+const PHRASES = new RegExp(data.patterns.phrases, 'g');
 // A limit in plain words is easy to miss, so it gets its own notice. PowerShell turns "$1" into nothing.
-const LIMIT = /\$\s*\d|\b\d+(?:\.\d+)?\s*(?:dollars?|usd|cents?)\b|\b(?:max|min)(?:imum)?[- ]?(?:cost|price|score)\b|\b(?:under|below|less than|at most|up to|no more than)\s*(?:$|\$|\d)/;
+const LIMIT = new RegExp(data.patterns.limit);
+const SMALL = new RegExp(data.patterns.small);
 
 const unique = (list) => [...new Set(list)];
 
-/** What the words say: { asked, kind, clear, because, limit, threeD, level, board }. `first` is the kind they started with, if any. */
+/** What the words say: { asked, kind, clear, because, limit, threeD, level, topic }. `first` is the kind they started with, if any. */
 function readWords(words, first = null) {
   // Control characters would let pasted text repaint the terminal
   const asked = words.join(' ').replace(/[\p{Cc}\p{Cf}]+/gu, ' ').replace(/\s+/g, ' ').trim();
@@ -287,35 +339,37 @@ function readWords(words, first = null) {
   const limit = LIMIT.test(text);
   const rest = text.replace(NOT_CODE, ' ');
   const tokens = (rest.match(/[\p{L}\p{N}][\p{L}\p{N}+#.]*/gu) || []).map((t) => t.replace(/\.+$/, ''));
-  const solid = tokens.filter((t) => THREE_D.has(t));
+  const solid = tokens.filter((t) => LISTS.three_d.has(t));
   const threeD = solid.length > 0;
-  if (first) return { asked, kind: first, clear: true, because: [first], limit, threeD, level: null, board: null };
+  if (first) return { asked, kind: first, clear: true, because: [first], limit, threeD, level: null, topic: null };
 
-  const code = [...(rest.match(PHRASES) || []), ...tokens.filter((t) => CODE.has(t))];
-  if (tokens.some((t) => BUILD.has(t))) code.push(...tokens.filter((t) => BUILT.has(t)));
-  if (tokens.some((t) => PARTS.has(t))) code.push(...tokens.filter((t) => TOOLS.has(t)));
-  const other = tokens.filter((t) => OTHER.has(t));
+  const code = [...(rest.match(PHRASES) || []), ...tokens.filter((t) => LISTS.code.has(t))];
+  if (tokens.some((t) => LISTS.build.has(t))) code.push(...tokens.filter((t) => LISTS.built.has(t)));
+  if (tokens.some((t) => LISTS.parts.has(t))) code.push(...tokens.filter((t) => LISTS.tools.has(t)));
+  const other = tokens.filter((t) => LISTS.other.has(t));
 
   if (threeD && !code.length && !other.length) return { asked, kind: '3d', clear: true, because: unique(solid), limit, threeD };
   if (code.length && !other.length) return { asked, kind: 'coding', clear: true, because: unique(code), limit, threeD };
   // Words for code too, or for 3D: it isn't clear which work this is, so nothing more is read into it
   const level = code.length || threeD ? null
-    : tokens.some((t) => DEMANDING.has(t)) ? 'demanding' : tokens.some((t) => EVERYDAY.has(t)) ? 'everyday' : null;
-  const board = BOARDS.find((b) => tokens.some((t) => b.words.has(t))) || null;
-  const media = tokens.filter((t) => MEDIA.has(t));
-  if (media.length && !code.length && !threeD && tokens.some((t) => MAKE.has(t)) && !tokens.some((t) => ABOUT.has(t))) {
+    : tokens.some((t) => LISTS.demanding.has(t)) ? 'demanding' : tokens.some((t) => LISTS.everyday.has(t)) ? 'everyday' : null;
+  const topic = (TOPICS.find(({ words: named }) => tokens.some((t) => named.has(t))) || { name: null }).name;
+  const media = tokens.filter((t) => LISTS.media.has(t));
+  if (media.length && !code.length && !threeD && tokens.some((t) => LISTS.make.has(t)) && !tokens.some((t) => LISTS.text_about.has(t))) {
     return { asked, kind: 'media', clear: true, because: unique(media), limit, threeD };
   }
   // "a 3d logo" and "a post about 3d printing" look alike here, so neither reading is called clear
-  if (other.length && !code.length && !threeD) return { asked, kind: 'general', clear: true, because: unique(other), limit, threeD, level, board };
-  return { asked, kind: 'general', clear: false, because: unique([...code, ...other]), limit, threeD, level, board };
+  if (other.length && !code.length && !threeD) return { asked, kind: 'general', clear: true, because: unique(other), limit, threeD, level, topic };
+  return { asked, kind: 'general', clear: false, because: unique([...code, ...other]), limit, threeD, level, topic };
 }
 
 /** The lines above the answer: how the words were read, which figures that means, and how to get the other answer. */
 function explain(read, opts) {
   const quoted = read.because.slice(0, 3).map((w) => `"${w}"`).join(', ');
   const out = [`You asked about: ${read.asked}`];
-  if (read.kind === '3d') {
+  if (read.kind === 'media') {
+    out.push(`Read as making images, video or sound, because of ${quoted}.`);
+  } else if (read.kind === '3d') {
     out.push(`Read as 3D work, because of ${quoted}.`,
       'Figures used: prices only. There are no 3D test results here, so no model is picked.',
       'If you are writing code, run: npx -y llm-pricing-mcp pick coding');
@@ -341,7 +395,7 @@ function explain(read, opts) {
   return out.join('\n');
 }
 
-module.exports = { readWords, explain };
+module.exports = { readWords, explain, SMALL };
 }
 function pickCommand(module, require, fetch) {
 'use strict';
@@ -349,18 +403,13 @@ function pickCommand(module, require, fetch) {
 /**
  * `llm-pricing-mcp pick`: which model and effort level to use, answered in the terminal.
  *
- * Reads the hosted server's public GET /performance, which needs no key, and does the
- * comparison here. For coding it uses the published cost and score of one attempt at each
- * effort level, one test at a time, because figures from two tests can't be compared. For
- * other work there are no such figures, so it compares price and quality score and says so:
- * demanding work starts with quality, everyday work with cost, and anything else shows both ends.
- * For 3D work it picks nothing: it names public 3D boards and lists prices. It links to those boards
- * and copies no result from them, because their terms don't allow it or don't say.
- * `pick small` compares small language models the same way as other work, and says how many have no score.
- * Plain words, such as `pick for 3d`, are read in ./words.js.
+ * Words typed after `pick` are read here, by ./words.js, and never sent. The server's public GET /pick,
+ * which needs no key, gets the kind of work and the limits and returns the answer. The rule lives there
+ * (src/services/pick.py), so this command, the API, the assistant tools and the website chat agree.
  */
 
-const { readWords, explain } = require('./words.js');
+const { readWords, explain, SMALL } = require('./words.js');
+const { printable } = require('./ask.js');
 
 const USAGE = `Which model and effort level should I use? No sign-up, no key.
 
@@ -371,7 +420,8 @@ const USAGE = `Which model and effort level should I use? No sign-up, no key.
   small       the same for small language models, up to 15 billion parameters
   3d          where to see who is best at 3D, and what the models cost
   your words  such as: pick fix a python bug, or: pick write a sales email
-              They are read on your computer and never sent.
+              They are read on your computer and never sent. The server only gets
+              the kind of work they name and your limits.
 
   --max-cost <usd>    coding: most to pay for one attempt
                       general, small and 3d: highest average price per 1M tokens
@@ -379,26 +429,6 @@ const USAGE = `Which model and effort level should I use? No sign-up, no key.
   --json              print the answer as JSON
   --help              show this text
 `;
-
-// Without limits, the pick is the cheapest option that scores at least this share of the top score.
-const NEAR_TOP = 0.9;
-
-const BOARDS_3D = [
-  { name: 'Design Arena, Blender', good_for: 'Blender models and scenes', how: 'people vote between two results',
-    url: 'https://intelligence.ai/leaderboard/code/blender' },
-  { name: 'BenchCAD', good_for: 'Exact parts from drawings', how: 'measured; makers report some of the scores themselves',
-    url: 'https://benchcad.com/leaderboard.html' },
-];
-const PRICES_SHOWN = 10;
-
-const MEDIA_ANSWER = (read) => `You asked about: ${read.asked}
-Read as making images, video or sound, because of ${read.because.slice(0, 3).map((w) => `"${w}"`).join(', ')}.
-
-No answer: this command covers models that write text. It has no prices or tests for this kind of work.
-If you want text about it, run: npx -y llm-pricing-mcp pick general`;
-
-const ASK = 'For an answer about your own task, an AI model can help. This sends your question to the server:\n'
-  + 'npx -y llm-pricing-mcp ask "your question"';
 
 class UsageError extends Error {}
 
@@ -424,7 +454,7 @@ function parseArgs(argv) {
   // Only `3d` alone asks for that answer: "3d blog post" still has to be read
   if (words.length === 1 && words[0].toLowerCase() === '3d') return { ...opts, kind: '3d' };
   // The same for `small`: "small business website" is about the business
-  if (/^small(?: (?:language )?models?)?$/i.test(words.join(' '))) return { ...opts, kind: 'small' };
+  if (SMALL.test(words.join(' ').toLowerCase())) return { ...opts, kind: 'small' };
   const first = ['coding', 'general'].find((kind) => words.length && words[0].toLowerCase() === kind);
   if (first && words.length === 1) opts.kind = first;
   else if (words.length) {
@@ -434,202 +464,34 @@ function parseArgs(argv) {
   return opts;
 }
 
-/** Options worth considering: cheapest first, each one scoring higher than every cheaper one. */
-function worthConsidering(options) {
-  const sorted = [...options].sort((a, b) => a.cost - b.cost || b.score - a.score);
-  let best = -Infinity;
-  return sorted.filter((o) => o.score > best && ((best = o.score), true));
+/** The public address for an answer. `pick` puts the kind of work and the limits in it, never the words. */
+function address(endpoint, query) {
+  const url = new URL('pick', endpoint);
+  for (const [name, value] of Object.entries(query)) if (value !== null && value !== undefined) url.searchParams.set(name, value);
+  return url;
 }
 
-function choose(options, { maxCost, minScore, read }) {
-  const list = worthConsidering(options);
-  const affordable = maxCost === null ? list : list.filter((o) => o.cost <= maxCost);
-  if (minScore !== null) return affordable.find((o) => o.score >= minScore) || null;
-  if (maxCost !== null) return affordable[affordable.length - 1] || null;
-  const top = list[list.length - 1];
-  if (read && read.level === 'demanding') return top;
-  return list.find((o) => o.score >= top.score * NEAR_TOP);
-}
-
-function reason(opts, pick) {
-  const { maxCost, minScore } = opts;
-  if (minScore !== null && maxCost !== null) return 'the cheapest that meets both limits';
-  if (minScore !== null) return `the cheapest that scores ${minScore} or more`;
-  if (maxCost !== null) return `the highest score for ${usd(maxCost)} or less`;
-  return pick.isTop ? 'the highest score' : 'the cheapest within 10% of the top score';
-}
-
-function usd(n) {
-  return `$${n >= 0.1 || n === 0 ? n.toFixed(2) : Number(n.toPrecision(2))}`;
-}
-
-const obtainable = (m) => !(m.access && m.access.status === 'restricted');
-
-function codingTests(models) {
-  const tests = new Map();
-  for (const m of models.filter(obtainable)) {
-    for (const t of m.task_costs || []) {
-      if (!tests.has(t.test)) tests.set(t.test, { about: t, models: new Set(), options: [] });
-      const entry = tests.get(t.test);
-      entry.models.add(m.model_name);
-      for (const l of t.levels) {
-        entry.options.push({ model: m.model_name, provider: m.provider, effort: l.effort, cost: l.cost_usd, score: l.score });
-      }
-    }
-  }
-  return [...tests.values()];
-}
-
-function generalOptions(models) {
-  return models
-    .filter((m) => obtainable(m) && m.quality_score && m.cost_per_input_token > 0 && m.cost_per_output_token > 0)
-    .map((m) => ({
-      model: m.model_name,
-      provider: m.provider,
-      input: m.cost_per_input_token * 1e6,
-      output: m.cost_per_output_token * 1e6,
-      // Rounded so that 2e-6 + 1e-5 is not a hair above the limit someone types
-      ...(isSmall(m) ? { billions: m.size.billion_parameters } : {}),
-      cost: Number((((m.cost_per_input_token + m.cost_per_output_token) / 2) * 1e6).toFixed(6)),
-      score: m.quality_score,
-      source: m.quality_source,
-    }));
-}
-
-const isSmall = (m) => Boolean(m.size && m.size.is_small);
-
-/** Small models with a price but no quality score: they can't be ranked, only counted and priced. */
-function unscoredSmall(models) {
-  const free = models.filter((m) => isSmall(m) && obtainable(m) && !m.quality_score && m.cost_per_input_token > 0 && m.cost_per_output_token > 0);
-  // Scored as 1 only to reuse the same price conversion; the score is dropped again
-  return generalOptions(free.map((m) => ({ ...m, quality_score: 1 })))
-    .map(({ score, source, ...o }) => o).sort((a, b) => a.cost - b.cost);
-}
-
-function table(rows) {
-  const widths = rows[0].map((_, c) => Math.max(...rows.map((r) => r[c].length)));
-  return rows.map((r) => ('  ' + r.map((cell, c) => cell.padEnd(widths[c])).join('  ')).trimEnd()).join('\n');
-}
-
-function answer(options, opts) {
-  const list = worthConsidering(options);
-  const pick = choose(options, opts);
-  const top = list[list.length - 1];
-  if (pick) pick.isTop = pick === top;
-  // Nothing says how hard the work is: a single pick would only show the rule, so both ends are given
-  const unsure = opts.kind !== 'coding' && opts.maxCost === null && opts.minScore === null && !(opts.read && opts.read.level);
-  return { list, pick, strongest: unsure && pick && pick !== top ? top : null };
-}
-
-function nothingFits(list, what) {
-  const [cheapest, top] = [list[0], list[list.length - 1]];
-  return `Nothing fits those limits. The cheapest ${what} is ${usd(cheapest.cost)} and the top score is ${top.score}.`;
-}
-
-function renderCoding(test, opts) {
-  const { list, pick } = answer(test.options, opts);
-  const a = test.about;
-  // The publisher is not a neutral party when it tested its own models
-  const makers = [...new Set(test.options.map((o) => o.provider))].filter((p) => a.credit.includes(p));
-  const out = ['For a coding task'];
-  if (pick) {
-    out.push('', `  Start with ${pick.model} at ${pick.effort} effort: ${usd(pick.cost)} an attempt, score ${pick.score.toFixed(1)}`,
-      `  (${reason(opts, pick)})`);
-  } else out.push('', `  ${nothingFits(list, 'attempt')}`);
-  out.push('', 'Paying more only helps in these steps:', '',
-    table([['', 'COST', 'SCORE', 'MODEL', 'EFFORT'],
-      ...list.map((o) => [o === pick ? '>' : '', usd(o.cost), o.score.toFixed(1), o.model, o.effort])]), '',
-    `The other ${test.options.length - list.length} of ${test.options.length} combinations cost as much or more without scoring higher.`, '',
-    `Source: ${a.test}, ${a.measures}. ${a.credit}, ${a.published_on}.`,
-    `${a.url}`,
-    `One test, ${test.models.size} models. Cost is one attempt, finished or not; score is out of 100.`,
-    ...(makers.length ? [`${makers.join(' and ')} makes some of the models in this test.`] : []),
-    'Your own tasks will cost something else, and other kinds of work may rank differently.');
-  return out.join('\n');
-}
-
-function renderGeneral(options, opts) {
-  const { list, pick, strongest } = answer(options, opts);
-  const about = (o) => `${o.model} from ${o.provider}: ${usd(o.input)} in and ${usd(o.output)} out per 1M tokens, quality ${o.score.toFixed(1)}`;
-  const source = (list.find((o) => o.source) || {}).source;
-  const out = [opts.read && !opts.read.clear ? 'General answer' : 'For work other than coding'];
-  if (strongest) {
-    out.push('', `  Low cost:  ${about(pick)}`, `  Strongest: ${about(strongest)}`,
-      '  Try the first for simple, repeated work and the second where a wrong answer is costly.');
-  } else if (pick) {
-    out.push('', `  Start with ${about(pick)}`, `  (${reason(opts, pick)})`);
-  } else out.push('', `  ${nothingFits(list, 'average price per 1M tokens')}`);
-  out.push('', 'Paying more only helps in these steps:', '',
-    table([['', 'IN', 'OUT', 'QUALITY', 'MODEL', 'PROVIDER'],
-      ...list.map((o) => [o === pick || o === strongest ? '>' : '', usd(o.input), usd(o.output), o.score.toFixed(1), o.model, o.provider])]), '',
-    ...(opts.read && opts.read.board ? [`See how people rate models at this work: ${opts.read.board.name} (${opts.read.board.how})`, opts.read.board.url, ''] : []),
-    'No effort level here: no published test in this data covers other kinds of work.',
-    'A higher effort level means more thinking, and thinking is billed as output.',
-    `Quality is out of 100${source ? `, from the ${source.name} (${source.url}), read ${source.as_of}` : ''}. Prices are per 1M tokens in USD.`, '', ASK);
-  return out.join('\n');
-}
-
-function renderSmall(options, unscored, opts) {
-  const { list, pick, strongest } = answer(options, opts);
-  const about = (o) => `${o.model} from ${o.provider}: ${usd(o.input)} in and ${usd(o.output)} out per 1M tokens, quality ${o.score.toFixed(1)}`;
-  const source = (list.find((o) => o.source) || {}).source;
-  const out = ['Small language models, up to 15 billion parameters'];
-  if (strongest) out.push('', `  Low cost:  ${about(pick)}`, `  Strongest: ${about(strongest)}`);
-  else if (pick) out.push('', `  Start with ${about(pick)}`, `  (${reason(opts, pick)})`);
-  else out.push('', `  ${nothingFits(list, 'average price per 1M tokens')}`);
-  out.push('', 'Paying more only helps in these steps:', '',
-    table([['', 'IN', 'OUT', 'QUALITY', 'BILLIONS', 'MODEL', 'PROVIDER'],
-      ...list.map((o) => [o === pick || o === strongest ? '>' : '', usd(o.input), usd(o.output), o.score.toFixed(1), String(o.billions), o.model, o.provider])]), '');
-  if (unscored.length) {
-    const c = unscored[0];
-    out.push(`Not compared: ${unscored.length} more small ${unscored.length === 1 ? 'listing has' : 'listings have'} no quality score. The cheapest is ${c.model} from ${c.provider}, ${usd(c.input)} in and ${usd(c.output)} out.`);
-  }
-  out.push('Models without a recorded size are left out. BILLIONS is the total number of parameters.',
-    'Small models score lower than the largest ones: pick general compares them all.',
-    `Quality is out of 100${source ? `, from the ${source.name} (${source.url}), read ${source.as_of}` : ''}. Prices are per 1M tokens in USD.`, '', ASK);
-  return out.join('\n');
-}
-
-/** The models with the highest general quality score within the limits, cheapest first. */
-function prices3d(options, { maxCost, minScore }) {
-  return options
-    .filter((o) => (maxCost === null || o.cost <= maxCost) && (minScore === null || o.score >= minScore))
-    .sort((a, b) => b.score - a.score || a.cost - b.cost)
-    .slice(0, PRICES_SHOWN)
-    .sort((a, b) => a.cost - b.cost || b.score - a.score);
-}
-
-function render3d(list) {
-  const out = ['For 3D work', '', '  No pick: price and general quality do not show which model is good at 3D.', '',
-    'See who leads on the board that fits your work:', ''];
-  for (const b of BOARDS_3D) out.push(`  ${b.good_for}: ${b.name} (${b.how})`, `  ${b.url}`, '');
-  if (!list.length) return [...out, 'No model here fits those limits.'].join('\n');
-  out.push('Then check what it costs, per 1M tokens in USD:', '',
-    table([['IN', 'OUT', 'MODEL', 'PROVIDER'], ...list.map((o) => [usd(o.input), usd(o.output), o.model, o.provider])]), '',
-    `Shown: up to ${PRICES_SHOWN} models with the highest general quality scores here, cheapest first. This is not a 3D ranking.`,
-    'The boards are run by others and can change. Their results are not copied here.', '', ASK);
-  return out.join('\n');
-}
-
-function asJson(options, opts, extra) {
-  const { list, pick, strongest } = answer(options, opts);
-  const clean = ({ isTop, source, ...o }) => o;
-  return { ...extra, pick: pick ? { ...clean(pick), reason: reason(opts, pick) } : null,
-    ...(strongest ? { strongest: clean(strongest) } : {}), steps: list.map(clean) };
-}
-
-async function fetchModels(endpoint, timeoutMs) {
-  const url = new URL('performance', endpoint).href;
-  let res;
+async function fetchAnswer(url, timeoutMs) {
+  const where = `${url.origin}${url.pathname}`;
+  let res, body;
   try {
     res = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
+    body = await res.json().catch((err) => {
+      if (err.name === 'TimeoutError') throw err;
+      return null;
+    });
   } catch (err) {
-    throw new Error(err.name === 'TimeoutError' ? `No answer from ${url} in time. Please try again.` : `Could not reach ${url}: ${err.message}`);
+    throw new Error(err.name === 'TimeoutError' ? `No answer from ${where} in time. Please try again.` : `Could not reach ${where}: ${err.message}`);
   }
-  if (!res.ok) throw new Error(`${url} answered HTTP ${res.status}. Please try again later.`);
-  const body = await res.json().catch(() => null);
-  if (!body || !Array.isArray(body.models)) throw new Error(`${url} did not answer with a list of models.`);
-  return body.models;
+  if (res.status === 404) {
+    throw new Error(`${where} was not found. The server needs version 1.120.0 or later. If it is being updated, try again in a few minutes.`);
+  }
+  if (res.status === 503 && body && typeof body.detail === 'string') {
+    throw Object.assign(new Error(printable(body.detail)), { noFigures: true });
+  }
+  if (!res.ok) throw new Error(`${where} answered HTTP ${res.status}. Please try again later.`);
+  if (!body || !Array.isArray(body.results) || typeof body.text !== 'string') throw new Error(`${where} did not send an answer.`);
+  return body;
 }
 
 /** Runs the command and returns the exit code: 0 answered, 1 nothing fits or no data, 2 wrong usage. */
@@ -640,48 +502,15 @@ async function run(argv, { endpoint, timeoutMs, stdout, stderr }) {
       stdout.write(USAGE);
       return 0;
     }
-    if (opts.kind === 'media') {
-      const asked = { asked: opts.read.asked, read_as: 'media', kind: 'media', pick: null };
-      stdout.write((opts.json ? JSON.stringify([asked], null, 2) : MEDIA_ANSWER(opts.read)) + '\n');
-      return 1;
-    }
-    const models = await fetchModels(endpoint, timeoutMs);
-    const asked = opts.read ? { asked: opts.read.asked, read_as: opts.read.clear ? opts.kind : 'unclear' } : {};
-    let results, text;
-    if (opts.kind === 'coding') {
-      const tests = codingTests(models);
-      results = tests.map((t) => asJson(t.options, opts, {
-        ...asked, kind: 'coding', test: t.about.test, cost: 'USD for one attempt', credit: t.about.credit,
-        url: t.about.url, published_on: t.about.published_on,
-      }));
-      text = () => tests.map((t) => renderCoding(t, opts)).join('\n\n');
-    } else if (opts.kind === 'small') {
-      const options = generalOptions(models.filter(isSmall));
-      const unscored = unscoredSmall(models);
-      results = options.length ? [asJson(options, opts, { kind: 'small', max_billion_parameters: 15,
-        cost: 'average USD per 1M tokens', without_score: unscored })] : [];
-      text = () => renderSmall(options, unscored, opts);
-    } else if (opts.kind === '3d') {
-      const options = generalOptions(models);
-      const list = prices3d(options, opts);
-      results = options.length ? [{ ...asked, kind: '3d', pick: null, why_no_pick: 'no 3D test results in this data',
-        boards: BOARDS_3D, cost: 'average USD per 1M tokens', prices: list.map(({ source, ...o }) => o) }] : [];
-      text = () => render3d(list);
-    } else {
-      const options = generalOptions(models);
-      results = options.length ? [asJson(options, opts, { ...asked, kind: 'general',
-        ...(opts.read && opts.read.level ? { level: opts.read.level } : {}),
-        ...(opts.read && opts.read.board ? { board: { name: opts.read.board.name, how: opts.read.board.how, url: opts.read.board.url } } : {}),
-        cost: 'average USD per 1M tokens' })] : [];
-      text = () => renderGeneral(options, opts);
-    }
-    if (!results.length) {
-      throw new Error(opts.kind === 'coding'
-        ? 'The server has no published costs by effort level right now. Try: npx -y llm-pricing-mcp pick general'
-        : `The server has no priced ${opts.kind === 'small' ? 'small models' : 'models'} with a quality score right now.`);
-    }
-    const intro = opts.read ? `${explain(opts.read, opts)}\n\n` : '';
-    stdout.write((opts.json ? JSON.stringify(results, null, 2) : intro + text()) + '\n');
+    const { read } = opts;
+    const { results, text } = await fetchAnswer(address(endpoint, {
+      kind: read && !read.clear ? 'unclear' : opts.kind, level: read && read.level, topic: read && read.topic,
+      max_cost: opts.maxCost, min_score: opts.minScore,
+    }), timeoutMs);
+    if (opts.json) {
+      const asked = read ? { asked: read.asked, read_as: read.clear ? read.kind : 'unclear' } : {};
+      stdout.write(`${JSON.stringify(results.map((r) => ({ ...asked, ...r })), null, 2)}\n`);
+    } else stdout.write(`${read ? `${explain(read, opts)}\n\n` : ''}${printable(text)}\n`);
     return results.some((r) => r.pick || (r.prices && r.prices.length)) ? 0 : 1;
   } catch (err) {
     stderr.write(`llm-pricing-mcp: ${err.message}\n${err instanceof UsageError ? `\n${USAGE}` : ''}`);
@@ -689,27 +518,29 @@ async function run(argv, { endpoint, timeoutMs, stdout, stderr }) {
   }
 }
 
-module.exports = { run, USAGE, UsageError, choose, codingTests, fetchModels, generalOptions, table, usd };
+module.exports = { run, USAGE, UsageError, address, fetchAnswer };
 }
 /* end of pick */
 
 (function () {
   "use strict";
-  // Asks for the models once and lets every later question use the same answer
-  var models = null;
+  // Asks for each address once and lets every later question use the same answer
+  var loaded = {};
   function loadOnce(url, options) {
-    if (!models) {
-      models = fetch(url, options).then(function (res) {
+    var key = String(url);
+    if (!loaded[key]) {
+      loaded[key] = fetch(key, options).then(function (res) {
         if (!res.ok) throw new Error("HTTP " + res.status);
         return res.json();
       });
-      models.catch(function () { models = null; });
+      loaded[key].catch(function () { delete loaded[key]; });
     }
-    return models.then(function (body) { return { ok: true, json: function () { return Promise.resolve(body); } }; });
+    return loaded[key].then(function (body) { return { ok: true, status: 200, json: function () { return Promise.resolve(body); } }; });
   }
   var words = { exports: {} }, command = { exports: {} };
-  pickWords(words);
-  pickCommand(command, function () { return words.exports; }, loadOnce);
+  pickWords(words, function () { return pickLists; });
+  // ask.js only cleans text for a terminal; the page takes the figures and writes its own text
+  pickCommand(command, function (name) { return name === "./words.js" ? words.exports : { printable: String }; }, loadOnce);
 
   // The same as typing these words after `pick`, with its JSON answer. A leading dash would be read as an option.
   function pick(text) {
@@ -849,15 +680,14 @@ module.exports = { run, USAGE, UsageError, choose, codingTests, fetchModels, gen
   }).observe(document.getElementById("answer"));
 
   // Coding: every effort level of the picked model and of the next two best models worth paying for
-  function effortLines(a, models) {
+  function effortLines(a) {
     var peak = {}, names = [];
     a.steps.forEach(function (o) { peak[o.model] = Math.max(peak[o.model] || 0, o.score); if (names.indexOf(o.model) < 0) names.push(o.model); });
     names = names.filter(function (n) { return n !== a.pick.model; }).sort(function (m, n) { return peak[n] - peak[m]; }).slice(0, 2).concat(a.pick.model);
     return names.map(function (name) {
-      var test = models.flatMap(function (m) { return m.model_name === name ? m.task_costs || [] : []; }).find(function (t) { return t.test === a.test; });
-      return { name: name, on: name === a.pick.model, dots: test.levels.map(function (l) {
-        return { cost: l.cost_usd, score: l.score, tip: name + ", " + EFFORT[l.effort] + " effort: " + usd(l.cost_usd) + " for one attempt, score " + l.score.toFixed(1),
-          label: name === a.pick.model && l.effort === a.pick.effort ? "Start here: " + usd(l.cost_usd) : "" };
+      return { name: name, on: name === a.pick.model, dots: a.options.filter(function (o) { return o.model === name; }).map(function (l) {
+        return { cost: l.cost, score: l.score, tip: name + ", " + EFFORT[l.effort] + " effort: " + usd(l.cost) + " for one attempt, score " + l.score.toFixed(1),
+          label: name === a.pick.model && l.effort === a.pick.effort ? "Start here: " + usd(l.cost) : "" };
       }) };
     });
   }
@@ -895,7 +725,7 @@ module.exports = { run, USAGE, UsageError, choose, codingTests, fetchModels, gen
       link("https://creativecommons.org/licenses/by/4.0/", "CC BY 4.0"), "), which sums up many public tests. No published test here covers effort levels for this work.");
   }
 
-  function show(a, models) {
+  function show(a) {
     if (a.kind === "media") return [el("p", {}, "No pick for this one. We only cover models that write text, not ones that make images, video or sound.")];
     if (a.kind === "3d") {
       return [reading(a), el("p", {}, "No pick for this one: price and general quality don't show who is good at 3D. These boards do:"),
@@ -913,7 +743,7 @@ module.exports = { run, USAGE, UsageError, choose, codingTests, fetchModels, gen
       parts.push(choice(a.pick, "Start with"));
       why += ".";
       if (a.kind === "coding") {
-        lines = effortLines(a, models);
+        lines = effortLines(a);
         var own = lines[lines.length - 1].dots, last = own[own.length - 1];
         if (last.cost > a.pick.cost) why += " At its highest effort it costs " + usd(last.cost) + " and scores " + last.score.toFixed(1) + ".";
       }
@@ -930,10 +760,7 @@ module.exports = { run, USAGE, UsageError, choose, codingTests, fetchModels, gen
   function answer(text) {
     var mine = ++asked;
     box.setAttribute("aria-busy", "true");
-    return pick(text).then(function (results) {
-      return models.then(function (body) { return [results, body.models]; });
-    }).catch(function () { return [null]; }).then(function (got) {
-      var results = got[0];
+    return pick(text).catch(function () { return null; }).then(function (results) {
       if (mine !== asked) return;  // a newer question is on its way
       box.setAttribute("aria-busy", "false");
       redraw = null;
@@ -941,7 +768,7 @@ module.exports = { run, USAGE, UsageError, choose, codingTests, fetchModels, gen
         box.replaceChildren(el("p", {}, "The prices didn't load. "), el("button", { type: "button", className: "link", onclick: function () { answer(text); } }, "Try again"));
         return;
       }
-      box.replaceChildren(...results.flatMap(function (a) { return show(a, got[1]); }));
+      box.replaceChildren(...results.flatMap(show));
       if (words.exports.readWords(text.split(/\s+/)).limit) {
         box.append(el("p", { className: "quiet" }, "A price limit in your words isn't used yet. The other choices show what costs less."));
       }

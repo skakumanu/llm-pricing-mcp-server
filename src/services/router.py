@@ -4,13 +4,14 @@ Selects the optimal LLM model for a caller's constraints (cost, quality,
 context window, provider preference, task type) and returns the best match
 plus up to 3 alternatives.
 
-Recommendations put quality first (v1.117.0), by the rule of the npm ``pick``
-command: the cheapest model within 10% of the top quality score. Ranking by
-quality per dollar let tiny models win on price alone. The dispatch gateway,
+Recommendations put quality first (v1.117.0), by the rule in ``pick.py``: the
+cheapest model within 10% of the top quality score. Since v1.120.0 a request that
+says what the work is gets the same pick as the npm ``pick`` command, with an effort
+level for coding. Ranking by quality per dollar let tiny models win on price alone. The dispatch gateway,
 whose calls are billed to customers, still orders by quality per dollar.
 """
 import logging
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import List, Optional, Tuple
 
 from src.services.benchmark_service import enrich_models
@@ -22,12 +23,14 @@ from src.services.client_models import (
 )
 from src.services.model_access import is_restricted
 from src.services.model_sizes import within_size
+from src.services.pick import Answer, answer, order
+from src.services.pick_words import Reading
 
 logger = logging.getLogger(__name__)
 
-# Without a price or quality limit, the pick is the cheapest model that scores at
-# least this share of the top score. Same value as NEAR_TOP in the npm pick.js.
-NEAR_TOP = 0.9
+# Task types that the published coding test is about. Completing a line is other work, so it is not here.
+_CODING_TASKS = frozenset({"code", "code_refactor", "agentic_coding"})
+_NO_READING = Reading("unclear")
 
 
 @dataclass
@@ -43,6 +46,8 @@ class RouterConstraints:
     # Supported values: "code" | "chat" | "analysis" | "summarization" |
     #   "code_completion" | "code_chat" | "code_refactor" | "agentic_coding"
     task_type: Optional[str] = None
+    # What the caller's own words say (v1.120.0): read_words(...).without_words()
+    work: Optional[Reading] = None
     prefer_low_latency: bool = False
     exclude_reasoning_models: bool = False
     # Models only approved organizations can use are left out unless the caller asks,
@@ -59,6 +64,11 @@ class RouterConstraints:
     estimated_monthly_requests: int = 1000
     avg_input_tokens: int = 500
     avg_output_tokens: int = 200
+
+    def __post_init__(self) -> None:
+        # Models described as made for other work are no alternatives for coding
+        if self.task_type is None and self.work is not None and self.work.kind == "coding":
+            self.task_type = "code"
 
 
 @dataclass
@@ -77,6 +87,18 @@ class RouterResult:
     # (counted before the other hard filters).
     client_id: Optional[str] = None
     runnable_models: Optional[int] = None
+    # The answer every way of asking gives (v1.120.0): short text and, unless nothing can be
+    # picked for this work, the model to start with, which is also `recommended`.
+    pick: Optional[Answer] = None
+
+    @property
+    def answer(self) -> str:
+        """The answer in a few plain sentences."""
+        if self.pick is not None and (self.pick.pick is not None or self.pick.kind in ("3d", "media")):
+            return self.pick.answer
+        m = self.recommended
+        return (f"Start with {m.model_name} from {m.provider}. It is the cheapest match, and no match has a quality score, "
+                "so nothing here says how good it is.")
 
 
 class ModelRouter:
@@ -126,6 +148,8 @@ class ModelRouter:
         best_score = self._score_model(best, constraints)
         avg_cost_1m = _avg_cost_1m(best)
 
+        picked = self.pick(models, constraints)
+
         best_projected = None
         if constraints.monthly_budget_usd is not None:
             pricing_model = getattr(best, "pricing_model", "per_token")
@@ -141,26 +165,47 @@ class ModelRouter:
                     )
                 )
 
-        reason = _build_reason(best, best_score, avg_cost_1m, constraints, projected_monthly=best_projected)
+        reason = _build_reason(
+            best, best_score, avg_cost_1m, constraints, projected_monthly=best_projected, picked=picked)
 
         return RouterResult(
             recommended=best,
             score=round(best_score, 4),
             reason=reason,
             alternatives=alternatives,
+            pick=picked,
             client_id=entry.id if entry is not None else None,
             runnable_models=runnable_count,
         )
 
+    def pick(self, models: List[object], constraints: RouterConstraints) -> Optional[Answer]:
+        """The answer for this request's work, from the models that meet its filters (v1.120.0)."""
+        reading = _reading(constraints)
+        options = {"weight": lambda m: self._preference_weight(m, constraints), "include_restricted": True}
+
+        def fitting(c: RouterConstraints) -> List[object]:
+            return [m for m in models if self.hard_filter_reason(m, c) is None]
+
+        if reading.kind == "coding":
+            # Results of a coding test say more about coding than the texts that the task filter reads.
+            # The limits are prices per token and general scores, so here they only filter.
+            tested = answer(fitting(replace(constraints, task_type=None, work=None)), reading,
+                            narrowed=_narrowed(constraints, coding=True), **options)
+            if tested is not None and tested.pick is not None:
+                return tested
+        return answer(fitting(constraints), reading, max_cost=constraints.max_cost_per_1m_tokens,
+                      min_score=constraints.min_quality_score, narrowed=_narrowed(constraints, coding=False),
+                      without_test=True, **options)
+
     def rank_models(self, models: List[object], constraints: RouterConstraints) -> List[object]:
         """Apply the hard filters and return every survivor, best first.
 
-        recommended = ranked[0], alternatives = ranked[1:4]. The order (v1.117.0):
-
-        - ``min_quality_score`` set: cheapest first, since every survivor is good enough
-        - only ``max_cost_per_1m_tokens`` set: highest quality first
-        - neither: models within 10% of the top score, cheapest first, then the
-          others by quality
+        recommended = ranked[0], alternatives = ranked[1:4]. The order is ``pick.order``
+        (v1.117.0): with ``min_quality_score`` the cheapest first; with only
+        ``max_cost_per_1m_tokens``, or for demanding work, the highest quality first;
+        otherwise models within 10% of the top score, cheapest first, then the others
+        by quality. For coding, models with a result in the published test come before
+        that, ordered the same way by the cost and score of one attempt (v1.120.0).
 
         The caller's preferences weigh on both sides: they raise or lower a model's
         quality and, the other way round, its price. Models with no quality score
@@ -169,24 +214,23 @@ class ModelRouter:
         candidates = [m for m in models if self.hard_filter_reason(m, constraints) is None]
         weight = {id(m): self._preference_weight(m, constraints) for m in candidates}
 
-        def quality(m) -> float:
-            return m.quality_score * weight[id(m)]
-
         def price(m) -> float:
             return _avg_cost_1m(m) / weight[id(m)]
 
-        scored = [m for m in candidates if m.quality_score is not None]
-        unscored = sorted((m for m in candidates if m.quality_score is None), key=price)
+        ranked = order(
+            [m for m in candidates if m.quality_score is not None],
+            cost=price, score=lambda m: m.quality_score * weight[id(m)],
+            capped=constraints.max_cost_per_1m_tokens is not None,
+            floored=constraints.min_quality_score is not None,
+            demanding=_reading(constraints).level == "demanding",
+        ) + sorted((m for m in candidates if m.quality_score is None), key=price)
 
-        if constraints.min_quality_score is not None:
-            scored.sort(key=lambda m: (price(m), -quality(m)))
-        else:
-            scored.sort(key=lambda m: (-quality(m), price(m)))
-            if scored and constraints.max_cost_per_1m_tokens is None:
-                bar = quality(scored[0]) * NEAR_TOP
-                near = sorted((m for m in scored if quality(m) >= bar), key=lambda m: (price(m), -quality(m)))
-                scored = near + scored[len(near):]
-        return scored + unscored
+        picked = self.pick(models, constraints)
+        if picked is not None and picked.ranked:
+            # Coding ranks models by effort level, so each model counts once, at its best place
+            first = [o.entry for o in picked.ranked] if picked.kind == "coding" else [picked.pick.entry]
+            ranked = list({id(m): m for m in first + ranked}.values())
+        return ranked
 
     def rank_by_value(self, models: List[object], constraints: RouterConstraints) -> List[object]:
         """Apply the hard filters and return every survivor, most quality per dollar first.
@@ -313,13 +357,33 @@ def _client_entry(constraints: RouterConstraints) -> Optional[ClientEntry]:
     return resolve_client(constraints.client or constraints.ide_context)
 
 
+def _reading(c: RouterConstraints) -> Reading:
+    """What the work is: the caller's words when there are any, else the task type."""
+    if c.work is not None:
+        return c.work
+    return Reading("coding") if (c.task_type or "").lower() in _CODING_TASKS else _NO_READING
+
+
+def _narrowed(c: RouterConstraints, coding: bool) -> bool:
+    """Whether a filter or preference, other than the limits a pick names itself, shaped the choice."""
+    limits = (c.max_cost_per_1m_tokens, c.min_quality_score) if coding else (c.task_type,)
+    return _client_entry(c) is not None or c.prefer_low_latency or c.exclude_reasoning_models or any(
+        value is not None for value in (*limits, c.min_context_window, c.max_size_billion, c.preferred_provider,
+                                        c.monthly_budget_usd))
+
+
 def _avg_cost_1m(m) -> float:
     """USD per 1M tokens, counting input and output tokens equally."""
     return (m.cost_per_input_token + m.cost_per_output_token) / 2 * 1_000_000
 
 
-def pick_rule(model, c: RouterConstraints) -> str:
+def pick_rule(model, c: RouterConstraints, picked: Optional[Answer] = None) -> str:
     """Why rank_models() put `model` first, in plain words."""
+    if picked is not None and picked.pick is not None and picked.kind == "coding":
+        return f"at {picked.pick.effort} effort, {picked.reason} in a published coding test"
+    if _reading(c).level == "demanding" and model.quality_score is not None and c.min_quality_score is None \
+            and c.max_cost_per_1m_tokens is None:
+        return "highest quality score, because the work is demanding"
     if model.quality_score is None:
         return "cheapest match; no match has a quality score"
     if c.min_quality_score is not None:
@@ -338,10 +402,11 @@ def _build_reason(
     cost_1m: float,
     c: RouterConstraints,
     projected_monthly: Optional[float] = None,
+    picked: Optional[Answer] = None,
 ) -> str:
     parts = [
         f"{model.model_name} ({model.provider})",
-        pick_rule(model, c),
+        pick_rule(model, c, picked),
         f"quality_value_score={score:.2f}",
     ]
     if model.quality_score is not None:

@@ -12,7 +12,7 @@ sys.path.insert(0, str(project_root))
 
 from fastapi.testclient import TestClient  # noqa: E402
 from src.services.router import (  # noqa: E402
-    NEAR_TOP, ModelRouter, RouterConstraints, RouterResult, pick_rule,
+    ModelRouter, RouterConstraints, RouterResult, pick_rule,
 )
 from src.models.pricing import PricingMetrics  # noqa: E402
 
@@ -188,11 +188,6 @@ def test_near_top_edge_is_included():
     models = [_pm("top", "a", 0.00001, 0.00001, quality=80), _pm("edge", "b", 0.000001, 0.000001, quality=72),
               _pm("below", "c", 0.0000001, 0.0000001, quality=71.9)]
     assert _names(models) == ["edge", "top", "below"]
-
-
-def test_near_top_matches_the_pick_command():
-    pick = (project_root / "npm" / "llm-pricing-mcp" / "bin" / "pick.js").read_text(encoding="utf-8")
-    assert f"const NEAR_TOP = {NEAR_TOP};" in pick
 
 
 def test_preferred_provider_weighs_on_quality_and_price():

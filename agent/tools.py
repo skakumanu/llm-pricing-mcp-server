@@ -246,12 +246,11 @@ def build_agent_tools(tool_manager, rag_pipeline) -> List[AgentTool]:
         (
             "recommend_model",
             (
-                "Recommend the optimal LLM model from a free-text description of a use case — "
-                "classifies the description into a task type and runs the same routing engine "
-                "behind /router/recommend. Picks the cheapest model within 10% of the top quality "
-                "score, or by the price or quality limit given. Returns up to 3 alternatives. "
-                "Use when the user describes what they want to do and asks which model to use, "
-                "without already knowing a specific task_type."
+                "Which model, and for coding which effort level, to start with for a task in plain words. "
+                "Pass the user's own words as description, not a rewording: they decide the answer. The "
+                "result's `answer` is what the npm pick command and the API say for the same words. Add a "
+                "price or quality limit only when the user gave one. Use it whenever the user describes what "
+                "they want to do and asks which model to use."
             ),
         ),
         (

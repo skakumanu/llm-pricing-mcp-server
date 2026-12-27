@@ -868,12 +868,13 @@ class ToolManager:
                 "instance": RecommendModelTool(aggregator=self.aggregator),
                 "name": "recommend_model",
                 "description": (
-                    "Recommend the optimal LLM model from a free-text description of your use "
-                    "case — no need to already know the routing engine's task_type vocabulary. "
-                    "Classifies the description into a task type, then runs it through the same "
-                    "routing engine behind /router/recommend (live pricing + benchmark quality, "
-                    "hard filters for cost/quality/context window). Picks the cheapest model within 10% of "
-                    "the top quality score; with max_cost_per_1m_tokens, the highest score at that price or "
+                    "Which model, and for coding which effort level, to start with for a task described in "
+                    "plain words. Pass the user's own words as description and show them `answer`: it is the "
+                    "same short answer that the npm pick command, GET /pick and the website chat give. "
+                    "Coding is answered from a published coding test. Other work has no test here, so it rests on "
+                    "price and a general quality score, and `answer` says so. Picks the cheapest within 10% of "
+                    "the top score, or the top score for demanding work such as research or contracts; with "
+                    "max_cost_per_1m_tokens, the highest score at that price or "
                     "less; with min_quality_score, the cheapest that scores that much. "
                     "Returns the best match plus up to 3 alternatives. Read-only — use "
                     "predict_cost first if you also want per-model cost estimates for an actual "
@@ -889,15 +890,15 @@ class ToolManager:
                         "description": {
                             "type": "string",
                             "description": (
-                                "Free-text description of the use case, e.g. 'summarize long "
-                                "customer support tickets' or 'generate Python unit tests'"
+                                "The user's own words for the work, e.g. 'fix a python bug' or "
+                                "'write a sales email'. Do not reword them: the words decide the answer"
                             ),
                         },
                         "task_type": {
                             "type": "string",
                             "description": (
-                                "Optional explicit task type, bypassing auto-classification of "
-                                "the description. Options: classification, extraction, "
+                                "Leave this out unless the user names a type: it also drops models not "
+                                "described as made for it. Options: classification, extraction, "
                                 "summarization, qa, code_generation, translation, chat, "
                                 "content_generation, reasoning, function_calling, data_analysis, "
                                 "rewrite"

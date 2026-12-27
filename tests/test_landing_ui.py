@@ -18,6 +18,8 @@ sys.path.insert(0, str(project_root))
 from fastapi.testclient import TestClient  # noqa: E402
 from scripts import sync_nav, sync_pick  # noqa: E402
 from src.main import app  # noqa: E402
+from src.models.pricing import PerformanceMetrics  # noqa: E402
+from src.services import pick as rule  # noqa: E402
 
 client = TestClient(app)
 
@@ -81,26 +83,29 @@ class TestTheAnswerInTheBrowser:
     """The page's own script, run in node with a stand-in page: only the part that asks for the answer."""
 
     @staticmethod
-    def _models():
+    def _answer():
+        """What GET /pick answers for coding, from the real rule."""
         tests = json.loads((project_root / "data" / "task_costs.json").read_text(encoding="utf-8"))["tests"]
         models = []
         for test in tests:
             about = {k: v for k, v in test.items() if k != "results"}
             for r in test["results"]:
                 price_in, price_out = r["price_per_1m"]
-                models.append({
+                models.append(PerformanceMetrics(**{
                     "model_name": r["model_name"], "provider": r["provider"], "quality_score": 80,
                     "cost_per_input_token": price_in / 1e6, "cost_per_output_token": price_out / 1e6,
                     "task_costs": [{**about, "levels": [{"effort": e, **v} for e, v in r["levels"].items()]}],
-                })
-        return models
+                    "speed_source_kind": "estimate",
+                }))
+        return [rule.answer(models, rule.reading_for("coding")).results[0]]
 
     def ask(self, *questions):
         html = (project_root / "static" / "landing" / "index.html").read_text(encoding="utf-8")
         code = html[html.index(sync_pick.START):html.index("  // el(")]
         script = f"""
 const location = {{ origin: "http://server" }}, asked = [];
-globalThis.fetch = async (url) => {{ asked.push(url); return {{ ok: true, json: async () => ({{ models: {json.dumps(self._models())} }}) }}; }};
+globalThis.fetch = async (url) => {{ asked.push(url); return {{ ok: true, status: 200, json: async () => ({{
+  results: url.includes("kind=coding") ? {json.dumps(self._answer())} : [{{ kind: new URL(url).searchParams.get("kind") }}], text: "" }}) }}; }};
 {code}
   (async () => {{
     const answers = [];
@@ -118,7 +123,8 @@ globalThis.fetch = async (url) => {{ asked.push(url); return {{ ok: true, json: 
 
     def test_words_are_read_in_the_browser_and_never_sent(self):
         got = self.ask("fix a python bug", "write a sales email", "3d")
-        assert got["asked"] == ["http://server/performance"], "one request for the models, with none of the words"
+        assert got["asked"] == ["http://server/pick?kind=coding", "http://server/pick?kind=general&level=everyday",
+                                "http://server/pick?kind=3d"], "the kind of work, and none of the words"
         assert [a[0]["kind"] for a in got["answers"]] == ["coding", "general", "3d"]
 
     def test_dashes_are_words_here_and_not_options(self):
