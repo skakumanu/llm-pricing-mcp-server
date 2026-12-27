@@ -137,6 +137,7 @@ It offers **32 MCP tools**, a REST API and browser UIs over pricing data from **
 - **Tracks real spend**: records usage, analyzes sessions, fires budget alerts.
 - **Price alerts**: webhooks on price changes, self-managed with an `alert_token`.
 - **Local currency**: optional `currency` / `country` on pricing and estimates (13 currencies).
+- **Pay per use or run it yourself**: the [calculator](https://llm-pricing-api.fly.dev/calculator#run-it-yourself) shows how busy your own machine must be to cost less than a small model's price per use.
 - **Many surfaces**: MCP (STDIO + HTTP), REST, chat agent, calculator / compare / history UIs, billing dashboard, FAQ (`/faq`), published legal pages and security statement (`/terms`, `/privacy`, `/refunds`, `/dpa`, `/subprocessors`, `/security`).
 - **Customer support**: a grounded support assistant (Support mode on `/chat`, `support_chat` MCP tool) that knows the FAQ, the plan catalogue and your own account, and escalates anything it cannot do to the owner with a reference.
 - **Retired providers**: Anyscale (2026-10)
@@ -342,7 +343,7 @@ Full list: `src/config/settings.py`. Production settings: [docs/DEPLOYMENT.md](d
 pytest tests/ -q
 ```
 
-- 4945 passing tests, CI/CD on every PR (test → lint → bandit → OSV → gitleaks → deploy); CodeQL and Dependabot run as additional scanners
+- 4954 passing tests, CI/CD on every PR (test → lint → bandit → OSV → gitleaks → deploy); CodeQL and Dependabot run as additional scanners
 - Git Flow: `feature/*` → `develop` → `master`. See [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md).
 - Internals, services, data stores and CI: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 - Deploys to Fly.io from `master` when all CI gates pass: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
