@@ -15,7 +15,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const readline = require('readline');
-const { choose, codingTests, fetchModels, generalOptions, table, usd, UsageError } = require('./pick.js');
+const { address, fetchAnswer, UsageError } = require('./pick.js');
 
 const USAGE = `Let Claude Code, VS Code (GitHub Copilot) and Cursor pick a model for each piece of work.
 
@@ -48,30 +48,31 @@ const WORK = {
   },
 };
 
+// Only the newest of each, because older ones are leaving the tools' menus.
 // Fable is left out: Claude Code can stop to ask for extra usage credits before it runs
-const FAMILY = /^claude-(haiku|sonnet|opus)-(\d+)(?:-(\d+))?$/;
+const CLAUDE = 'claude-haiku,claude-sonnet,claude-opus';
+const FAMILY = /^claude-(haiku|sonnet|opus)-/;
 
-/** The newest Claude model of each family, because older ones are leaving the tools' menus. */
-function newestClaude(models) {
-  const newest = {};
-  for (const m of models) {
-    const [, family, major, minor = '0'] = (m.provider === 'Anthropic' && m.model_name.match(FAMILY)) || [];
-    if (!family) continue;
-    const version = Number(major) * 1000 + Number(minor);
-    if (!newest[family] || version > newest[family].version) newest[family] = { version, model: m };
+/** Which model and effort each kind of work gets, from the server's `pick`. Null when it has no figures for them. */
+async function picks(newest, endpoint, timeoutMs) {
+  const ask = async (query) => (await fetchAnswer(address(endpoint, { ...query, newest }), timeoutMs)).results[0];
+  try {
+    const [coding, hard, quick] = await Promise.all([
+      ask({ kind: 'coding' }), ask({ kind: 'coding', level: 'demanding' }), ask({ kind: 'general' })]);
+    return { test: coding, source: quick.source, 'coding-work': coding.pick, 'hard-work': hard.pick, 'quick-work': quick.pick };
+  } catch (err) {
+    if (err.noFigures) return null;
+    throw err;
   }
-  return Object.values(newest).map((n) => n.model);
 }
 
-/** Which model and effort each kind of work gets, by the rule that `pick` uses. */
-function picks(models) {
-  const none = { maxCost: null, minScore: null };
-  const hardest = { ...none, read: { level: 'demanding' } };
-  const test = codingTests(models)[0];
-  const general = generalOptions(models);
-  if (!test || !general.length) return null;
-  return { test: test.about, source: (general.find((o) => o.source) || {}).source,
-    'coding-work': choose(test.options, none), 'hard-work': choose(test.options, hardest), 'quick-work': choose(general, none) };
+function usd(n) {
+  return `$${n >= 0.1 || n === 0 ? n.toFixed(2) : Number(n.toPrecision(2))}`;
+}
+
+function table(rows) {
+  const widths = rows[0].map((_, c) => Math.max(...rows.map((r) => r[c].length)));
+  return rows.map((r) => ('  ' + r.map((cell, c) => cell.padEnd(widths[c])).join('  ')).trimEnd()).join('\n');
 }
 
 const familyOf = (name) => name.match(FAMILY)[1];
@@ -253,14 +254,13 @@ async function run(argv, { endpoint, timeoutMs, stdin, stdout, stderr, env = pro
 
     const ids = opts.tools.length ? opts.tools : Object.keys(TOOLS).filter((id) => TOOLS[id].found(home, env));
     if (!ids.length) throw new UsageError('No Claude Code, VS Code or Cursor found here. Name the one you use, for example: auto-pick claude');
-    const models = await fetchModels(endpoint, timeoutMs);
-    const all = picks(newestClaude(models));
+    const [all, rivals] = await Promise.all([picks(CLAUDE, endpoint, timeoutMs), picks(null, endpoint, timeoutMs)]);
     if (!all) throw new Error('The server has no prices and test costs for Claude models right now. Nothing was written.');
 
     const files = ids.flatMap((id) => TOOLS[id].files(home, env)).map(({ file, text }) => ({ file, text: sign(file, text(all)) }));
     const planned = files.map((f) => [plan(f.file, f.text), f.file]);
     say(`A model for each kind of work, for ${ids.map((id) => TOOLS[id].label).join(', ')}\n`);
-    say(`${describe(all, picks(models))}\n`);
+    say(`${describe(all, rivals)}\n`);
     list(planned);
     if (opts.show) for (const f of files) say(`\n----- ${short(f.file)}\n${f.text.trimEnd()}`);
     const todo = planned.filter(([doing]) => doing === 'new' || doing === 'update').length;

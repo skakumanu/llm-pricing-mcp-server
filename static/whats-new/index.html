@@ -153,8 +153,34 @@
   </div>
 
   <!-- v1.90.4 -->
-  <!-- v1.119.0 -->
+  <!-- v1.120.0 -->
   <div class="release latest">
+    <div class="release-dot"></div>
+    <div class="release-header">
+      <span class="version-badge">v1.120.0</span>
+      <span class="release-date">Dec 27, 2026</span>
+      <span class="release-tag tag-feature">Feature</span>
+    </div>
+    <div class="release-body">
+      <div class="release-title">Ask anywhere, get the same answer</div>
+      <div class="section-label">New</div>
+      <ul class="change-list">
+        <li><code>GET /pick?task=fix+a+python+bug</code> takes plain words and says which model and effort level to start with. It needs no key. <code>POST /pick</code> takes the words in the body instead</li>
+        <li>The chat, <code>recommend_model</code>, <code>POST /router/recommend</code> and the recommendation in <code>/v1/chat/completions</code> now give the same answer as <code>npx -y llm-pricing-mcp pick</code>, in new <code>answer</code> and <code>pick</code> fields</li>
+        <li><code>/pick</code> also takes <code>max_cost</code>, <code>min_score</code>, <code>client</code> to compare only what your coding tool can run, and <code>newest</code> to compare only the newest model of a family</li>
+        <li>The chat answers a plain question such as "which model for legal contracts?" at once, without an AI model</li>
+      </ul>
+      <div class="section-label">Changed</div>
+      <ul class="change-list">
+        <li>For coding, recommendations come from the published coding test and name an effort level. For demanding work such as research, they name the highest quality score. The model you get may cost more than before</li>
+        <li>When two listings of a model cost the same, the maker's own is named</li>
+        <li>From npm package 1.8.0, <code>pick</code> gets its answer from the server. The words you type are still read on your computer and never sent: only the kind of work and your limits are. Older versions keep working</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- v1.119.0 -->
+  <div class="release">
     <div class="release-dot"></div>
     <div class="release-header">
       <span class="version-badge">v1.119.0</span>

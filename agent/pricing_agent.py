@@ -14,7 +14,8 @@ from agent.conversation import (
     init_conversation_store, get_conversation_store,
 )
 from agent.coverage_note import with_coverage_note
-from agent.react_loop import ReActLoop
+from agent.pick_answer import asks_only_for_a_pick, with_shared_answer
+from agent.react_loop import ReActLoop, bound_tool_result
 from mcp.caller import ANONYMOUS, McpCaller
 from mcp.tools.support_chat import client_address
 from rag.pipeline import RAGPipeline
@@ -31,6 +32,11 @@ class AgentResponse:
     conversation_id: str
     tool_calls: List[Dict[str, Any]] = field(default_factory=list)
     sources: List[str] = field(default_factory=list)
+
+
+def _checked(question: str, reply: str, tool_calls: List[Dict[str, Any]]) -> str:
+    """The AI model's reply, with what it has to say about a recommendation added where it is missing."""
+    return with_coverage_note(question, with_shared_answer(reply, tool_calls), tool_calls)
 
 
 def _org(caller: McpCaller) -> Optional[str]:
@@ -170,23 +176,32 @@ class PricingAgent:
         A customer ``caller`` (v1.99.5) links the conversation, and any price alert registered in it, to
         that account. It changes nothing else: the chat reads no account data.
 
+        A question that only asks which model to use for some work gets the shared answer, with no LLM call
+        and nothing taken from the allowance (v1.120.0).
+
         Raises ChatLimitReached when today's allowance is used up (v1.105.0), before any LLM call.
         """
         await self._ensure_initialized()
 
         message = self._sanitize_input(message)
         conv_id, history = await self._open_conversation(conversation_id, caller)
+        first_turn = not history.to_messages()
         history.add("user", redact_for_storage(message))
 
-        from src.config.settings import settings
-        loop = ReActLoop(
-            llm_backend=self._llm_backend,
-            tools=tools_for_caller(self._tools, self._tool_manager, caller),
-            max_iterations=settings.agent_max_iterations,
-        )
-        async with self._paid_turn(loop, caller):
-            result = await loop.run(self._messages_for_turn(history, message))
-        reply = with_coverage_note(message, result.final_answer, result.tool_calls)
+        tool_calls = await self._shared_pick(message, first_turn)
+        if tool_calls:
+            reply = tool_calls[0]["result"]["answer"]
+        else:
+            from src.config.settings import settings
+            loop = ReActLoop(
+                llm_backend=self._llm_backend,
+                tools=tools_for_caller(self._tools, self._tool_manager, caller),
+                max_iterations=settings.agent_max_iterations,
+            )
+            async with self._paid_turn(loop, caller):
+                result = await loop.run(self._messages_for_turn(history, message))
+            tool_calls = result.tool_calls
+            reply = _checked(message, result.final_answer, tool_calls)
 
         # v1.81.0 (Q6): the live reply keeps any alert_token; the stored turn never does.
         history.add("assistant", redact_for_storage(reply))
@@ -195,8 +210,8 @@ class PricingAgent:
         return AgentResponse(
             reply=reply,
             conversation_id=conv_id,
-            tool_calls=result.tool_calls,
-            sources=self._extract_sources(result.tool_calls),
+            tool_calls=tool_calls,
+            sources=self._extract_sources(tool_calls),
         )
 
     async def chat_stream(
@@ -207,7 +222,21 @@ class PricingAgent:
 
         message = self._sanitize_input(message)
         conv_id, history = await self._open_conversation(conversation_id, caller)
+        first_turn = not history.to_messages()
         history.add("user", redact_for_storage(message))
+
+        shared = await self._shared_pick(message, first_turn)
+        if shared:
+            call = shared[0]
+            answer = call["result"]["answer"]
+            yield {"type": "tool_call", "tool": call["tool"], "args": call["args"]}
+            yield {"type": "tool_result", "tool": call["tool"], "ok": True}
+            yield {"type": "token", "text": answer}
+            yield {"type": "answer", "text": answer, "tool_calls": shared, "usage": {"input_tokens": 0, "output_tokens": 0},
+                   "conversation_id": conv_id, "sources": []}
+            history.add("assistant", redact_for_storage(answer))
+            await self._conversation_store.save(conv_id, history, org_id=_org(caller))
+            return
 
         from src.config.settings import settings
         loop = ReActLoop(
@@ -222,7 +251,7 @@ class PricingAgent:
             async for event in loop.stream(self._messages_for_turn(history, message)):
                 if event["type"] == "answer":
                     all_tool_calls = event.get("tool_calls", [])
-                    final_answer = with_coverage_note(message, event["text"], all_tool_calls)
+                    final_answer = _checked(message, event["text"], all_tool_calls)
                     if final_answer != event["text"]:  # for readers who only collect tokens
                         yield {"type": "token", "text": final_answer[len(event["text"].rstrip()):]}
                     yield {
@@ -252,7 +281,7 @@ class PricingAgent:
         )
         async with self._paid_turn(loop, caller):
             result = await loop.run([{"role": "user", "content": redact_for_model(task)}])
-        reply = with_coverage_note(task, result.final_answer, result.tool_calls)
+        reply = _checked(task, result.final_answer, result.tool_calls)
 
         return AgentResponse(
             reply=reply,
@@ -264,6 +293,17 @@ class PricingAgent:
     # ------------------------------------------------------------------
     # Helpers
     # ------------------------------------------------------------------
+
+    async def _shared_pick(self, message: str, first_turn: bool) -> List[Dict[str, Any]]:
+        """The recommend_model call that answers this message by itself, or nothing (v1.120.0)."""
+        tool = next((t for t in self._tools if t.name == "recommend_model"), None)
+        if tool is None or not asks_only_for_a_pick(message, first_turn):
+            return []
+        args = {"description": message}
+        result = await tool.execute(args)
+        if not result.get("success") or not result.get("answer"):
+            return []
+        return [{"id": "", "tool": tool.name, "args": args, "result": bound_tool_result(result)}]
 
     @staticmethod
     @asynccontextmanager

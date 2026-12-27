@@ -1,20 +1,28 @@
-"""`npx -y llm-pricing-mcp auto-pick` in a throwaway home folder, against a local stand-in for GET /performance."""
+"""`npx -y llm-pricing-mcp auto-pick` in a throwaway home folder, against a local server that answers GET /pick with the real rule."""
 import json
 import os
 import re
 import shutil
 import subprocess
+import sys
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
+from urllib.parse import parse_qsl, urlsplit
 
 import pytest
 
 project_root = Path(__file__).parent.parent
+sys.path.insert(0, str(project_root))
+
+from src.models.pricing import PerformanceMetrics  # noqa: E402
+from src.services import pick as rule  # noqa: E402
+from src.services.model_names import newest_of  # noqa: E402
+
 BRIDGE = project_root / "npm" / "llm-pricing-mcp" / "bin" / "llm-pricing-mcp.js"
 HELPERS = ("coding-work", "hard-work", "quick-work")
 ROUTER = ".agents/model-routers/auto-pick.model-router.yaml"
-ABOUT = {"test": "A test", "measures": "tasks", "credit": "Test by Somebody", "url": "https://example.com/test",
+ABOUT = {"test": "A test", "measures": "tasks", "credit": "Test by Somebody", "cost_basis": "x", "score_meaning": "x", "url": "https://example.com/test",
          "published_on": "2026-12-01"}
 
 pytestmark = pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
@@ -23,7 +31,7 @@ pytestmark = pytest.mark.skipif(shutil.which("node") is None, reason="node is no
 def _model(name, price_in, price_out, quality, levels=None, provider="Anthropic"):
     costs = [{**ABOUT, "levels": [{"effort": e, "cost_usd": c, "score": s} for e, c, s in levels]}] if levels else []
     return {"model_name": name, "provider": provider, "cost_per_input_token": price_in / 1e6,
-            "cost_per_output_token": price_out / 1e6, "quality_score": quality, "task_costs": costs}
+            "cost_per_output_token": price_out / 1e6, "quality_score": quality, "task_costs": costs, "speed_source_kind": "estimate"}
 
 
 MODELS = [
@@ -40,9 +48,15 @@ def server():
 
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
-            self.send_response(200)
+            asked = dict(parse_qsl(urlsplit(self.path).query))
+            models = [PerformanceMetrics(**m) for m in state["models"]]
+            if "newest" in asked:
+                models = newest_of(models, asked["newest"].split(","))
+            found = rule.answer(models, rule.reading_for(asked["kind"], asked.get("level")))
+            self.send_response(200 if found else 503)
             self.end_headers()
-            self.wfile.write(json.dumps({"models": state["models"]}).encode())
+            body = {"results": found.results, "text": found.text} if found else {"detail": rule.no_figures(asked["kind"])}
+            self.wfile.write(json.dumps(body).encode())
 
         def log_message(self, *args):
             pass

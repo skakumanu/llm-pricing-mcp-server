@@ -3,7 +3,7 @@
 * ``quiet_http_clients``: the HTTP client library logs one line for every request it makes, at INFO. Those
   lines add nothing to our own, so only its warnings are kept.
 * ``AccessLogFilter``: the web server's access lines keep the method, path and status, with ``-`` where the
-  caller's address would be.
+  caller's address would be. The words asked with ``GET /pick?task=...`` are left out too (v1.120.0).
 * ``caller_tag``: lets the log show that several refused requests came from one caller without saying which
   address it was. The tag is keyed with a random value that exists only in this process, so it cannot be
   turned back into an address and changes with every restart.
@@ -26,7 +26,10 @@ class AccessLogFilter(logging.Filter):
 
     def filter(self, record: logging.LogRecord) -> bool:
         if isinstance(record.args, tuple) and len(record.args) == 5:
-            record.args = ("-",) + record.args[1:]
+            method, path, *rest = record.args[1:]
+            if str(path).startswith("/pick?"):
+                path = "/pick"
+            record.args = ("-", method, path, *rest)
         return True
 
 

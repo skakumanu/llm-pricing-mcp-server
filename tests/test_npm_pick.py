@@ -1,17 +1,24 @@
-"""`npx -y llm-pricing-mcp pick` (npm 1.2.0) against a local stand-in for GET /performance."""
+"""`npx -y llm-pricing-mcp pick` (npm 1.2.0) against a local server that answers GET /pick with the real rule."""
 import json
 import os
 import re
 import shutil
 import subprocess
+import sys
 import tarfile
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
+from urllib.parse import parse_qsl, urlsplit
 
 import pytest
 
 project_root = Path(__file__).parent.parent
+sys.path.insert(0, str(project_root))
+
+from src.models.pricing import PerformanceMetrics  # noqa: E402
+from src.services import pick as rule  # noqa: E402
+
 PKG_DIR = project_root / "npm" / "llm-pricing-mcp"
 BRIDGE = PKG_DIR / "bin" / "llm-pricing-mcp.js"
 TEST = json.loads((project_root / "data" / "task_costs.json").read_text(encoding="utf-8"))["tests"][0]
@@ -30,6 +37,13 @@ def _published():
         {**about, "levels": [{"effort": e, **level} for e, level in r["levels"].items()]}]) for r in TEST["results"]]
 
 
+def _entry(model):
+    """A catalogue entry, with the fields that these tests leave out because the answer never shows them."""
+    costs = [{"cost_basis": "x", "score_meaning": "x", **t} for t in model.get("task_costs") or []]
+    access = {"note": "x", "source": "x", "as_of": "2026-01-01", **model["access"]} if model.get("access") else None
+    return PerformanceMetrics(**{**model, "speed_source_kind": "estimate", "task_costs": costs or None, "access": access})
+
+
 @pytest.fixture
 def serve():
     servers, seen = [], []
@@ -38,9 +52,14 @@ def serve():
         class Handler(BaseHTTPRequestHandler):
             def do_GET(self):
                 seen.append((self.path, dict(self.headers)))
-                self.send_response(status)
+                asked = dict(parse_qsl(urlsplit(self.path).query))
+                limits = {name: float(asked[name]) for name in ("max_cost", "min_score") if name in asked}
+                found = rule.answer([_entry(m) for m in models],
+                                    rule.reading_for(asked["kind"], asked.get("level"), asked.get("topic")), **limits)
+                self.send_response(status if found else 503)
                 self.end_headers()
-                self.wfile.write(json.dumps({"models": models}).encode())
+                body = {"results": found.results, "text": found.text} if found else {"detail": rule.no_figures(asked["kind"])}
+                self.wfile.write(json.dumps(body).encode())
 
             def log_message(self, *args):
                 pass
@@ -141,7 +160,7 @@ def test_it_asks_one_public_address_and_never_sends_the_key(serve):
     key = "-".join(["test", "pick", "key"])
     result = pick(serve(_published()), key=key)
     path, headers = serve.seen[0]
-    assert len(serve.seen) == 1 and path == "/performance"
+    assert len(serve.seen) == 1 and path == "/pick?kind=coding"
     assert key not in str(headers) + result.stdout + result.stderr
 
 
@@ -152,9 +171,10 @@ def test_wrong_options_show_the_help(serve, args):
 
 
 def test_server_trouble_is_one_plain_line(serve):
-    down = pick(serve([], status=503))
+    down = pick(serve(_published(), status=500))
+    older = pick(serve(_published(), status=404))
     empty = pick(serve([]))
-    for result, text in ((down, "HTTP 503"), (empty, "no published costs")):
+    for result, text in ((down, "HTTP 500"), (older, "needs version 1.120.0 or later"), (empty, "no published costs")):
         assert result.returncode == 1 and text in result.stderr and "    at " not in result.stderr
 
 
@@ -226,7 +246,7 @@ def test_a_limit_wins_over_the_rule_of_thumb(serve):
 def test_making_pictures_or_sound_is_said_to_be_missing(serve, words):
     url = serve(_mixed())
     code, got = answer(url, *words.split())
-    assert code == 1 and got["kind"] == "media" and got["pick"] is None and not serve.seen
+    assert code == 1 and got["kind"] == "media" and got["pick"] is None
     assert "No answer: this command covers models that write text." in pick(url, *words.split()).stdout
 
 
@@ -297,7 +317,7 @@ def test_words_are_shown_and_their_reading_is_explained(serve):
 def test_words_are_never_sent(serve):
     pick(serve(_mixed()), "secret", "project", "falcon")
     path, headers = serve.seen[0]
-    assert len(serve.seen) == 1 and path == "/performance" and "falcon" not in str(headers).lower()
+    assert len(serve.seen) == 1 and path == "/pick?kind=unclear" and "falcon" not in str(headers).lower()
 
 
 def test_no_words_or_one_kind_answers_as_before(serve):

@@ -123,10 +123,13 @@ echo '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | python mcp/server.py
 
 ## How `recommend_model` picks
 
-- **No limit:** the cheapest model within 10% of the top quality score.
+- Pass the user's own words as `description`. `answer` is the same short answer that `npx -y llm-pricing-mcp pick`, `GET /pick` and the website chat give, so show that first. `pick` holds it as figures.
+- **Coding:** one published coding test, with an effort level: the cheapest within 10% of its top score.
+- **Demanding work**, such as research or contracts: the top quality score. That is a rule of thumb, not a test.
+- **Other work, no limit:** the cheapest model within 10% of the top quality score.
 - **`max_cost_per_1m_tokens`:** the highest score at that price or less.
 - **`min_quality_score`:** the cheapest that scores that much, also when you set a price limit too.
-- `reason` says which rule applied. A model with no quality score is named only when no match has one. The npm `pick` command uses the same rules.
+- `reason` says which rule applied. A model with no quality score is named only when no match has one.
 - **Behaviour change (v1.117.0):** it used to rank by quality per dollar, which let very small models win on price alone.
 
 ## Client-aware recommendations

@@ -11,6 +11,8 @@ than a false one. The words are English; for other languages only a call to ``re
 import re
 from typing import Any, Dict, List
 
+from src.services.pick import RESTS_ON
+
 NO_TEST_NOTE = (
     "Please note: no test here covers this kind of work. This answer rests on prices, a general quality "
     "score and descriptions by us or the makers."
@@ -85,7 +87,7 @@ def no_test_covers(question: str, reply: str, tool_calls: List[Dict[str, Any]]) 
 
 
 def with_coverage_note(question: str, reply: str, tool_calls: List[Dict[str, Any]]) -> str:
-    """The reply, with the sentence at its end when it applies and isn't there yet."""
-    if not reply or NO_TEST_NOTE in reply or not no_test_covers(question, reply, tool_calls):
+    """The reply, with the sentence at its end when it applies and nothing there says it yet."""
+    if not reply or NO_TEST_NOTE in reply or RESTS_ON in reply or not no_test_covers(question, reply, tool_calls):
         return reply
     return f"{reply.rstrip()}\n\n{NO_TEST_NOTE}"

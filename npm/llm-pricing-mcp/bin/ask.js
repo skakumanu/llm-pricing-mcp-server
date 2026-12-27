@@ -80,4 +80,4 @@ async function run(argv, { endpoint, timeoutMs, stdout, stderr }) {
   }
 }
 
-module.exports = { run, USAGE };
+module.exports = { run, USAGE, printable };

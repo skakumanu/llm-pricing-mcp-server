@@ -12,7 +12,8 @@ name: Publish to MCP Registry
 #   - the npm version named in server.json must already be readable on npm.
 #     A master push that bumps both triggers npm-publish.yml and this workflow
 #     at the same time, and npm processes uploads asynchronously, so the
-#     "Wait for npm packages" step polls (up to 10 min) before publishing.
+#     "Wait for npm packages" step polls before publishing: up to 45 min, since
+#     npm-publish.yml itself waits up to 30 min for the deploy.
 #   - package.json must carry `mcpName`; tests/test_mcp_registry_publish_workflow.py
 #     pins it, along with the identifier/version coupling between the two files.
 #
@@ -77,7 +78,7 @@ jobs:
           pkgs = [p for p in json.load(open("server.json")).get("packages", []) if p.get("registryType") == "npm"]
           if not pkgs:
               print("no npm packages in server.json — nothing to wait for"); sys.exit(0)
-          deadline = time.time() + 600
+          deadline = time.time() + 2700
           for p in pkgs:
               base = p.get("registryBaseUrl", "https://registry.npmjs.org").rstrip("/")
               url = f"{base}/{p['identifier']}/{p['version']}"
@@ -94,7 +95,7 @@ jobs:
                   except Exception as e:  # network blip
                       status = repr(e)
                   if time.time() > deadline:
-                      print(f"ERROR: {url} still not readable after 10 min (last: {status}); "
+                      print(f"ERROR: {url} still not readable after 45 min (last: {status}); "
                             "publish npm first, then re-run this workflow"); sys.exit(1)
                   print(f"{p['identifier']}@{p['version']} not readable yet ({status}); waiting 15s...")
                   time.sleep(15)
