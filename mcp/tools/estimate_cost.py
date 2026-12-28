@@ -3,7 +3,7 @@ from typing import Any, Dict, Optional
 
 from mcp.tools._locale import resolve_tool_locale
 from mcp.tools._providers import provider_options
-from src.services.cost_calculator import rank_offers
+from src.services.cost_calculator import check_volume, cost_over_time, rank_offers
 from src.services.currency import conversion_metadata, localize_cost
 from src.services.pricing_aggregator import PricingAggregatorService
 
@@ -31,6 +31,8 @@ class EstimateCostTool:
                 - model_name: str (required)
                 - input_tokens: int (required, >= 0)
                 - output_tokens: int (required, >= 0)
+                - requests: number (optional) — how many such requests are sent in each period
+                - per: str (optional, with requests) — hour, day, week, month or year
                 - currency: str (optional) — ISO-4217 code to convert into
                 - country: str (optional) — ISO-3166 alpha-2 whose currency to use
 
@@ -38,7 +40,9 @@ class EstimateCostTool:
             Dictionary with cost estimation results (USD, plus local_cost and
             currency_conversion when a currency/country was given). When several
             providers sell the model, the figures are the cheapest provider's and
-            provider_options lists every provider's cost, cheapest first.
+            provider_options lists every provider's cost, cheapest first. With requests
+            and per, over_time holds the cost a day, a month and a year, and answer the
+            same in words.
         """
         try:
             model_name = arguments.get("model_name")
@@ -67,6 +71,10 @@ class EstimateCostTool:
                     "success": False,
                     "error": "input_tokens and output_tokens must be non-negative",
                 }
+
+            volume_error = check_volume(arguments)
+            if volume_error:
+                return {"success": False, "error": volume_error}
 
             # Find every provider's price for the model
             offers = await self.service.find_model_offers(model_name)
@@ -101,6 +109,11 @@ class EstimateCostTool:
                     "cost_per_output_token": pricing.cost_per_output_token,
                 },
             }
+            if arguments.get("requests") is not None:
+                result.update(cost_over_time(
+                    [(pricing.model_name, pricing.provider, total_cost)],
+                    arguments["requests"], arguments["per"], input_tokens, output_tokens,
+                ))
             options = provider_options(ranked, locale)
             if options:
                 result["provider_options"] = options
