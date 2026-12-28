@@ -33,7 +33,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Collection, Dict, List, Optional, Tuple
 
-import httpx
+from src.services.web_client import web_client
 
 logger = logging.getLogger(__name__)
 
@@ -277,7 +277,7 @@ class PriceOracle:
 
     async def _fetch_remote(self) -> Optional[Dict[str, Any]]:
         try:
-            async with httpx.AsyncClient(timeout=20.0) as client:
+            async with web_client(20.0) as client:
                 resp = await client.get(REGISTRY_URL)
                 resp.raise_for_status()
                 return resp.json()
