@@ -1,7 +1,7 @@
 """Tool management for MCP server."""
 from typing import Dict, Any, Optional
 from src.services.client_models import recognised_client_ids
-from src.services.cost_calculator import MAX_COMPARE_MODELS
+from src.services.cost_calculator import MAX_COMPARE_MODELS, PERIODS
 from src.services.pricing_aggregator import PricingAggregatorService
 from mcp.tools.get_all_pricing import DEFAULT_DETAIL, DETAIL_LEVELS, GetAllPricingTool
 from mcp.tools.estimate_cost import EstimateCostTool
@@ -128,6 +128,19 @@ _INCLUDE_RESTRICTED = {
         ),
         "default": False,
     },
+}
+
+
+# v1.122.0 — shared by the tools that price a given number of tokens.
+_VOLUME_PROPERTIES = {
+    "requests": {
+        "type": "number", "exclusiveMinimum": 0,
+        "description": (
+            "How many such requests are sent in each period given in per. The token counts are then for ONE request, "
+            "and over_time and answer hold the cost a day, a month and a year"
+        ),
+    },
+    "per": {"type": "string", "enum": list(PERIODS), "description": "The period that requests counts, such as 'day'"},
 }
 
 
@@ -266,7 +279,8 @@ class ToolManager:
                 "name": "estimate_cost",
                 "description": (
                     "Estimate the cost of using a specific LLM model. When several providers sell "
-                    "it, the estimate uses the cheapest and provider_options lists them all."
+                    "it, the estimate uses the cheapest and provider_options lists them all. For a cost a day, "
+                    "a month or a year, pass requests and per: the sum is done here."
                 ),
                 "input_schema": {
                     "type": "object",
@@ -285,6 +299,7 @@ class ToolManager:
                             "description": "Number of output tokens",
                             "minimum": 0,
                         },
+                        **_VOLUME_PROPERTIES,
                         **_LOCALE_PROPERTIES,
                     },
                     "required": ["model_name", "input_tokens", "output_tokens"],
@@ -295,7 +310,8 @@ class ToolManager:
                 "name": "compare_costs",
                 "description": (
                     "Compare costs for multiple LLM models. Every named model is priced, at its "
-                    "cheapest provider when several sell it (provider_options lists them all); pass "
+                    "cheapest provider when several sell it (provider_options lists them all). For costs a day, "
+                    "a month or a year, pass requests and per. Pass "
                     "client (e.g. 'claude_code') to also flag each model runnable_in_client "
                     "(it never filters here). Recognised clients: "
                     + ", ".join(recognised_client_ids()) + "."
@@ -319,6 +335,7 @@ class ToolManager:
                             "description": "Number of output tokens",
                             "minimum": 0,
                         },
+                        **_VOLUME_PROPERTIES,
                         **_CLIENT_PROPERTIES,
                         **_LOCALE_PROPERTIES,
                     },

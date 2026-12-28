@@ -5,6 +5,7 @@ import unicodedata
 import uuid
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
+from functools import partial
 from typing import Any, AsyncIterator, Dict, List, Optional, Tuple
 
 from agent.llm_backend import LLMBackend, create_llm_backend
@@ -13,6 +14,7 @@ from agent.conversation import (
     SUPPORT_ID_PREFIX, ConversationHistory, ConversationStore, SQLiteConversationStore,
     init_conversation_store, get_conversation_store,
 )
+from agent.cost_over_time import ask_again, with_server_sum
 from agent.coverage_note import with_coverage_note
 from agent.pick_answer import asks_only_for_a_pick, with_shared_answer
 from agent.react_loop import ReActLoop, bound_tool_result
@@ -35,8 +37,9 @@ class AgentResponse:
 
 
 def _checked(question: str, reply: str, tool_calls: List[Dict[str, Any]]) -> str:
-    """The AI model's reply, with what it has to say about a recommendation added where it is missing."""
-    return with_coverage_note(question, with_shared_answer(reply, tool_calls), tool_calls)
+    """The AI model's reply, with what it has to say about a recommendation or a sum added where it is missing."""
+    reply = with_server_sum(question, with_shared_answer(reply, tool_calls), tool_calls)
+    return with_coverage_note(question, reply, tool_calls)
 
 
 def _org(caller: McpCaller) -> Optional[str]:
@@ -197,6 +200,7 @@ class PricingAgent:
                 llm_backend=self._llm_backend,
                 tools=tools_for_caller(self._tools, self._tool_manager, caller),
                 max_iterations=settings.agent_max_iterations,
+                ask_again=partial(ask_again, message),
             )
             async with self._paid_turn(loop, caller):
                 result = await loop.run(self._messages_for_turn(history, message))
@@ -243,6 +247,7 @@ class PricingAgent:
             llm_backend=self._llm_backend,
             tools=tools_for_caller(self._tools, self._tool_manager, caller),
             max_iterations=settings.agent_max_iterations,
+            ask_again=partial(ask_again, message),
         )
 
         final_answer = ""
@@ -278,6 +283,7 @@ class PricingAgent:
             llm_backend=self._llm_backend,
             tools=tools_for_caller(self._tools, self._tool_manager, caller),
             max_iterations=settings.agent_max_iterations,
+            ask_again=partial(ask_again, task),
         )
         async with self._paid_turn(loop, caller):
             result = await loop.run([{"role": "user", "content": redact_for_model(task)}])
