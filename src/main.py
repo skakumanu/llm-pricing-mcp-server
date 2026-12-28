@@ -3985,11 +3985,7 @@ async def pricing_history_export(
     column for convenience.  Set `format=json` for a machine-readable export
     with metadata (`exported_at`, `filters`, `count`).
     """
-    svc = get_pricing_history_service()
-    result = await svc.get_history(
-        model_name=model_name, provider=provider, days=days, limit=limit
-    )
-    snapshots = result["snapshots"]
+    pages = get_pricing_history_service().export_pages(model_name, provider, days, limit)
 
     parts = []
     if model_name:
@@ -3997,9 +3993,10 @@ async def pricing_history_export(
     if provider:
         parts.append(provider)
     parts.append(f"{days}d")
-    base_name = "pricing_history_" + "_".join(parts)
+    file_name = "pricing_history_" + "_".join(parts) + f".{format}"
 
-    if format == "csv":
+    # Sent a page at a time, so the download starts at once
+    async def csv_text():
         buf = StringIO()
         writer = csv.writer(buf)
         writer.writerow([
@@ -4012,34 +4009,39 @@ async def pricing_history_export(
             "cost_per_input_per_1m_usd",
             "cost_per_output_per_1m_usd",
         ])
-        for s in snapshots:
-            writer.writerow([
-                s["captured_at"],
-                datetime.fromtimestamp(s["captured_at"], tz=UTC).isoformat(),
-                s["model_name"],
-                s["provider"],
-                s["cost_per_input_token"],
-                s["cost_per_output_token"],
-                round(s["cost_per_input_token"] * 1_000_000, 6),
-                round(s["cost_per_output_token"] * 1_000_000, 6),
-            ])
-        return Response(
-            content=buf.getvalue(),
-            media_type="text/csv",
-            headers={"Content-Disposition": f'attachment; filename="{base_name}.csv"'},
-        )
+        async for page in pages:
+            for s in page:
+                writer.writerow([
+                    s["captured_at"],
+                    datetime.fromtimestamp(s["captured_at"], tz=UTC).isoformat(),
+                    s["model_name"],
+                    s["provider"],
+                    s["cost_per_input_token"],
+                    s["cost_per_output_token"],
+                    round(s["cost_per_input_token"] * 1_000_000, 6),
+                    round(s["cost_per_output_token"] * 1_000_000, 6),
+                ])
+            yield buf.getvalue()
+            buf.seek(0)
+            buf.truncate()
+        yield buf.getvalue()  # the heading, when there are no rows
 
-    # JSON export
-    export_payload = {
-        "exported_at": datetime.now(UTC).isoformat(),
-        "filters": {"model_name": model_name, "provider": provider, "days": days},
-        "count": len(snapshots),
-        "snapshots": snapshots,
-    }
-    return Response(
-        content=json.dumps(export_payload, indent=2),
-        media_type="application/json",
-        headers={"Content-Disposition": f'attachment; filename="{base_name}.json"'},
+    async def json_text():
+        about = {
+            "exported_at": datetime.now(UTC).isoformat(),
+            "filters": {"model_name": model_name, "provider": provider, "days": days},
+        }
+        yield json.dumps(about)[:-1] + ', "snapshots": ['
+        count = 0
+        async for page in pages:
+            yield (",\n" if count else "\n") + ",\n".join(json.dumps(s) for s in page)
+            count += len(page)
+        yield f'\n], "count": {count}}}\n'
+
+    return StreamingResponse(
+        csv_text() if format == "csv" else json_text(),
+        media_type="text/csv" if format == "csv" else "application/json",
+        headers={"Content-Disposition": f'attachment; filename="{file_name}"'},
     )
 
 

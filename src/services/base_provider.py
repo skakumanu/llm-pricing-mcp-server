@@ -5,10 +5,10 @@ from typing import Dict, List, Optional, FrozenSet
 from dataclasses import dataclass
 import json
 import logging
-import httpx
 from src.models.pricing import PricingMetrics
 from src.services.model_access import find_entry
 from src.services.price_oracle import UNPRICED_DISCOVERY_NOTE, registry_source_label
+from src.services.web_client import web_client
 
 logger = logging.getLogger(__name__)
 
@@ -90,7 +90,10 @@ class BasePricingProvider(ABC):
     """Abstract base class for pricing providers."""
 
     # Shared in-memory cache for live model IDs: {cache_key: (frozenset, expires_at)}
+    # ids is None after a failed request
     _live_model_cache: dict = {}
+    # How long a failed request is not repeated.
+    _live_model_retry_seconds: int = 600
 
     # ISO date (YYYY-MM-DD) this provider's prices were last confirmed against its
     # published rates. Subclasses should set this whenever they touch STATIC_PRICING.
@@ -315,7 +318,8 @@ class BasePricingProvider(ABC):
 
         Results are cached per provider for ``_live_model_ttl_seconds`` (default 6 h).
         Returns ``None`` when no endpoint is configured, no API key is available, or
-        the request fails — callers should treat ``None`` as "unknown / skip filtering".
+        the request fails (not repeated for ``_live_model_retry_seconds``) — callers should treat
+        ``None`` as "unknown / skip filtering".
 
         Returns:
             Frozenset of live model ID strings, or None if unavailable
@@ -341,7 +345,7 @@ class BasePricingProvider(ABC):
                 else:
                     headers[self._live_model_auth_header] = self._live_model_api_key
 
-            async with httpx.AsyncClient(timeout=10.0) as client:
+            async with web_client(10.0) as client:
                 resp = await client.get(self._live_model_api_endpoint, headers=headers)
                 resp.raise_for_status()
                 data = resp.json()
@@ -373,6 +377,7 @@ class BasePricingProvider(ABC):
             logger.debug(
                 "[%s] Live model sync skipped: %s", self.provider_name, exc
             )
+            BasePricingProvider._live_model_cache[cache_key] = (None, now + self._live_model_retry_seconds)
             return None
 
     def _apply_live_filter(
