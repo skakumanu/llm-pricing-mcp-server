@@ -38,17 +38,6 @@ class TogetherPricingService(BasePricingProvider):
             "best_for": "Edge and mobile applications requiring minimal resources",
             "supports_function_calling": True,
         },
-        "Qwen/Qwen2.5-7B-Instruct-Turbo": {
-            "input": 0.0003,
-            "output": 0.0003,
-            "price_as_of": "2026-10-25",
-            "context_window": 131072,
-            "use_cases": ["Cost-effective multilingual", "Efficient deployment", "High-volume"],
-            "strengths": ["Affordable", "Multilingual", "Long context", "Fast"],
-            "best_for": "Budget-friendly multilingual applications with long context",
-            "supports_function_calling": True,
-            "supports_json_mode": True,
-        },
         "databricks/dbrx-instruct": {
             "input": 0.0006,
             "output": 0.0006,
