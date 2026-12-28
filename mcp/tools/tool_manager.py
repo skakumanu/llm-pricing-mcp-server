@@ -145,6 +145,30 @@ _VOLUME_PROPERTIES = {
 }
 
 
+# v1.124.0 — what else is on the bill, shared by the tools that estimate a cost.
+_THINKING_PROPERTY = {
+    "thinking_tokens": {
+        "type": "integer", "minimum": 0,
+        "description": (
+            "Tokens the model thinks before it answers, billed as output. Pass it only when the user gave a number "
+            "or agreed to one, and leave it out when the output tokens already include thinking"
+        ),
+    },
+}
+_BATCH_PROPERTY = {
+    "batch": {
+        "type": "boolean",
+        "description": "Send it as a batch job: the answers come later, often at half the price (default: false)",
+    },
+}
+_REUSED_PROPERTY = {
+    "cached_input_tokens": {
+        "type": "integer", "minimum": 0,
+        "description": "The part of input_tokens that was sent before and is billed at the price for reused input",
+    },
+}
+
+
 # v1.114.0 — shared by the tools that can keep to small models.
 _MAX_SIZE_PROPERTY = {
     "type": "number", "exclusiveMinimum": 0, "maximum": SMALL_MAX_BILLION,
@@ -280,8 +304,9 @@ class ToolManager:
                 "name": "estimate_cost",
                 "description": (
                     "Estimate the cost of using a specific LLM model. When several providers sell "
-                    "it, the estimate uses the cheapest and provider_options lists them all. For a cost a day, "
-                    "a month or a year, pass requests and per: the sum is done here."
+                    "it, the estimate uses the cheapest and provider_options lists them all. Higher prices for "
+                    "long prompts are counted. assumes says what the figure leaves out, so tell the user. For a cost "
+                    "a day, a month or a year, pass requests and per: the sum is done here."
                 ),
                 "input_schema": {
                     "type": "object",
@@ -300,6 +325,9 @@ class ToolManager:
                             "description": "Number of output tokens",
                             "minimum": 0,
                         },
+                        **_THINKING_PROPERTY,
+                        **_REUSED_PROPERTY,
+                        **_BATCH_PROPERTY,
                         **_VOLUME_PROPERTIES,
                         **_LOCALE_PROPERTIES,
                     },
@@ -311,7 +339,8 @@ class ToolManager:
                 "name": "compare_costs",
                 "description": (
                     "Compare costs for multiple LLM models. Every named model is priced, at its "
-                    "cheapest provider when several sell it (provider_options lists them all). For costs a day, "
+                    "cheapest provider when several sell it (provider_options lists them all). Higher prices for "
+                    "long prompts are counted. assumes says what the figures leave out, so tell the user. For costs a day, "
                     "a month or a year, pass requests and per. Pass "
                     "client (e.g. 'claude_code') to also flag each model runnable_in_client "
                     "(it never filters here). Recognised clients: "
@@ -336,6 +365,9 @@ class ToolManager:
                             "description": "Number of output tokens",
                             "minimum": 0,
                         },
+                        **_THINKING_PROPERTY,
+                        **_REUSED_PROPERTY,
+                        **_BATCH_PROPERTY,
                         **_VOLUME_PROPERTIES,
                         **_CLIENT_PROPERTIES,
                         **_LOCALE_PROPERTIES,
@@ -751,6 +783,8 @@ class ToolManager:
                             "minimum": 0.0,
                             "maximum": 1.0,
                         },
+                        **_THINKING_PROPERTY,
+                        **_BATCH_PROPERTY,
                         "effort": {
                             "type": "string",
                             "description": (

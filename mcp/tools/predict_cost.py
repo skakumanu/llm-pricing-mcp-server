@@ -1,8 +1,9 @@
 """MCP Tool: Predict real cost from a prompt before making any API call."""
+from dataclasses import replace
 from typing import Any, Dict, Optional
 
 from src.services.benchmark_service import enrich_models
-from src.services.cost_calculator import compute_token_cost
+from src.services.cost_calculator import RequestSize, model_assumptions, request_cost, tokens_x
 from src.services.model_access import is_restricted
 from src.services.pricing_aggregator import PricingAggregatorService
 from src.services.task_costs import EFFORT_LEVELS, compare_at_effort
@@ -38,6 +39,10 @@ class PredictCostTool:
             require_vision: bool = bool(arguments.get("require_vision", False))
             include_restricted: bool = bool(arguments.get("include_restricted", False))
             min_context: Optional[int] = arguments.get("min_context_tokens")
+            thinking_tokens = int(arguments.get("thinking_tokens") or 0)
+            if thinking_tokens < 0:
+                return {"success": False, "error": "thinking_tokens must be non-negative"}
+            batch: bool = bool(arguments.get("batch", False))
 
             effort: Optional[str] = arguments.get("effort")
             if effort is not None and effort not in EFFORT_LEVELS:
@@ -86,23 +91,22 @@ class PredictCostTool:
             # quality_value_score data to rank on, same as router.py / optimize_workload.py.
             candidates = await enrich_models(candidates)
 
-            # Compute cost for each candidate. cost_per_input_token / cost_per_output_token
-            # are dollars-per-single-token, so multiply directly by the token count.
+            # Compute cost for each candidate. The counter knows one way to split text, so models that
+            # are known to make more tokens of the same text get that many more (v1.124.0).
             ranked = []
             published = {}  # (provider, model) -> its published task costs
             for m in candidates:
                 if m.task_costs:
                     published[(m.provider, m.model_name)] = [t.model_dump() for t in m.task_costs]
-                token_cost = compute_token_cost(
-                    m.cost_per_input_token, m.cost_per_output_token, input_tokens, output_tokens
-                )
+                more = tokens_x(m.model_name)
+                size = RequestSize(round(input_tokens * more), round(output_tokens * more), thinking_tokens, batch=batch)
+                token_cost = request_cost(m, size)
                 input_cost = token_cost.input_cost
                 output_cost = token_cost.output_cost
                 total_cost = token_cost.total_cost
-                cache_savings = compute_cache_savings(
-                    input_tokens, m.cost_per_input_token, m.cost_per_cached_input_token, cache_hit_ratio
-                )
-                effective_cost = max(0.0, total_cost - cache_savings)
+                reused = replace(size, cached_input_tokens=round(size.input_tokens * cache_hit_ratio))
+                effective_cost = request_cost(m, reused).total_cost
+                cache_savings = max(0.0, total_cost - effective_cost)
 
                 ranked.append({
                     "model_name": m.model_name,
@@ -112,6 +116,8 @@ class PredictCostTool:
                     "estimated_total_cost_usd": round(total_cost, 8),
                     "cache_savings_usd": round(cache_savings, 8),
                     "effective_cost_usd": round(effective_cost, 8),
+                    "tokens_x": more,
+                    "assumes": model_assumptions(m, reused),
                     # null: no published cached price, so cache_savings_usd is 0
                     "cost_per_cached_input_token": m.cost_per_cached_input_token,
                     "cost_per_input_token": m.cost_per_input_token,
@@ -179,9 +185,15 @@ class PredictCostTool:
                 "cache_tip": cache_tip,
                 "effort": effort,
                 "estimate_note": (
-                    "Estimates count the answer only, with the same length for every model. Thinking is billed as "
-                    "output too and is not included, so a high effort level can cost many times more. "
-                    "Each maker names its own effort levels, so the same name is not the same amount of thinking."
+                    (f"Estimates count {thinking_tokens:,} tokens of thinking for every model, billed as output. "
+                     if thinking_tokens else
+                     "Estimates count the answer only, with the same length for every model. Thinking is billed as "
+                     "output too and is not included, so a high effort level can cost many times more. Pass "
+                     "thinking_tokens to count it. ")
+                    + "Each maker names its own effort levels, so the same name is not the same amount of thinking. "
+                    "Claude 4.7 and later get 30% more tokens for the same text, because Anthropic says so of its "
+                    "newer models. For other models the count can be some percent off."
+                    + (" Batch prices are used where we have read them." if batch else "")
                 ),
                 # Every candidate with a result at this level, not only the top_n
                 "published_task_costs": compare_at_effort(candidates, effort) if effort else None,

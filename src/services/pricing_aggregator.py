@@ -37,6 +37,7 @@ from src.services.databricks_pricing import DatabricksPricingService
 from src.services.model_access import attach_access
 from src.services.model_sizes import attach_sizes
 from src.services.price_pages import attach_price_pages, recently_read
+from src.services.price_rules import attach_price_rules
 from src.services.speed_measurements import attach_speeds
 from src.services.model_notes import attach_model_notes
 from src.services.task_costs import attach_task_costs
@@ -245,6 +246,7 @@ class PricingAggregatorService:
             logger.warning("Price oracle unavailable, serving curated prices only: %s", e)
 
         attach_price_pages(models)
+        attach_price_rules(models)
         attach_access(models)
         attach_sizes(models)
         attach_speeds(models)

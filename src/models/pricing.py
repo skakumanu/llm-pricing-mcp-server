@@ -3,7 +3,7 @@ from pydantic import BaseModel, Field, ConfigDict, computed_field, model_validat
 from typing import Any, Dict, Literal, Optional, List
 from datetime import date, datetime, UTC
 
-from src.services.cost_calculator import MAX_COMPARE_MODELS
+from src.services.cost_calculator import CACHED_TOO_LARGE, MAX_COMPARE_MODELS
 
 # A hand-maintained price older than this is flagged stale. Providers change
 # per-token rates often enough that a quarter-old number should not be trusted
@@ -224,6 +224,24 @@ class TaskCosts(BaseModel):
     levels: List[TaskCostLevel] = Field(..., description="Results from the lowest effort to the highest")
 
 
+class PriceRules(BaseModel):
+    """The maker's own rules that change what a request costs (v1.124.0). The _x values multiply the normal price."""
+
+    long_prompt_from: Optional[int] = Field(
+        None, description="A prompt of this many tokens or more pays the long prompt prices; null when there are none"
+    )
+    long_input_x: float = Field(1, description="Long prompt: input price, reused input included, times this")
+    long_output_x: float = Field(1, description="Long prompt: output price for the whole request, times this")
+    batch_x: Optional[float] = Field(
+        None, description="Batch job, answers come later: every price times this; null when we have read no batch price"
+    )
+    batch_cached_x: Optional[float] = Field(
+        None, description="Batch job: reused input price times this, when it differs from batch_x"
+    )
+    url: str = Field(..., description="The maker's page the rules were read on")
+    read_on: str = Field(..., description="ISO date (YYYY-MM-DD) on which they were read")
+
+
 class PricingMetrics(BaseModel):
     """Metrics for a specific LLM model."""
 
@@ -363,6 +381,11 @@ class PricingMetrics(BaseModel):
     task_costs: Optional[List[TaskCosts]] = Field(
         None, exclude_if=_omit_none,
         description="Published cost of one attempt at a task by effort level; omitted when none is published",
+    )
+    # v1.124.0 — set only while the served price is the one the rules were read next to.
+    price_rules: Optional[PriceRules] = Field(
+        None, exclude_if=_omit_none,
+        description="Long prompt and batch prices from the maker's own page; omitted when we have not read them",
     )
     # v1.76.0 — present only when a non-default locale is active for the request.
     local_prices: Optional[LocalPrices] = Field(
@@ -509,7 +532,25 @@ class ServerInfo(BaseModel):
     )
 
 
-class CostEstimateRequest(BaseModel):
+class RequestExtras(BaseModel):
+    """What else is on the bill of a request, beside its input and its answer (v1.124.0). All optional."""
+
+    thinking_tokens: int = Field(
+        0, ge=0, description="Tokens the model thinks before it answers, billed as output. Leave out if output_tokens has them"
+    )
+    cached_input_tokens: int = Field(
+        0, ge=0, description="The part of input_tokens that was sent before and is billed at the price for reused input"
+    )
+    batch: bool = Field(False, description="Send it as a batch job: the answers come later, often at half the price")
+
+    @model_validator(mode="after")
+    def _reused_input_is_input(self):
+        if self.cached_input_tokens > self.input_tokens:
+            raise ValueError(CACHED_TOO_LARGE)
+        return self
+
+
+class CostEstimateRequest(RequestExtras):
     """Request model for cost estimation endpoint."""
 
     model_name: str = Field(..., description="Name of the LLM model")
@@ -539,6 +580,8 @@ class CostEstimateResponse(BaseModel):
     input_cost: float = Field(..., description="Cost for input tokens in USD")
     output_cost: float = Field(..., description="Cost for output tokens in USD")
     total_cost: float = Field(..., description="Total cost in USD")
+    thinking_cost: float = Field(0, description="The part of output_cost that is thinking, in USD")
+    assumes: List[str] = Field(default_factory=list, description="What the figure counts and leaves out, in plain words")
     currency: str = Field(default="USD", description="Currency for cost")
     timestamp: datetime = Field(default_factory=lambda: datetime.now(UTC), description="Calculation timestamp")
     local_cost: Optional[LocalCost] = Field(
@@ -553,7 +596,7 @@ class CostEstimateResponse(BaseModel):
     )
 
 
-class BatchCostEstimateRequest(BaseModel):
+class BatchCostEstimateRequest(RequestExtras):
     """Request model for batch cost estimation (compare multiple models)."""
 
     model_names: List[str] = Field(
@@ -573,6 +616,8 @@ class ModelCostComparison(BaseModel):
     output_cost: float = Field(..., description="Cost for output tokens in USD")
     total_cost: float = Field(..., description="Total cost in USD")
     cost_per_1m_tokens: float = Field(..., description="Estimated cost per 1M tokens (average of input/output)")
+    thinking_cost: float = Field(0, description="The part of output_cost that is thinking, in USD")
+    assumes: List[str] = Field(default_factory=list, description="What is different for this model, in plain words")
     is_available: bool = Field(default=True, description="Whether the model pricing was found")
     error_message: Optional[str] = Field(None, description="Error message if model not found")
     local_cost: Optional[LocalCost] = Field(
@@ -590,6 +635,7 @@ class BatchCostEstimateResponse(BaseModel):
     input_tokens: int = Field(..., description="Number of input tokens used for comparison")
     output_tokens: int = Field(..., description="Number of output tokens used for comparison")
     models: List[ModelCostComparison] = Field(..., description="Cost comparison for each model")
+    assumes: List[str] = Field(default_factory=list, description="What every figure counts and leaves out")
     cheapest_model: Optional[str] = Field(None, description="Name of the cheapest model")
     most_expensive_model: Optional[str] = Field(None, description="Name of the most expensive model")
     cost_range: Optional[dict] = Field(None, description="Min and max costs across all models")

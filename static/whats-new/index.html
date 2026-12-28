@@ -153,8 +153,31 @@
   </div>
 
   <!-- v1.90.4 -->
-  <!-- v1.123.1 -->
+  <!-- v1.124.0 -->
   <div class="release latest">
+    <div class="release-dot"></div>
+    <div class="release-header">
+      <span class="version-badge">v1.124.0</span>
+      <span class="release-date">Dec 28, 2026</span>
+      <span class="release-tag tag-feature">Feature</span>
+    </div>
+    <div class="release-body">
+      <div class="release-title">Cost estimates come closer to the real bill</div>
+      <div class="section-label">New</div>
+      <ul class="change-list">
+        <li>The <a href="/calculator">calculator</a>, <code>/cost-estimate</code>, <code>estimate_cost</code> and <code>compare_costs</code> can count thinking, which is billed as output, input you sent before, and batch jobs</li>
+        <li>Every estimate says in plain words what it leaves out, in <code>assumes</code></li>
+      </ul>
+      <div class="section-label">Changed</div>
+      <ul class="change-list">
+        <li>Long prompts are estimated at the maker's higher prices where we have read them. Claude Haiku 5.5, for example, costs five times as much for prompts over 100,000 tokens</li>
+        <li><code>predict_cost</code> counts 30% more tokens for Claude 4.7 and later, as Anthropic's pricing page says</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- v1.123.1 -->
+  <div class="release">
     <div class="release-dot"></div>
     <div class="release-header">
       <span class="version-badge">v1.123.1</span>
