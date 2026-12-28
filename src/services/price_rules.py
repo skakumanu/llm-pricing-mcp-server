@@ -20,7 +20,7 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_PRICE_RULES_PATH = Path(__file__).resolve().parents[2] / "data" / "price_rules.json"
 
-_Rules = Dict[Tuple[str, str], Tuple[List[float], PriceRules]]  # (price per 1M, rules) by provider and model
+_Rules = Dict[Tuple[str, str], Tuple[List[List[float]], PriceRules]]  # (prices per 1M, rules) by provider and model
 _cache: Dict[str, Tuple[int, _Rules]] = {}
 
 
@@ -40,8 +40,9 @@ def _parse(doc: Dict[str, Any]) -> _Rules:
     for provider, page in doc["providers"].items():
         about = {"url": page["url"], "read_on": page["read_on"]}
         for name, entry in page["models"].items():
-            own = {k: v for k, v in entry.items() if k != "price"}
-            rules[(provider, name)] = (entry["price"], PriceRules(**{**about, **own}))
+            own = {k: v for k, v in entry.items() if k not in ("price", "next_price")}
+            prices = [entry[k] for k in ("price", "next_price") if k in entry]
+            rules[(provider, name)] = (prices, PriceRules(**{**about, **own}))
     return rules
 
 
@@ -63,9 +64,9 @@ def attach_price_rules(models: Iterable) -> None:
     """Set ``price_rules`` on every model whose rules we read next to the price it still has."""
     rules = _load()
     for m in models:
-        price, found = rules.get((m.provider, m.model_name), (None, None))
+        prices, found = rules.get((m.provider, m.model_name), ([], None))
         now = (m.cost_per_input_token * 1e6, m.cost_per_output_token * 1e6)
-        ok = found is not None and all(math.isclose(a, b, rel_tol=1e-6) for a, b in zip(price, now))
+        ok = any(all(math.isclose(a, b, rel_tol=1e-6) for a, b in zip(price, now)) for price in prices)
         m.price_rules = found if ok else None
         if ok and found.batch_x is not None:
             m.batch_available = True

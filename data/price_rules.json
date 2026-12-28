@@ -1,5 +1,5 @@
 {
- "note": "Rules that change what a request costs, read on each maker's own page next to the price in 'price' (input and output, USD per 1M tokens). Entered by hand, only after reading them there. A model that is listed without long_prompt_from has no extra price for long prompts. The _x values multiply the normal price: long_input_x also covers reused input, and long prices hold for the whole request. batch_x is left out where the page names no batch price. batch_cached_x is there only when reused input has a discount of its own in a batch. A rule stops applying when the price we serve changes.",
+ "note": "Rules that change what a request costs, read on each maker's own page next to the price in 'price' (input and output, USD per 1M tokens). Entered by hand, only after reading them there. A model that is listed without long_prompt_from has no extra price for long prompts. The _x values multiply the normal price: long_input_x also covers reused input, and long prices hold for the whole request. batch_x is left out where the page names no batch price. batch_cached_x is there only when reused input has a discount of its own in a batch. A rule stops applying when the price we serve changes, unless the page names the same rule for an announced price in 'next_price'.",
  "providers": {
   "Anthropic": {
    "url": "https://platform.claude.com/docs/en/about-claude/pricing",
@@ -54,8 +54,8 @@
     "gemini-4-neon": {"price": [3, 15], "batch_x": 0.5},
     "gemini-helium": {"price": [1.5, 7.5], "batch_x": 0.5},
     "gemini-4-hydrogen": {"price": [1.5, 7.5], "batch_x": 0.5},
-    "gemini-3.8-flash": {"price": [0.75, 3.75], "batch_x": 0.5},
-    "gemini-3.6-flash": {"price": [0.75, 3.75], "batch_x": 0.5},
+    "gemini-3.8-flash": {"price": [0.75, 3.75], "next_price": [1.5, 7.5], "batch_x": 0.5},
+    "gemini-3.6-flash": {"price": [0.75, 3.75], "next_price": [1.5, 7.5], "batch_x": 0.5},
     "gemini-3.5-flash-lite": {"price": [0.3, 2.5], "batch_x": 0.5},
     "gemini-3.1-flash-lite": {"price": [0.25, 1.5], "batch_x": 0.5},
     "gemini-3.1-pro-preview": {"price": [2, 12], "long_prompt_from": 200001, "long_input_x": 2, "long_output_x": 1.5, "batch_x": 0.5, "batch_cached_x": 1},

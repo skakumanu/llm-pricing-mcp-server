@@ -36,7 +36,7 @@ from src.services.nebius_pricing import NebiusPricingService
 from src.services.databricks_pricing import DatabricksPricingService
 from src.services.model_access import attach_access
 from src.services.model_sizes import attach_sizes
-from src.services.price_pages import attach_price_pages, recently_read
+from src.services.price_pages import attach_price_pages, recently_read, serve_announced_prices
 from src.services.price_rules import attach_price_rules
 from src.services.speed_measurements import attach_speeds
 from src.services.model_notes import attach_model_notes
@@ -245,6 +245,7 @@ class PricingAggregatorService:
         except Exception as e:  # never let the oracle break pricing
             logger.warning("Price oracle unavailable, serving curated prices only: %s", e)
 
+        serve_announced_prices(models)
         attach_price_pages(models)
         attach_price_rules(models)
         attach_access(models)

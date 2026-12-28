@@ -51,7 +51,7 @@ class TestTheFile:
         assert date.fromisoformat(entry.get("read_on", page["read_on"])) >= date(2026, 12, 1)
         assert 0 < entry.get("batch_x", 1) <= 1
         assert ("long_prompt_from" in entry) == ("long_input_x" in entry) == ("long_output_x" in entry)
-        assert set(entry) - {"price"} <= set(PriceRules.model_fields)
+        assert set(entry) - {"price", "next_price"} <= set(PriceRules.model_fields)
 
     def test_prices_agree_with_the_price_pages(self):
         pages = json.loads((ROOT / "data" / "price_pages.json").read_text(encoding="utf-8"))["providers"]
@@ -78,6 +78,10 @@ class TestAttach:
         m.cost_per_input_token *= 2
         pr.attach_price_rules([m])
         assert m.price_rules is None
+
+    def test_a_rule_holds_for_an_announced_price(self):
+        old, new = (_model("gemini-3.8-flash", "Google", p) for p in ((0.75, 3.75), (1.5, 7.5)))
+        assert old.price_rules == new.price_rules and new.price_rules.batch_x == 0.5
 
     def test_a_known_batch_price_means_batch_is_available(self):
         assert OPUS.batch_available and not UNREAD.batch_available

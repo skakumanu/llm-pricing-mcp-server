@@ -21,6 +21,14 @@ DEFAULT_PRICE_PAGES_PATH = Path(__file__).resolve().parents[2] / "data" / "price
 PAGE_READ_VALID_DAYS = 90
 
 
+class NextPrice(NamedTuple):
+    """A price the page announces for a later day, in USD per 1M tokens."""
+
+    starts: date
+    price: List[float]
+    cached: Optional[float]
+
+
 class SeenPrice(NamedTuple):
     """A price read on a provider's page, in USD per 1M tokens."""
 
@@ -28,6 +36,7 @@ class SeenPrice(NamedTuple):
     url: str
     read_on: str
     until: Optional[date]  # last day the page says this price holds
+    next: Optional[NextPrice] = None
 
 
 _Pages = Dict[Tuple[str, str], SeenPrice]
@@ -49,8 +58,10 @@ def _parse(doc: Dict[str, Any]) -> _Pages:
     pages: _Pages = {}
     for provider, page in doc["providers"].items():
         until = {name: date.fromisoformat(day) for name, day in page.get("until", {}).items()}
+        later = {name: NextPrice(date.fromisoformat(n["from"]), n["price"], n.get("cached"))
+                 for name, n in page.get("next", {}).items()}
         for name, price in page["prices"].items():
-            pages[(provider, name)] = SeenPrice(price, page["url"], page["read_on"], until.get(name))
+            pages[(provider, name)] = SeenPrice(price, page["url"], page["read_on"], until.get(name), later.get(name))
     return pages
 
 
@@ -70,10 +81,30 @@ def _load() -> _Pages:
 
 def _seen_at_this_price(model: Any, pages: _Pages, today: date) -> Optional[SeenPrice]:
     seen = pages.get((model.provider, model.model_name))
+    if seen is not None and seen.next is not None and today >= seen.next.starts:
+        seen = SeenPrice(seen.next.price, seen.url, seen.read_on, None)
     if seen is None or (seen.until is not None and today > seen.until):
         return None
     now = (model.cost_per_input_token * 1e6, model.cost_per_output_token * 1e6)
     return seen if all(math.isclose(a, b, rel_tol=1e-6) for a, b in zip(seen.price, now)) else None
+
+
+def serve_announced_prices(models: Iterable, today: Optional[date] = None) -> None:
+    """From the day a maker's page announced, serve the new price it named (v1.124.0).
+
+    The registry and our own copy of it can be days late. Until both follow, the model would be served at
+    its old price or, once they disagree, withheld.
+    """
+    pages = _load()
+    today = today or datetime.now(UTC).date()
+    for m in models:
+        seen = pages.get((m.provider, m.model_name))
+        if seen is None or seen.next is None or today < seen.next.starts or m.retired_on:
+            continue
+        m.cost_per_input_token, m.cost_per_output_token = (p / 1e6 for p in seen.next.price)
+        if seen.next.cached is not None:
+            m.cost_per_cached_input_token = seen.next.cached / 1e6
+        m.price_confirmed = True
 
 
 def recently_read(models: Iterable, today: Optional[date] = None) -> Set[Tuple[str, str]]:
