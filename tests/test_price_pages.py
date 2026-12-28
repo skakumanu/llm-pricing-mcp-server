@@ -76,6 +76,24 @@ class TestAttach:
         assert _attached(m, today=date(2026, 12, 31)).price_page_url
         assert _attached(m, today=date(2027, 1, 1)).price_page_url is None
 
+    @pytest.mark.parametrize("name", ["gemini-3.8-flash", "gemini-3.6-flash"])
+    def test_an_announced_price_is_served_from_its_day(self, name):
+        """Google doubles both on 2027-01-01. A withheld model comes back, and the link stays right (v1.124.0)."""
+        m = _model(name, "Google", (0.75, 3.75))
+        pp.serve_announced_prices([m], today=date(2026, 12, 31))
+        assert m.cost_per_input_token == pytest.approx(0.75e-6)
+        m.price_confirmed = False
+        pp.serve_announced_prices([m], today=date(2027, 1, 1))
+        assert (m.cost_per_input_token, m.cost_per_output_token) == (pytest.approx(1.5e-6), pytest.approx(7.5e-6))
+        assert m.cost_per_cached_input_token == pytest.approx(0.15e-6) and m.price_confirmed
+        assert _attached(m, today=date(2027, 1, 1)).price_page_url
+
+    def test_an_announced_price_never_brings_back_a_retired_model(self):
+        m = _model("gemini-3.8-flash", "Google", (0.75, 3.75), price_confirmed=False)
+        m.retired_on = "2027-01-01"
+        pp.serve_announced_prices([m], today=date(2027, 1, 2))
+        assert not m.price_confirmed
+
     def test_omitted_from_the_responses_when_none(self):
         plain, linked = _attached(_model("other")), _attached(_model())
         for body in (plain.model_dump(), GetAllPricingTool._serialize_pricing(plain)):

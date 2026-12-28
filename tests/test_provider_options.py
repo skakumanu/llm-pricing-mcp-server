@@ -11,7 +11,7 @@ import pytest
 from mcp.tools.compare_costs import CompareCostsTool
 from mcp.tools.estimate_cost import EstimateCostTool
 from src.models.pricing import PricingMetrics
-from src.services.cost_calculator import rank_offers
+from src.services.cost_calculator import RequestSize, rank_offers
 from src.services.pricing_aggregator import PricingAggregatorService, offers_by_name
 
 
@@ -73,9 +73,9 @@ async def test_equal_prices_keep_the_maker_first():
 
 def test_cheapest_depends_on_the_token_mix():
     offers = offers_by_name(CATALOGUE)["mix-model"]
-    assert rank_offers(offers, 1_000_000, 0)[0][0].provider == "CheapInput"
-    assert rank_offers(offers, 0, 1_000_000)[0][0].provider == "CheapOutput"
-    assert rank_offers([], 1, 1) == []
+    assert rank_offers(offers, RequestSize(1_000_000, 0))[0][0].provider == "CheapInput"
+    assert rank_offers(offers, RequestSize(0, 1_000_000))[0][0].provider == "CheapOutput"
+    assert rank_offers([], RequestSize(1, 1)) == []
 
 
 @pytest.mark.asyncio

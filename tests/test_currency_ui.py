@@ -89,8 +89,8 @@ class TestCalculatorWiring:
         body = self.html.split("/* llmp-currency v1 */")[1]
         page_script = body.split("<main")[1]
         assert "return LLMPCurrency.format(n);" in page_script
-        assert "LLMPCurrency.formatRate(model.cost_per_input_token)" in page_script
-        assert "LLMPCurrency.formatRate(model.cost_per_output_token)" in page_script
+        assert "LLMPCurrency.formatRate(b.fresh)" in page_script
+        assert "LLMPCurrency.formatRate(b.out)" in page_script
         assert "\\$${" not in page_script and "`$${" not in page_script, "a hard-coded $ survived"
         assert '"$0.00"' not in page_script
 
