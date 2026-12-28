@@ -78,8 +78,8 @@ echo '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | python mcp/server.py
 | Tool | Required | Key optional | Access |
 |---|---|---|---|
 | `get_all_pricing` | — | `detail` (`short`/`full`), `provider`, `model_contains`, `max_size_billion`, `currency`, `country` | public |
-| `estimate_cost` | `model_name`, `input_tokens`, `output_tokens` | `currency`, `country` | public |
-| `compare_costs` | `model_names[]` (1–50), `input_tokens`, `output_tokens` | `client`, `currency`, `country` | public |
+| `estimate_cost` | `model_name`, `input_tokens`, `output_tokens` | `requests`, `per`, `currency`, `country` | public |
+| `compare_costs` | `model_names[]` (1–50), `input_tokens`, `output_tokens` | `requests`, `per`, `client`, `currency`, `country` | public |
 | `predict_cost` | `prompt` | `task_type`, `top_n`, `cache_hit_ratio`, `effort`, `require_vision`, `include_restricted` | public |
 | `optimize_workload` | `workloads[]` | `client`, `monthly_budget_usd`, `min_quality_score`, `include_restricted` | public |
 | `recommend_model` | `description` | `client`, `task_type`, `max_cost_per_1m_tokens`, `min_quality_score`, `max_size_billion`, `monthly_budget_usd`, `include_restricted` | public |
@@ -120,6 +120,10 @@ echo '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | python mcp/server.py
 ## Models sold by several providers
 
 `estimate_cost` and `compare_costs` price a model at its cheapest provider for your token counts. When more than one provider sells it, `provider_options` lists each one's cost, cheapest first. With a recognised `client`, `compare_costs` uses the cheapest provider that client can run.
+
+## A cost a day, a month or a year
+
+Give `estimate_cost` or `compare_costs` the tokens of one request, plus `requests` and `per` (`hour`, `day`, `week`, `month` or `year`). `over_time` holds what that costs a day, a month (30 days) and a year, and `answer` says the same in words.
 
 ## How `recommend_model` picks
 

@@ -153,8 +153,30 @@
   </div>
 
   <!-- v1.90.4 -->
-  <!-- v1.121.0 -->
+  <!-- v1.122.0 -->
   <div class="release latest">
+    <div class="release-dot"></div>
+    <div class="release-header">
+      <span class="version-badge">v1.122.0</span>
+      <span class="release-date">Dec 27, 2026</span>
+      <span class="release-tag tag-fix">Fix</span>
+    </div>
+    <div class="release-body">
+      <div class="release-title">The chat gets big sums right</div>
+      <div class="section-label">Fixed</div>
+      <ul class="change-list">
+        <li>In the pricing chat, a cost for more than 10,000 tokens could be far too low, because the token count was cut to 10,000. If the chat gave you such a cost, please ask it again</li>
+        <li>The server now works out what your requests cost a day, a month and a year. The AI model used to do that sum, and could give the cost of a day as the cost of a month</li>
+      </ul>
+      <div class="section-label">Added</div>
+      <ul class="change-list">
+        <li><code>estimate_cost</code> and <code>compare_costs</code> take <code>requests</code> and <code>per</code>, such as 10,000 per <code>day</code>, and answer with the cost a day, a month and a year</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- v1.121.0 -->
+  <div class="release">
     <div class="release-dot"></div>
     <div class="release-header">
       <span class="version-badge">v1.121.0</span>

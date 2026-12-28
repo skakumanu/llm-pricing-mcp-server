@@ -6,7 +6,7 @@ from mcp.tools._client import client_response_fields, resolve_tool_client
 from mcp.tools._locale import resolve_tool_locale
 from mcp.tools._providers import provider_options
 from src.services.client_models import is_runnable
-from src.services.cost_calculator import MAX_COMPARE_MODELS, rank_offers
+from src.services.cost_calculator import MAX_COMPARE_MODELS, check_volume, cost_over_time, rank_offers
 from src.services.currency import conversion_metadata, convert, localize_cost
 from src.services.pricing_aggregator import PricingAggregatorService, offers_by_name
 
@@ -63,6 +63,8 @@ class CompareCostsTool:
                 - model_names: List[str] (required)
                 - input_tokens: int (required, >= 0)
                 - output_tokens: int (required, >= 0)
+                - requests: number (optional) — how many such requests are sent in each period
+                - per: str (optional, with requests) — hour, day, week, month or year
                 - currency: str (optional) — ISO-4217 code to convert into
                 - country: str (optional) — ISO-3166 alpha-2 whose currency to use
                 - client: str (optional) — AI coding client; never filters, but each
@@ -74,7 +76,9 @@ class CompareCostsTool:
             model also carries local_cost and the result local_cost_range. A model
             sold by several providers is priced at the cheapest one (the cheapest
             the client can run, when a client is known), and its provider_options
-            lists every provider's cost, cheapest first.
+            lists every provider's cost, cheapest first. With requests and per, over_time
+            holds each model's cost a day, a month and a year, cheapest first, and answer
+            the same in words.
         """
         try:
             model_names = arguments.get("model_names")
@@ -112,6 +116,10 @@ class CompareCostsTool:
                     "error": "input_tokens and output_tokens must be non-negative",
                 }
 
+            volume_error = check_volume(arguments)
+            if volume_error:
+                return {"success": False, "error": volume_error}
+
             # Fetch all pricing to find models
             all_pricing, _ = await self.service.get_all_pricing_async()
 
@@ -121,6 +129,7 @@ class CompareCostsTool:
             # Estimate costs for each model
             comparisons = []
             costs = []
+            priced = []
 
             for model_name in model_names:
                 offers = offers_map.get(model_name.lower())
@@ -147,6 +156,7 @@ class CompareCostsTool:
                 output_cost = token_cost.output_cost
                 total_cost = token_cost.total_cost
                 costs.append((model_name, total_cost, input_cost, output_cost))
+                priced.append((pricing.model_name, pricing.provider, total_cost))
 
                 cost_per_1m = (
                     (total_cost / (input_tokens + output_tokens)) * 1_000_000
@@ -202,6 +212,11 @@ class CompareCostsTool:
                 "cost_range": cost_range,
                 "currency": "USD",
             }
+            if priced and arguments.get("requests") is not None:
+                result.update(cost_over_time(
+                    sorted(priced, key=lambda p: p[2]),
+                    arguments["requests"], arguments["per"], input_tokens, output_tokens,
+                ))
             result.update(client_response_fields(client_res))
             if locale.active:
                 result["local_cost_range"] = (
