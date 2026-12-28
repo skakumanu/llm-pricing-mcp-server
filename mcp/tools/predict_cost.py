@@ -104,7 +104,7 @@ class PredictCostTool:
                 input_cost = token_cost.input_cost
                 output_cost = token_cost.output_cost
                 total_cost = token_cost.total_cost
-                reused = replace(size, cached_input_tokens=round(size.input_tokens * cache_hit_ratio))
+                reused = replace(size, cached_input_tokens=size.input_tokens * cache_hit_ratio)
                 effective_cost = request_cost(m, reused).total_cost
                 cache_savings = max(0.0, total_cost - effective_cost)
 

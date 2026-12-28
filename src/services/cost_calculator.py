@@ -52,7 +52,7 @@ class RequestSize:
     input_tokens: int
     output_tokens: int              # the answer
     thinking_tokens: int = 0        # billed as output
-    cached_input_tokens: int = 0    # the part of input_tokens that was sent before
+    cached_input_tokens: float = 0  # the part of input_tokens that was sent before; an average need not be whole
     batch: bool = False             # answers may come later
 
 
