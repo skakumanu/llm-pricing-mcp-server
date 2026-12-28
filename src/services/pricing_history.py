@@ -3,7 +3,7 @@ import logging
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, AsyncIterator, Dict, List, Optional
 
 import aiosqlite
 
@@ -50,6 +50,18 @@ WHERE captured_at >= ?
 ORDER BY captured_at DESC
 LIMIT ?
 """
+
+# One page of an export. Rows are added in time order, so the newest have the highest ids.
+_PAGE_QUERY = """
+SELECT id, model_name, provider, cost_per_input_token, cost_per_output_token, captured_at,
+       subscription_monthly_usd
+FROM pricing_snapshots
+WHERE id < ? AND captured_at >= ?
+{where_extra}
+ORDER BY id DESC
+LIMIT ?
+"""
+_PAGE_ROWS = 1000
 
 _TRENDS_QUERY = """
 SELECT
@@ -184,6 +196,30 @@ class PricingHistoryService:
 
         snapshots = [dict(r) for r in rows]
         return {"snapshots": snapshots, "total": total}
+
+    async def export_pages(
+        self, model_name: Optional[str], provider: Optional[str], days: int, limit: int
+    ) -> AsyncIterator[List[Dict[str, Any]]]:
+        """The rows of get_history, newest first, a page at a time."""
+        where_extra, filters = "", []
+        for column, value in (("provider", provider), ("model_name", model_name)):
+            if value:
+                where_extra += f" AND {column} = ?"
+                filters.append(value)
+        cutoff, before = time.time() - days * 86400, 2**63 - 1
+        while limit > 0:
+            # A connection per page: one held open for a slow download would block the database's clean-up
+            async with _open_db(self._db_path) as db:
+                db.row_factory = aiosqlite.Row
+                params = [before, cutoff, *filters, min(limit, _PAGE_ROWS)]
+                async with db.execute(_PAGE_QUERY.format(where_extra=where_extra), params) as cur:
+                    page = [dict(r) for r in await cur.fetchall()]
+            if not page:
+                return
+            before, limit = page[-1]["id"], limit - len(page)
+            for row in page:
+                del row["id"]
+            yield page
 
     async def get_trends(
         self, days: int = 30, limit: int = 20
