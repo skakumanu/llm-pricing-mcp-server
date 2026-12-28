@@ -71,7 +71,7 @@ function address(endpoint, query) {
   return url;
 }
 
-async function fetchAnswer(url, timeoutMs) {
+async function fetchAnswer(url, timeoutMs, retryMs = 3000) {
   const where = `${url.origin}${url.pathname}`;
   let res, body;
   try {
@@ -88,6 +88,11 @@ async function fetchAnswer(url, timeoutMs) {
   }
   if (res.status === 503 && body && typeof body.detail === 'string') {
     throw Object.assign(new Error(printable(body.detail)), { noFigures: true });
+  }
+  // No answer from the server itself: it is starting again, which takes a few seconds
+  if ([502, 503, 504].includes(res.status) && retryMs) {
+    await new Promise((resolve) => setTimeout(resolve, retryMs));
+    return fetchAnswer(url, timeoutMs, 0);
   }
   if (!res.ok) throw new Error(`${where} answered HTTP ${res.status}. Please try again later.`);
   if (!body || !Array.isArray(body.results) || typeof body.text !== 'string') throw new Error(`${where} did not send an answer.`);

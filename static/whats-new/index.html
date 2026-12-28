@@ -153,8 +153,26 @@
   </div>
 
   <!-- v1.90.4 -->
-  <!-- v1.122.0 -->
+  <!-- v1.122.1 -->
   <div class="release latest">
+    <div class="release-dot"></div>
+    <div class="release-header">
+      <span class="version-badge">v1.122.1</span>
+      <span class="release-date">Dec 28, 2026</span>
+      <span class="release-tag tag-fix">Fix</span>
+    </div>
+    <div class="release-body">
+      <div class="release-title">Auto-pick asks one question at a time</div>
+      <div class="section-label">Fixed</div>
+      <ul class="change-list">
+        <li>From npm package 1.8.1, <code>auto-pick</code> asks the server one question at a time, and tries once more when the server is starting again. It could stop with "answered HTTP 502"</li>
+        <li>Questions to <code>/pick</code> that arrive together share one price list, so they need less memory and get their answers sooner</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- v1.122.0 -->
+  <div class="release">
     <div class="release-dot"></div>
     <div class="release-header">
       <span class="version-badge">v1.122.0</span>
