@@ -149,6 +149,8 @@ Fixing a drift issue:
 - Update `STATIC_PRICING` and `price_as_of` on a `feature/*` branch (patch bump).
 - Run CLAUDE.md step 7; `withheld_for_drift` should drop and `confirmed_pct` must not.
 - If the registry is wrong rather than the table, read the price on the provider's own page and record it with the date in `data/price_pages.json`; it is then served for 90 days. If the page has no price, leave the model withheld and note it on the issue.
+- When a page announces a price for a later day, enter it under `next` in `data/price_pages.json`. It is served from that day.
+- When a maker adds a model or changes a price, read its rules for long prompts and batch jobs on the maker's own page and enter them in `data/price_rules.json` beside the price. A rule stops applying when the price changes, and estimates then use the normal price.
 
 ## Dependency and security hygiene
 
@@ -189,7 +191,7 @@ Fixing a drift issue:
 | `mcp/` | MCP server, transport and `tools/` |
 | `agent/`, `rag/` | ReAct agent and its retrieval pipeline |
 | `static/` | Browser UI pages (incl. `whats-new/`, `api-docs/`, `mcp-setup/`) |
-| `data/` | Vendored price snapshot, `registry_models/`, `exchange_rates.json`, `quality_scores.json`, `speed_measurements.json`, `task_costs.json`, `price_pages.json`, `ip_countries.bin.xz` |
+| `data/` | Vendored price snapshot, `registry_models/`, `exchange_rates.json`, `quality_scores.json`, `speed_measurements.json`, `task_costs.json`, `price_pages.json`, `price_rules.json`, `ip_countries.bin.xz` |
 | `scripts/` | Promotion, `weekly_price_update.py` and its part scripts, `sync_nav.py`, `sync_faq.py`, `sync_legal.py`, `check_replication.py`, `launch_checklist.py`, `quick_validate.py` (MCP STDIO smoke test) |
 | `npm/llm-pricing-mcp/` | npm wrapper, versioned separately |
 | `.claude/` | Phase agents, `/release-feature` skill, `release-feature.js` workflow |

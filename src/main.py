@@ -32,7 +32,7 @@ from src.config.settings import settings  # noqa: E402
 from src.models.pricing import (  # noqa: E402
     SMALL_MAX_BILLION,
     PricingResponse, ServerInfo, EndpointInfo, CostEstimateRequest, CostEstimateResponse,
-    BatchCostEstimateRequest, BatchCostEstimateResponse, ModelCostComparison, ProviderCostOption,
+    BatchCostEstimateRequest, BatchCostEstimateResponse, ModelCostComparison, ProviderCostOption, RequestExtras,
     PerformanceResponse, PerformanceMetrics, ModelUseCase, UseCaseResponse, TelemetryResponse,
     EndpointMetricResponse, ProviderAdoptionResponse, FeatureUsageResponse, TelemetryOverallStats,
     ClientLocationStats, BrowserStats,
@@ -129,7 +129,9 @@ from pydantic import BaseModel, Field  # noqa: E402
 from src.services.pricing_aggregator import (  # noqa: E402
     PROVIDER_COUNT, PricingAggregatorService, get_pricing_aggregator, offers_by_name,
 )
-from src.services.cost_calculator import compute_usage_cost, rank_offers  # noqa: E402
+from src.services.cost_calculator import (  # noqa: E402
+    RequestSize, compute_usage_cost, model_assumptions, rank_offers, shared_assumptions,
+)
 from src.services.base_provider import registry_models_inventory  # noqa: E402
 from src.services.model_access import is_restricted  # noqa: E402
 from src.services.model_sizes import within_size  # noqa: E402
@@ -271,8 +273,7 @@ _openapi_tags = [
 _api_description = """\
 ## LLM Pricing MCP Server
 
-Real-time pricing comparison for **12+ LLM providers** (OpenAI, Anthropic, Google, Cohere, \
-Mistral, Meta, xAI, DeepSeek, and more).
+Prices, cost estimates and model picks across every provider we track. Start with the examples on [/api-docs](/api-docs).
 
 ### Key capabilities
 - **Live pricing** — sub-second model cost lookup across all providers
@@ -1365,7 +1366,7 @@ _DARK_SWAGGER_CSS = """
 body{background:#0f1117!important}
 .swagger-ui .topbar{display:none!important}
 .swagger-ui,.swagger-ui .wrapper,.swagger-ui .info{background:#0f1117;color:#e2e8f0}
-.swagger-ui .info .title,.swagger-ui .info h1,.swagger-ui .info h2,.swagger-ui .info h3{color:#e2e8f0}
+.swagger-ui .info .title,.swagger-ui .info h1,.swagger-ui .info h2,.swagger-ui .info h3,.swagger-ui .info li{color:#e2e8f0}
 .swagger-ui .info a{color:#7c6af7}
 .swagger-ui .info .description p,.swagger-ui .renderedMarkdown p{color:#8892a4}
 .swagger-ui .info .description code,.swagger-ui .renderedMarkdown code{background:#22263a;color:#4ecdc4;border-radius:4px;padding:.1em .4em}
@@ -1512,6 +1513,7 @@ async def custom_swagger_ui():
     deepLinking: true,
     displayRequestDuration: true,
     filter: true,
+    defaultModelsExpandDepth: -1,
   }});
 </script>
 </body>
@@ -1942,6 +1944,11 @@ def _provider_options(ranked, locale: LocaleContext) -> Optional[List[ProviderCo
     ]
 
 
+def _request_size(request: RequestExtras) -> RequestSize:
+    return RequestSize(request.input_tokens, request.output_tokens, request.thinking_tokens,
+                       request.cached_input_tokens, request.batch)
+
+
 @app.post("/cost-estimate", response_model=CostEstimateResponse, tags=["Cost Estimation"])
 @_locale_documented
 async def estimate_cost(
@@ -1957,6 +1964,10 @@ async def estimate_cost(
     data for the model and computes the costs. When several providers sell the
     model, the figures are the cheapest provider's and `provider_options` lists
     every provider's cost, cheapest first.
+
+    The makers' higher prices for long prompts are counted. Pass `thinking_tokens`,
+    `cached_input_tokens` or `batch` to count those too. `assumes` says in plain
+    words what the figure counts and leaves out.
 
     Args:
         request: CostEstimateRequest containing model name and token counts
@@ -1979,7 +1990,8 @@ async def estimate_cost(
         )
 
     # Calculate costs at every provider; the cheapest is the headline figure
-    ranked = rank_offers(offers, request.input_tokens, request.output_tokens)
+    size = _request_size(request)
+    ranked = rank_offers(offers, size)
     model_pricing, token_cost = ranked[0]
     input_cost = token_cost.input_cost
     output_cost = token_cost.output_cost
@@ -1999,6 +2011,8 @@ async def estimate_cost(
         input_cost=input_cost,
         output_cost=output_cost,
         total_cost=total_cost,
+        thinking_cost=token_cost.thinking_cost,
+        assumes=model_assumptions(model_pricing, size) + shared_assumptions([model_pricing], size),
         currency=model_pricing.currency,
         provider_options=_provider_options(ranked, locale),
         local_cost=localize_cost(input_cost, output_cost, total_cost, locale),
@@ -2018,7 +2032,9 @@ async def estimate_cost_batch(
 
     This endpoint calculates and compares costs for multiple LLM models
     given the same token usage. Useful for finding the most cost-effective
-    model for your use case.
+    model for your use case. `thinking_tokens`, `cached_input_tokens` and `batch`
+    work as in `/cost-estimate`. `assumes` says what every figure counts and leaves
+    out, and a model's own `assumes` what is different for that model.
 
     Args:
         request: BatchCostEstimateRequest with model names and token counts
@@ -2032,6 +2048,8 @@ async def estimate_cost_batch(
         carries `local_cost` and the response `local_cost_range` + `currency_conversion`.
     """
     comparisons = []
+    priced = []
+    size = _request_size(request)
     aggregator = await get_pricing_aggregator()
     all_pricing, _ = await aggregator.get_all_pricing_async()
     offers_map = offers_by_name(all_pricing)
@@ -2054,19 +2072,20 @@ async def estimate_cost_batch(
             continue
 
         # Calculate costs at every provider; the cheapest is the headline figure
-        ranked = rank_offers(offers, request.input_tokens, request.output_tokens)
+        ranked = rank_offers(offers, size)
         model_pricing, token_cost = ranked[0]
         input_cost = token_cost.input_cost
         output_cost = token_cost.output_cost
         total_cost = token_cost.total_cost
 
         # Calculate cost per 1M tokens (average of input and output)
-        total_tokens = request.input_tokens + request.output_tokens
+        total_tokens = request.input_tokens + request.output_tokens + request.thinking_tokens
         if total_tokens > 0:
             cost_per_1m = (total_cost / total_tokens) * 1_000_000
         else:
             cost_per_1m = 0.0
 
+        priced.append(model_pricing)
         comparisons.append(ModelCostComparison(
             model_name=model_pricing.model_name,
             provider=model_pricing.provider,
@@ -2074,6 +2093,8 @@ async def estimate_cost_batch(
             output_cost=output_cost,
             total_cost=total_cost,
             cost_per_1m_tokens=cost_per_1m,
+            thinking_cost=token_cost.thinking_cost,
+            assumes=model_assumptions(model_pricing, size),
             is_available=True,
             provider_options=_provider_options(ranked, locale),
             local_cost=localize_cost(input_cost, output_cost, total_cost, locale, cost_per_1m),
@@ -2115,6 +2136,7 @@ async def estimate_cost_batch(
         cheapest_model=cheapest,
         most_expensive_model=most_expensive,
         cost_range=cost_range,
+        assumes=shared_assumptions(priced, size) if priced else [],
         local_cost_range=local_cost_range,
         currency_conversion=build_conversion(locale),
     )
@@ -2130,6 +2152,7 @@ async def get_performance(
         None,
         description=(
             "Sort by metric: 'throughput', 'latency', 'context_window', 'cost', 'value'. "
+            "'value' is context size divided by price and ignores quality. "
             "'throughput' and 'latency' order measured speeds only; models with an estimated speed keep "
             "their catalogue order after them"
         )
@@ -4316,8 +4339,8 @@ async def get_public_pricing(
         {
             "model_name": m.model_name,
             "provider": m.provider,
-            "input_per_1m_usd": round(m.cost_per_input_token * 1_000_000, 6),
-            "output_per_1m_usd": round(m.cost_per_output_token * 1_000_000, 6),
+            "input_per_1m_usd": m.input_per_1m_usd,
+            "output_per_1m_usd": m.output_per_1m_usd,
             "context_window": m.context_window,
             "access": m.access.status if m.access else None,  # null: not recorded
         }

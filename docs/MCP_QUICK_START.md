@@ -78,9 +78,9 @@ echo '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | python mcp/server.py
 | Tool | Required | Key optional | Access |
 |---|---|---|---|
 | `get_all_pricing` | — | `detail` (`short`/`full`), `provider`, `model_contains`, `max_size_billion`, `currency`, `country` | public |
-| `estimate_cost` | `model_name`, `input_tokens`, `output_tokens` | `requests`, `per`, `currency`, `country` | public |
-| `compare_costs` | `model_names[]` (1–50), `input_tokens`, `output_tokens` | `requests`, `per`, `client`, `currency`, `country` | public |
-| `predict_cost` | `prompt` | `task_type`, `top_n`, `cache_hit_ratio`, `effort`, `require_vision`, `include_restricted` | public |
+| `estimate_cost` | `model_name`, `input_tokens`, `output_tokens` | `thinking_tokens`, `cached_input_tokens`, `batch`, `requests`, `per`, `currency`, `country` | public |
+| `compare_costs` | `model_names[]` (1–50), `input_tokens`, `output_tokens` | `thinking_tokens`, `cached_input_tokens`, `batch`, `requests`, `per`, `client`, `currency`, `country` | public |
+| `predict_cost` | `prompt` | `task_type`, `top_n`, `cache_hit_ratio`, `thinking_tokens`, `batch`, `effort`, `require_vision`, `include_restricted` | public |
 | `optimize_workload` | `workloads[]` | `client`, `monthly_budget_usd`, `min_quality_score`, `include_restricted` | public |
 | `recommend_model` | `description` | `client`, `task_type`, `max_cost_per_1m_tokens`, `min_quality_score`, `max_size_billion`, `monthly_budget_usd`, `include_restricted` | public |
 | `check_price_drift` | — | `threshold_pct`, `provider`, `limit` | public |
@@ -120,6 +120,14 @@ echo '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | python mcp/server.py
 ## Models sold by several providers
 
 `estimate_cost` and `compare_costs` price a model at its cheapest provider for your token counts. When more than one provider sells it, `provider_options` lists each one's cost, cheapest first. With a recognised `client`, `compare_costs` uses the cheapest provider that client can run.
+
+## What an estimate counts
+
+- `estimate_cost` and `compare_costs` price one request. A prompt long enough for the maker's higher prices gets them: more than 100,000 tokens on Claude Haiku 5.5, for example.
+- `thinking_tokens` are billed as output. `cached_input_tokens` is the part of the input that was sent before. `batch` uses the maker's batch prices.
+- `assumes` says in plain words what the figure counts and leaves out. We never make up a number of thinking tokens.
+- `predict_cost` counts 30% more tokens for Claude 4.7 and later, as Anthropic's pricing page says.
+- Long prompt and batch prices are known for models whose rules we have read on the maker's own page (Anthropic, OpenAI, Google and xAI).
 
 ## A cost a day, a month or a year
 

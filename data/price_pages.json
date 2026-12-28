@@ -59,8 +59,12 @@
   "Google": {
    "url": "https://aistudio.google.com/docs/pricing",
    "read_on": "2026-12-26",
-   "note": "Gemini 3.6 Flash and 3.8 Flash double in price on 2027-01-01, so their entries end with 2026.",
+   "note": "Gemini 3.6 Flash and 3.8 Flash double in price on 2027-01-01, so their entries end with 2026 and 'next' holds the new prices, which are served from that day.",
    "until": {"gemini-3.8-flash": "2026-12-31", "gemini-3.6-flash": "2026-12-31"},
+   "next": {
+    "gemini-3.8-flash": {"from": "2027-01-01", "price": [1.5, 7.5], "cached": 0.15},
+    "gemini-3.6-flash": {"from": "2027-01-01", "price": [1.5, 7.5], "cached": 0.15}
+   },
    "prices": {
     "gemini-4-carbon": [4, 20],
     "gemini-4-neon": [3, 15],

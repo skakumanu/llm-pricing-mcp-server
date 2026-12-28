@@ -6,7 +6,10 @@ from mcp.tools._client import client_response_fields, resolve_tool_client
 from mcp.tools._locale import resolve_tool_locale
 from mcp.tools._providers import provider_options
 from src.services.client_models import is_runnable
-from src.services.cost_calculator import MAX_COMPARE_MODELS, check_volume, cost_over_time, rank_offers
+from src.services.cost_calculator import (
+    MAX_COMPARE_MODELS, check_extras, check_volume, cost_over_time, model_assumptions, rank_offers,
+    shared_assumptions, size_of,
+)
 from src.services.currency import conversion_metadata, convert, localize_cost
 from src.services.pricing_aggregator import PricingAggregatorService, offers_by_name
 
@@ -63,6 +66,9 @@ class CompareCostsTool:
                 - model_names: List[str] (required)
                 - input_tokens: int (required, >= 0)
                 - output_tokens: int (required, >= 0)
+                - thinking_tokens: int (optional) — billed as output, beside output_tokens
+                - cached_input_tokens: int (optional) — the part of input_tokens that was sent before
+                - batch: bool (optional) — a batch job, whose answers come later
                 - requests: number (optional) — how many such requests are sent in each period
                 - per: str (optional, with requests) — hour, day, week, month or year
                 - currency: str (optional) — ISO-4217 code to convert into
@@ -76,7 +82,8 @@ class CompareCostsTool:
             model also carries local_cost and the result local_cost_range. A model
             sold by several providers is priced at the cheapest one (the cheapest
             the client can run, when a client is known), and its provider_options
-            lists every provider's cost, cheapest first. With requests and per, over_time
+            lists every provider's cost, cheapest first. assumes says what every figure counts
+            and leaves out, a model's own assumes what is different for it. With requests and per, over_time
             holds each model's cost a day, a month and a year, cheapest first, and answer
             the same in words.
         """
@@ -116,9 +123,11 @@ class CompareCostsTool:
                     "error": "input_tokens and output_tokens must be non-negative",
                 }
 
-            volume_error = check_volume(arguments)
-            if volume_error:
-                return {"success": False, "error": volume_error}
+            problem = check_extras(arguments) or check_volume(arguments)
+            if problem:
+                return {"success": False, "error": problem}
+            size = size_of(arguments)
+            billed_tokens = input_tokens + output_tokens + size.thinking_tokens
 
             # Fetch all pricing to find models
             all_pricing, _ = await self.service.get_all_pricing_async()
@@ -130,6 +139,7 @@ class CompareCostsTool:
             comparisons = []
             costs = []
             priced = []
+            chosen = []
 
             for model_name in model_names:
                 offers = offers_map.get(model_name.lower())
@@ -143,9 +153,7 @@ class CompareCostsTool:
                     })
                     continue
 
-                # Calculate costs. cost_per_input_token / cost_per_output_token are
-                # dollars-per-single-token, so multiply directly by the token count.
-                ranked = rank_offers(offers, input_tokens, output_tokens)
+                ranked = rank_offers(offers, size)
                 # With a known client, price the model where that client can run it.
                 runnable = (
                     [pair for pair in ranked if is_runnable(client_res.entry, pair[0])]
@@ -157,10 +165,10 @@ class CompareCostsTool:
                 total_cost = token_cost.total_cost
                 costs.append((model_name, total_cost, input_cost, output_cost))
                 priced.append((pricing.model_name, pricing.provider, total_cost))
+                chosen.append(pricing)
 
                 cost_per_1m = (
-                    (total_cost / (input_tokens + output_tokens)) * 1_000_000
-                    if (input_tokens + output_tokens) > 0 else 0
+                    (total_cost / billed_tokens) * 1_000_000 if billed_tokens > 0 else 0
                 )
                 row = {
                     "model_name": pricing.model_name,
@@ -168,9 +176,13 @@ class CompareCostsTool:
                     "input_cost": round(input_cost, 6),
                     "output_cost": round(output_cost, 6),
                     "total_cost": round(total_cost, 6),
+                    "thinking_cost": round(token_cost.thinking_cost, 6),
                     "cost_per_1m_tokens": round(cost_per_1m, 2) if cost_per_1m else 0,
                     "is_available": True,
                 }
+                special = model_assumptions(pricing, size)
+                if special:
+                    row["assumes"] = special
                 options = provider_options(ranked, locale)
                 if options:
                     row["provider_options"] = options
@@ -212,10 +224,12 @@ class CompareCostsTool:
                 "cost_range": cost_range,
                 "currency": "USD",
             }
+            if chosen:
+                result["assumes"] = shared_assumptions(chosen, size)
             if priced and arguments.get("requests") is not None:
                 result.update(cost_over_time(
                     sorted(priced, key=lambda p: p[2]),
-                    arguments["requests"], arguments["per"], input_tokens, output_tokens,
+                    arguments["requests"], arguments["per"], size,
                 ))
             result.update(client_response_fields(client_res))
             if locale.active:

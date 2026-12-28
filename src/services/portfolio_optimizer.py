@@ -20,6 +20,7 @@ import logging
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
+from src.services.cost_calculator import RequestSize, request_cost
 from src.services.task_profiles import estimate_output_tokens
 
 logger = logging.getLogger(__name__)
@@ -77,16 +78,8 @@ class OptimizationResult:
 
 
 def cost_per_request(model, input_tokens: int, output_tokens: int) -> float:
-    """Cost in USD for a single request against this model.
-
-    cost_per_input_token / cost_per_output_token are already dollars per
-    single token (see src/services/base_provider.py), so no further
-    division is needed.
-    """
-    return (
-        model.cost_per_input_token * input_tokens
-        + model.cost_per_output_token * output_tokens
-    )
+    """Cost in USD for a single request against this model, at its long prompt prices when they hold."""
+    return request_cost(model, RequestSize(input_tokens, output_tokens)).total_cost
 
 
 def _qualifies(model, wl: Workload, global_min_quality: Optional[float]) -> bool:

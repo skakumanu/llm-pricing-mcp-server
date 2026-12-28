@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>API Docs — LLM Pricing API</title>
-  <meta name="description" content="Interactive API documentation for the LLM Pricing API. Browse all endpoints, try requests, and explore the OpenAPI spec.">
+  <meta name="description" content="Copy an example and get AI model prices, a cost estimate or a model pick in your own code. No key needed.">
   <!-- Swagger UI CSS (loaded upfront; dark overrides applied below) -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5/swagger-ui.css">
   <style>
@@ -21,6 +21,7 @@
       --warn: #ed8936;
       --danger: #f56565;
       --radius: 10px;
+      --ex-text: #b3bccb;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body { height: 100%; }
@@ -53,21 +54,38 @@
       background: var(--surface); border-bottom: 1px solid var(--border);
       flex-shrink: 0; flex-wrap: wrap;
     }
-    .toolbar-label { font-size: .75rem; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .05em; }
     .view-btn { background: none; border: 1px solid var(--border); color: var(--muted); padding: .3rem .85rem; border-radius: 6px; font-size: .8rem; font-weight: 600; cursor: pointer; transition: all .15s; }
     .view-btn:hover { border-color: var(--accent); color: var(--accent); }
     .view-btn.active { background: rgba(124,106,247,.12); border-color: var(--accent); color: var(--accent); }
-    .toolbar-sep { width: 1px; height: 20px; background: var(--border); }
-    .toolbar-link { font-size: .8rem; color: var(--muted); display: inline-flex; align-items: center; gap: .3rem; }
-    .toolbar-link:hover { color: var(--accent2); text-decoration: none; }
-    .spec-badge { font-size: .72rem; background: rgba(78,205,196,.1); border: 1px solid rgba(78,205,196,.25); color: var(--accent2); padding: .15rem .55rem; border-radius: 999px; font-weight: 600; }
 
     /* ── View panels ── */
     .view-panel { display: none; flex: 1; min-height: 0; flex-direction: column; }
     .view-panel.active { display: flex; }
 
-    /* Swagger / ReDoc containers fill remaining height */
-    #swagger-container, #redoc-container { flex: 1; overflow-y: auto; }
+    /* The Swagger container fills the remaining height */
+    #swagger-container { flex: 1; overflow-y: auto; }
+
+    /* ── Examples view ── */
+    #examples-panel { overflow-y: auto; padding: 2rem 1.25rem 3rem; }
+    .ex-inner { max-width: 760px; margin: 0 auto; }
+    .ex-inner h1 { font-size: 1.6rem; margin-bottom: .5rem; }
+    .ex-inner > p, .ex-notes li { color: var(--ex-text); font-size: .95rem; line-height: 1.6; }
+    .lang-row { display: flex; gap: .5rem; margin: 1.25rem 0 1.5rem; }
+    .example { margin-bottom: 2.25rem; }
+    .example h2, .ex-notes h2 { font-size: 1.1rem; margin-bottom: .6rem; }
+    .box { background: #0d0f18; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+    .box-head { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .4rem .5rem .4rem 1rem; border-bottom: 1px solid var(--border); font-size: .8rem; color: var(--ex-text); min-height: 42px; }
+    .box pre { margin: 0; padding: .9rem 1rem; overflow: auto; max-height: 340px; white-space: pre-wrap; overflow-wrap: anywhere; font: .82rem/1.6 'Consolas', 'Cascadia Code', monospace; color: var(--text); }
+    .box ~ .box { margin-top: .6rem; }
+    .box code { background: none; padding: 0; color: inherit; font: inherit; }
+    .small-btn { background: var(--surface2); border: 1px solid var(--border); color: var(--text); padding: .35rem .8rem; border-radius: 6px; font-size: .8rem; font-weight: 600; cursor: pointer; white-space: nowrap; }
+    .small-btn:hover { border-color: var(--accent); }
+    .small-btn:disabled { opacity: .6; cursor: default; }
+    [data-lang] { display: none; }
+    [data-show="curl"] [data-lang="curl"], [data-show="python"] [data-lang="python"], [data-show="js"] [data-lang="js"] { display: block; }
+    .win-note { margin-top: .5rem; font-size: .85rem; color: var(--ex-text); }
+    .ex-notes ul { padding-left: 1.1rem; }
+    .ex-notes li { margin-bottom: .4rem; }
 
     /* ── Reference view ── */
     #ref-panel { overflow-y: auto; padding: 1.5rem 1.25rem 3rem; }
@@ -93,7 +111,9 @@
     #swagger-container .swagger-ui .wrapper { background: #0f1117; color: #e2e8f0; }
     #swagger-container .swagger-ui .info .title,
     #swagger-container .swagger-ui .info h1,
-    #swagger-container .swagger-ui .info h2 { color: #e2e8f0; }
+    #swagger-container .swagger-ui .info h2,
+    #swagger-container .swagger-ui .info h3,
+    #swagger-container .swagger-ui .info li { color: #e2e8f0; }
     #swagger-container .swagger-ui .info a { color: #7c6af7; }
     #swagger-container .swagger-ui .info .description p,
     #swagger-container .swagger-ui .renderedMarkdown p { color: #8892a4; }
@@ -158,7 +178,9 @@
     #swagger-container .swagger-ui .btn.btn-clear { background: transparent; border-color: #f56565; color: #f56565; }
     #swagger-container .swagger-ui .tab li button.tablinks { color: #8892a4; }
     #swagger-container .swagger-ui .tab li.active button.tablinks { color: #7c6af7; border-bottom: 2px solid #7c6af7; }
-    #swagger-container .swagger-ui .arrow { fill: #8892a4; }
+    #swagger-container .swagger-ui .arrow,
+    #swagger-container .swagger-ui .opblock-control-arrow svg,
+    #swagger-container .swagger-ui .expand-operation svg { fill: #8892a4; }
     #swagger-container .swagger-ui dialog.dialog-ux,
     #swagger-container .swagger-ui .dialog-ux .modal-ux { background: #1a1d27; border: 1px solid #2e3347; }
     #swagger-container .swagger-ui .dialog-ux .modal-ux-header { border-bottom: 1px solid #2e3347; }
@@ -197,26 +219,137 @@
 </script>
 
 <div class="docs-toolbar">
-  <span class="toolbar-label">View</span>
-  <button class="view-btn active" id="btnSwagger" onclick="switchView('swagger')">Swagger UI</button>
-  <button class="view-btn" id="btnRedoc" onclick="switchView('redoc')">ReDoc</button>
-  <button class="view-btn" id="btnRef" onclick="switchView('ref')">Endpoint Reference</button>
-  <div class="toolbar-sep"></div>
-  <span class="spec-badge">OpenAPI 3.1</span>
-  <a class="toolbar-link" href="/openapi.json" target="_blank">⬇ openapi.json</a>
-  <a class="toolbar-link" href="/mcp-setup">⚡ MCP Setup</a>
+  <button class="view-btn active" id="btnExamples" onclick="switchView('examples')">Examples</button>
+  <button class="view-btn" id="btnSwagger" onclick="switchView('swagger')">Try every call</button>
+  <button class="view-btn" id="btnRef" onclick="switchView('ref')">List of calls</button>
 </div>
 
-<!-- Swagger UI view -->
-<div class="view-panel active" id="panel-swagger">
-  <div id="swagger-container">
-    <div id="swagger-ui"></div>
+<!-- Examples view (default). tests/test_api_examples.py runs every example here. -->
+<div class="view-panel active" id="panel-examples">
+  <div id="examples-panel" data-show="curl">
+    <div class="ex-inner">
+      <h1>Use the prices in your own code</h1>
+      <p>Copy an example and run it. None of these needs a key. Prices are in US dollars per million tokens.</p>
+
+      <div class="lang-row" role="group" aria-label="Language">
+        <button class="view-btn active" data-pick-lang="curl" aria-pressed="true">curl</button>
+        <button class="view-btn" data-pick-lang="python" aria-pressed="false">Python</button>
+        <button class="view-btn" data-pick-lang="js" aria-pressed="false">JavaScript</button>
+      </div>
+
+      <section class="example" data-method="GET" data-path="/pick?task=fix+a+python+bug">
+        <h2>Which model should I start with?</h2>
+        <div class="box">
+          <div class="box-head"><span>Say what you want to do, in plain words</span><button class="small-btn" data-copy>Copy</button></div>
+          <pre data-lang="curl"><code>curl "https://llm-pricing-api.fly.dev/pick?task=fix+a+python+bug"</code></pre>
+          <pre data-lang="python"><code>import json
+from urllib.request import urlopen
+
+url = "https://llm-pricing-api.fly.dev/pick?task=fix+a+python+bug"
+reply = json.load(urlopen(url))
+print(reply["answer"])</code></pre>
+          <pre data-lang="js"><code>const url = "https://llm-pricing-api.fly.dev/pick?task=fix+a+python+bug";
+const reply = await (await fetch(url)).json();
+console.log(reply.answer);</code></pre>
+        </div>
+        <div class="box">
+          <div class="box-head"><span data-reply-label>Reply on Dec 27, 2026, shortened</span><button class="small-btn" data-run>Run it now</button></div>
+          <pre data-reply><code>{
+  "answer": "Start with claude-opus-5-6 at low effort: $1.28 an attempt, score 56.2 …",
+  "pick": {
+    "model": "claude-opus-5-6",
+    "effort": "low",
+    "cost": 1.28,
+    "cost_unit": "USD for one attempt",
+    "score": 56.2
+  }
+}</code></pre>
+        </div>
+      </section>
+
+      <section class="example" data-method="GET" data-path="/pricing/public?models=claude-haiku-5-5,gemini-helium">
+        <h2>What does a model cost?</h2>
+        <div class="box">
+          <div class="box-head"><span>Name the models, or leave them out to get every price</span><button class="small-btn" data-copy>Copy</button></div>
+          <pre data-lang="curl"><code>curl "https://llm-pricing-api.fly.dev/pricing/public?models=claude-haiku-5-5,gemini-helium"</code></pre>
+          <pre data-lang="python"><code>import json
+from urllib.request import urlopen
+
+url = "https://llm-pricing-api.fly.dev/pricing/public?models=claude-haiku-5-5,gemini-helium"
+for model in json.load(urlopen(url))["models"]:
+    print(model["model_name"], model["input_per_1m_usd"], model["output_per_1m_usd"])</code></pre>
+          <pre data-lang="js"><code>const url = "https://llm-pricing-api.fly.dev/pricing/public?models=claude-haiku-5-5,gemini-helium";
+const reply = await (await fetch(url)).json();
+for (const model of reply.models) {
+  console.log(model.model_name, model.input_per_1m_usd, model.output_per_1m_usd);
+}</code></pre>
+        </div>
+        <div class="box">
+          <div class="box-head"><span data-reply-label>Reply on Dec 27, 2026, shortened</span><button class="small-btn" data-run>Run it now</button></div>
+          <pre data-reply><code>{
+  "models": [
+    { "model_name": "claude-haiku-5-5", "input_per_1m_usd": 0.1, "output_per_1m_usd": 0.5 },
+    { "model_name": "gemini-helium", "input_per_1m_usd": 1.5, "output_per_1m_usd": 7.5 }
+  ]
+}</code></pre>
+        </div>
+      </section>
+
+      <section class="example" data-method="POST" data-path="/cost-estimate/batch" data-body='{"model_names": ["claude-haiku-5-5", "gemini-helium"], "input_tokens": 2000000, "output_tokens": 500000}'>
+        <h2>What will my job cost?</h2>
+        <div class="box">
+          <div class="box-head"><span>Two million tokens in, half a million out, on two models</span><button class="small-btn" data-copy>Copy</button></div>
+          <pre data-lang="curl"><code>curl https://llm-pricing-api.fly.dev/cost-estimate/batch \
+  -H "Content-Type: application/json" \
+  -d '{"model_names": ["claude-haiku-5-5", "gemini-helium"], "input_tokens": 2000000, "output_tokens": 500000}'</code></pre>
+          <pre data-lang="python"><code>import json
+from urllib.request import Request, urlopen
+
+url = "https://llm-pricing-api.fly.dev/cost-estimate/batch"
+job = {"model_names": ["claude-haiku-5-5", "gemini-helium"], "input_tokens": 2000000, "output_tokens": 500000}
+request = Request(url, json.dumps(job).encode(), {"Content-Type": "application/json"})
+for model in json.load(urlopen(request))["models"]:
+    print(model["model_name"], model["total_cost"])</code></pre>
+          <pre data-lang="js"><code>const url = "https://llm-pricing-api.fly.dev/cost-estimate/batch";
+const job = { model_names: ["claude-haiku-5-5", "gemini-helium"], input_tokens: 2000000, output_tokens: 500000 };
+const reply = await (await fetch(url, {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify(job),
+})).json();
+for (const model of reply.models) console.log(model.model_name, model.total_cost);</code></pre>
+        </div>
+        <p class="win-note" data-lang="curl">On Windows, use Python or JavaScript for this one. Its quotation marks don't work in every Windows terminal.</p>
+        <div class="box">
+          <div class="box-head"><span data-reply-label>Reply on Dec 27, 2026, shortened</span><button class="small-btn" data-run>Run it now</button></div>
+          <pre data-reply><code>{
+  "models": [
+    { "model_name": "claude-haiku-5-5", "total_cost": 0.45 },
+    { "model_name": "gemini-helium", "total_cost": 6.75 }
+  ],
+  "cheapest_model": "claude-haiku-5-5"
+}</code></pre>
+        </div>
+      </section>
+
+      <section class="ex-notes">
+        <h2>Good to know</h2>
+        <ul>
+          <li><code>input_per_1m_usd</code> and <code>output_per_1m_usd</code> are the prices per million tokens. <code>/pricing</code> and <code>/performance</code> have them too, beside the older prices for a single token.</li>
+          <li><code>value_score</code> in <code>/performance</code> is context size divided by price. It ignores quality, so use <code>/pick</code> to choose a model.</li>
+          <li>Calls marked "API key" in the list need a <a href="/billing">free key</a>, sent as the <code>x-api-key</code> header.</li>
+          <li>For tools that read an API description, there is <a href="/openapi.json" target="_blank">openapi.json</a>.</li>
+        </ul>
+      </section>
+    </div>
   </div>
 </div>
 
-<!-- ReDoc view -->
-<div class="view-panel" id="panel-redoc">
-  <div id="redoc-container"></div>
+<!-- Swagger UI view, loaded when it is opened -->
+<div class="view-panel" id="panel-swagger">
+  <div id="swagger-container">
+    <div id="swagger-ui"></div>
+  </div>
 </div>
 
 <!-- Endpoint Reference view -->
@@ -232,9 +365,9 @@
 
       <div class="endpoint-group">
         <h3>Pricing</h3>
-        <div class="endpoint-row"><span class="method GET">GET</span><span class="ep-path">/pricing</span><span class="ep-desc">All model pricing, optional <code>?provider=</code> filter; <code>?max_size_billion=15</code> keeps small models with a recorded <code>size</code>; <code>?currency=</code> / <code>?country=</code> add <code>local_prices</code>; <code>price_page_url</code> links a price to the provider's own page when it was read there</span></div>
+        <div class="endpoint-row"><span class="method GET">GET</span><span class="ep-path">/pricing</span><span class="ep-desc">All model pricing, per token and per million tokens (<code>input_per_1m_usd</code>, <code>output_per_1m_usd</code>), optional <code>?provider=</code> filter; <code>?max_size_billion=15</code> keeps small models with a recorded <code>size</code>; <code>?currency=</code> / <code>?country=</code> add <code>local_prices</code>; <code>price_page_url</code> links a price to the provider's own page when it was read there</span></div>
         <div class="endpoint-row"><span class="method GET">GET</span><span class="ep-path">/models</span><span class="ep-desc">List all available model names</span></div>
-        <div class="endpoint-row"><span class="method GET">GET</span><span class="ep-path">/pricing/public</span><span class="ep-desc">Public pricing — embed-safe, unauthenticated; <code>?currency=</code> adds <code>*_local</code> keys</span></div>
+        <div class="endpoint-row"><span class="method GET">GET</span><span class="ep-path">/pricing/public</span><span class="ep-desc">Prices per million tokens, small enough to embed; <code>?models=</code> takes names separated by commas; <code>?currency=</code> adds <code>*_local</code> keys</span></div>
         <div class="endpoint-row"><span class="method GET">GET</span><span class="ep-path">/locale</span><span class="ep-desc">Currency/country this request resolves to (browser preset; never echoes an IP)</span></div>
         <div class="endpoint-row"><span class="method GET">GET</span><span class="ep-path">/currency/rates</span><span class="ep-desc">Vendored USD rate table: as-of date, 7-day stale flag, 13 supported codes</span></div>
         <div class="endpoint-row"><span class="method GET">GET</span><span class="ep-path">/pricing/history</span><span class="ep-desc">Historical pricing snapshots</span></div>
@@ -258,7 +391,7 @@
 
       <div class="endpoint-group">
         <h3>Performance &amp; Use Cases</h3>
-        <div class="endpoint-row"><span class="method GET">GET</span><span class="ep-path">/performance</span><span class="ep-desc">Throughput, latency, context window, quality scores. <code>speed_source_kind</code> marks estimated speeds, which are never ranked; a measured one has <code>speed_measurement</code>, its date and number of tests. <code>size</code> gives a small model's total parameters. <code>access</code> says who can use a model and what its maker blocks. <code>quality_score</code> is half the Epoch Capabilities Index by Epoch AI (CC BY 4.0), named in <code>quality_source</code>. <code>task_costs</code> holds the published cost of one attempt at a task by effort level, where there is one.</span></div>
+        <div class="endpoint-row"><span class="method GET">GET</span><span class="ep-path">/performance</span><span class="ep-desc">Throughput, latency, context window, prices, quality scores. <code>value_score</code> is context size divided by price and ignores quality. <code>speed_source_kind</code> marks estimated speeds, which are never ranked; a measured one has <code>speed_measurement</code>, its date and number of tests. <code>size</code> gives a small model's total parameters. <code>access</code> says who can use a model and what its maker blocks. <code>quality_score</code> is half the Epoch Capabilities Index by Epoch AI (CC BY 4.0), named in <code>quality_source</code>. <code>task_costs</code> holds the published cost of one attempt at a task by effort level, where there is one.</span></div>
         <div class="endpoint-row"><span class="method GET">GET</span><span class="ep-path">/use-cases</span><span class="ep-desc">Model recommendations by use case (<code>?currency=</code> adds <code>local_cost</code>; tiers stay USD bands)</span></div>
       </div>
 
@@ -408,82 +541,86 @@
   </div>
 </div>
 
-<!-- Lazy-load JS -->
-<script src="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5/swagger-ui-bundle.js"></script>
 <script>
-var _swaggerInit = false;
-var _redocInit = false;
+var _swaggerAsked = false;
 
 function initSwagger() {
-  if (_swaggerInit) return;
-  _swaggerInit = true;
-  SwaggerUIBundle({
-    url: '/openapi.json',
-    dom_id: '#swagger-ui',
-    presets: [SwaggerUIBundle.presets.apis, SwaggerUIBundle.SwaggerUIStandalonePreset],
-    layout: 'BaseLayout',
-    deepLinking: true,
-    displayRequestDuration: true,
-    filter: true,
-  });
-}
-
-function initRedoc() {
-  if (_redocInit) return;
-  _redocInit = true;
+  if (_swaggerAsked) return;
+  _swaggerAsked = true;
   var script = document.createElement('script');
-  script.src = 'https://cdn.jsdelivr.net/npm/redoc@latest/bundles/redoc.standalone.js';
+  script.src = 'https://cdn.jsdelivr.net/npm/swagger-ui-dist@5/swagger-ui-bundle.js';
   script.onload = function() {
-    Redoc.init('/openapi.json', {
-      theme: {
-        colors: {
-          primary: { main: '#7c6af7' },
-          text: { primary: '#e2e8f0', secondary: '#8892a4' },
-          border: { dark: '#2e3347', light: '#2e3347' },
-          http: {
-            get: '#48bb78', post: '#ed8936', put: '#63b3ed',
-            options: '#8892a4', patch: '#4ecdc4', delete: '#f56565'
-          }
-        },
-        typography: {
-          fontSize: '14px',
-          fontFamily: "'Segoe UI', system-ui, sans-serif",
-          code: {
-            fontSize: '13px',
-            fontFamily: "'Consolas', 'Cascadia Code', monospace",
-            color: '#4ecdc4',
-            backgroundColor: '#22263a'
-          }
-        },
-        sidebar: {
-          backgroundColor: '#0f1117',
-          textColor: '#e2e8f0',
-          activeTextColor: '#7c6af7'
-        },
-        rightPanel: { backgroundColor: '#0d0f18' },
-        schema: {
-          linesColor: '#2e3347',
-          typeNameColor: '#4ecdc4',
-          typeTitleColor: '#7c6af7',
-          requireLabelColor: '#f56565'
-        }
-      }
-    }, document.getElementById('redoc-container'));
+    SwaggerUIBundle({
+      url: '/openapi.json',
+      dom_id: '#swagger-ui',
+      presets: [SwaggerUIBundle.presets.apis, SwaggerUIBundle.SwaggerUIStandalonePreset],
+      layout: 'BaseLayout',
+      deepLinking: true,
+      displayRequestDuration: true,
+      filter: true,
+      defaultModelsExpandDepth: -1,
+    });
+  };
+  script.onerror = function() {
+    _swaggerAsked = false;
+    document.getElementById('swagger-ui').textContent = "This view didn't load. Check your connection and open it again.";
   };
   document.head.appendChild(script);
 }
 
 function switchView(view) {
-  document.querySelectorAll('.view-btn').forEach(function(b){ b.classList.remove('active'); });
+  document.querySelectorAll('.docs-toolbar .view-btn').forEach(function(b){ b.classList.remove('active'); });
   document.querySelectorAll('.view-panel').forEach(function(p){ p.classList.remove('active'); });
   document.getElementById('btn' + view.charAt(0).toUpperCase() + view.slice(1)).classList.add('active');
   document.getElementById('panel-' + view).classList.add('active');
   if (view === 'swagger') initSwagger();
-  if (view === 'redoc') initRedoc();
 }
 
-// Auto-initialize Swagger on load (default view)
-initSwagger();
+(function() {
+  var panel = document.getElementById('examples-panel');
+
+  panel.querySelectorAll('[data-pick-lang]').forEach(function(button) {
+    button.onclick = function() {
+      panel.dataset.show = button.dataset.pickLang;
+      panel.querySelectorAll('[data-pick-lang]').forEach(function(b) {
+        b.classList.toggle('active', b === button);
+        b.setAttribute('aria-pressed', String(b === button));
+      });
+    };
+  });
+
+  panel.querySelectorAll('[data-copy]').forEach(function(button) {
+    button.onclick = function() {
+      var code = button.closest('.box').querySelector('pre[data-lang="' + panel.dataset.show + '"]').textContent;
+      function say(words) { button.textContent = words; setTimeout(function() { button.textContent = 'Copy'; }, 1500); }
+      if (!navigator.clipboard) return say("Can't copy here");
+      navigator.clipboard.writeText(code).then(function() { say('Copied'); }, function() { say("Can't copy here"); });
+    };
+  });
+
+  panel.querySelectorAll('[data-run]').forEach(function(button) {
+    button.onclick = async function() {
+      var example = button.closest('.example');
+      var label = example.querySelector('[data-reply-label]'), out = example.querySelector('[data-reply] code');
+      var options = { method: example.dataset.method };
+      if (example.dataset.body) { options.headers = { 'Content-Type': 'application/json' }; options.body = example.dataset.body; }
+      button.disabled = true; button.textContent = 'Running';
+      try {
+        var response = await fetch(example.dataset.path, options);
+        if (response.status === 429) throw new Error('Too many calls in a minute. Wait a little and run it again.');
+        if (!response.ok) throw new Error('The server answered with error ' + response.status + '. Try again in a minute.');
+        out.textContent = JSON.stringify(await response.json(), null, 2);
+        label.textContent = 'Live reply, in full';
+      } catch (error) {
+        label.textContent = error instanceof TypeError ? "The server didn't answer. Check your connection and run it again." : error.message;
+      }
+      button.disabled = false; button.textContent = 'Run it again';
+    };
+  });
+
+  // Links into the full list of calls, such as /api-docs#/Pick/get_pick_pick_get
+  if (location.hash.indexOf('#/') === 0) switchView('swagger');
+})();
 </script>
 </body>
 </html>

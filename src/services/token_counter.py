@@ -5,8 +5,8 @@ from typing import Optional
 
 logger = logging.getLogger(__name__)
 
-# cl100k_base is GPT-4's encoding and a close approximation for all major
-# frontier models (Anthropic, Gemini, Mistral). Typical error is <10%.
+# cl100k_base is GPT-4's encoding and an approximation for every other model. Claude 4.7 and later make
+# about 30% more tokens of the same text: see tokens_x() in cost_calculator.py.
 _ENCODING_NAME = "cl100k_base"
 
 
