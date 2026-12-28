@@ -35,6 +35,7 @@ from mcp.tools.list_budget_alerts import ListBudgetAlertsTool
 from mcp.tools.delete_budget_alert import DeleteBudgetAlertTool
 from mcp.tools.dispatch import DispatchTool
 from mcp.tools.support_chat import SupportChatTool
+from mcp.tools.tool_labels import label_fields
 from src.services.currency import SUPPORTED_CURRENCIES
 from src.models.dispatch import DispatchPolicy
 from src.models.pricing import SMALL_MAX_BILLION
@@ -1566,6 +1567,7 @@ class ToolManager:
         return [
             {
                 "name": tool["name"],
+                **label_fields(tool["name"]),
                 "description": tool["description"],
                 "inputSchema": tool["input_schema"],
             }

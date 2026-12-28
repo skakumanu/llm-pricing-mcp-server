@@ -102,7 +102,7 @@ def test_tool_manager_input_schemas_unchanged_shape():
     tools = tm.list_tools()
     assert len(tools) == 32  # v1.84.0: + support_chat
     for tool in tools:
-        assert set(tool.keys()) == {"name", "description", "inputSchema"}
+        assert set(tool.keys()) == {"name", "title", "annotations", "description", "inputSchema"}
 
 
 # ---------------------------------------------------------------------------
