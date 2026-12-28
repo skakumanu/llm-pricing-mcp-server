@@ -15,7 +15,7 @@ from agent.react_loop import _sanitize_tool_args  # noqa: E402
 from agent.tools import build_agent_tools  # noqa: E402
 from mcp.tools.tool_manager import ToolManager  # noqa: E402
 from src.models.pricing import PricingMetrics  # noqa: E402
-from src.services.cost_calculator import PERIODS, cost_over_time, usd  # noqa: E402
+from src.services.cost_calculator import RequestSize, PERIODS, cost_over_time, usd  # noqa: E402
 from tests.support_helpers import FakeBackend, run, say, tool  # noqa: E402
 
 EMAILS = "I need to sort 10,000 support emails a day into folders. Which model should I use, and roughly what would it cost a month?"
@@ -67,7 +67,7 @@ def ask(manager):
 @pytest.mark.parametrize("per, day, month, year", [
     ("hour", 24, 720, 8760), ("day", 1, 30, 365), ("week", 1 / 7, 30 / 7, 365 / 7), ("month", 1 / 30, 1, 12), ("year", 1 / 365, 1 / 12, 1)])
 def test_every_period(per, day, month, year):
-    row = cost_over_time([("m", "p", 0.5)], 10, per, 1, 1)["over_time"]["costs"][0]
+    row = cost_over_time([("m", "p", 0.5)], 10, per, RequestSize(1, 1))["over_time"]["costs"][0]
     assert (row["per_day"], row["per_month"], row["per_year"]) == pytest.approx((5 * day, 5 * month, 5 * year), abs=1e-6)
     assert per in PERIODS
 
@@ -159,7 +159,7 @@ def test_a_question_back_is_left_alone():
     ("claude-haiku-5-5: $3 a month", True), ("claude-haiku-5-5: about $3.00 a month, $36.50 a year", True),
     ("claude-haiku-5-5: $0.10 a day", False), ("claude-haiku-5-5: $30 a month", False), ("It is $3 a month", False)])
 def test_the_figure_asked_about_must_be_there(reply, stands):
-    calls = [{"tool": "estimate_cost", "result": cost_over_time([("claude-haiku-5-5", "Anthropic", 0.00001)], 10_000, "day", 100, 0)}]
+    calls = [{"tool": "estimate_cost", "result": cost_over_time([("claude-haiku-5-5", "Anthropic", 0.00001)], 10_000, "day", RequestSize(100, 0))}]
     assert (with_server_sum(EMAILS, reply, calls) == reply) is stands
     yearly = with_server_sum("10,000 emails a day, what is that a year?", "claude-haiku-5-5: $3 a month", calls)
     assert "$36.50 a year" in yearly

@@ -3,7 +3,7 @@ from pydantic import BaseModel, Field, ConfigDict, computed_field, model_validat
 from typing import Any, Dict, Literal, Optional, List
 from datetime import date, datetime, UTC
 
-from src.services.cost_calculator import MAX_COMPARE_MODELS
+from src.services.cost_calculator import CACHED_TOO_LARGE, MAX_COMPARE_MODELS
 
 # A hand-maintained price older than this is flagged stale. Providers change
 # per-token rates often enough that a quarter-old number should not be trusted
@@ -13,6 +13,11 @@ PRICE_STALE_AFTER_DAYS = 90
 ACCESS_STALE_AFTER_DAYS = 90
 # The largest model called small here (src/services/model_sizes.py says why).
 SMALL_MAX_BILLION = 15
+
+
+def usd_per_1m(cost_per_token: float) -> float:
+    """A price for one token as USD per million tokens. Rounded, or 1e-07 times a million is 0.09999999999999999."""
+    return round(cost_per_token * 1_000_000, 6)
 
 
 class TokenVolumePrice(BaseModel):
@@ -224,6 +229,24 @@ class TaskCosts(BaseModel):
     levels: List[TaskCostLevel] = Field(..., description="Results from the lowest effort to the highest")
 
 
+class PriceRules(BaseModel):
+    """The maker's own rules that change what a request costs (v1.124.0). The _x values multiply the normal price."""
+
+    long_prompt_from: Optional[int] = Field(
+        None, description="A prompt of this many tokens or more pays the long prompt prices; null when there are none"
+    )
+    long_input_x: float = Field(1, description="Long prompt: input price, reused input included, times this")
+    long_output_x: float = Field(1, description="Long prompt: output price for the whole request, times this")
+    batch_x: Optional[float] = Field(
+        None, description="Batch job, answers come later: every price times this; null when we have read no batch price"
+    )
+    batch_cached_x: Optional[float] = Field(
+        None, description="Batch job: reused input price times this, when it differs from batch_x"
+    )
+    url: str = Field(..., description="The maker's page the rules were read on")
+    read_on: str = Field(..., description="ISO date (YYYY-MM-DD) on which they were read")
+
+
 class PricingMetrics(BaseModel):
     """Metrics for a specific LLM model."""
 
@@ -364,6 +387,11 @@ class PricingMetrics(BaseModel):
         None, exclude_if=_omit_none,
         description="Published cost of one attempt at a task by effort level; omitted when none is published",
     )
+    # v1.124.0 — set only while the served price is the one the rules were read next to.
+    price_rules: Optional[PriceRules] = Field(
+        None, exclude_if=_omit_none,
+        description="Long prompt and batch prices from the maker's own page; omitted when we have not read them",
+    )
     # v1.76.0 — present only when a non-default locale is active for the request.
     local_prices: Optional[LocalPrices] = Field(
         None,
@@ -380,6 +408,18 @@ class PricingMetrics(BaseModel):
     def measured_throughput(self) -> Optional[float]:
         """throughput when it was measured, else None. The only throughput a ranking may use."""
         return self.throughput if self.speed_source_kind == "measured" else None
+
+    @computed_field
+    @property
+    def input_per_1m_usd(self) -> float:
+        """USD per million input tokens: cost_per_input_token times 1,000,000."""
+        return usd_per_1m(self.cost_per_input_token)
+
+    @computed_field
+    @property
+    def output_per_1m_usd(self) -> float:
+        """USD per million output tokens: cost_per_output_token times 1,000,000."""
+        return usd_per_1m(self.cost_per_output_token)
 
     @computed_field
     @property
@@ -509,8 +549,30 @@ class ServerInfo(BaseModel):
     )
 
 
-class CostEstimateRequest(BaseModel):
+class RequestExtras(BaseModel):
+    """What else is on the bill of a request, beside its input and its answer (v1.124.0). All optional."""
+
+    thinking_tokens: int = Field(
+        0, ge=0, description="Tokens the model thinks before it answers, billed as output. Leave out if output_tokens has them"
+    )
+    cached_input_tokens: int = Field(
+        0, ge=0, description="The part of input_tokens that was sent before and is billed at the price for reused input"
+    )
+    batch: bool = Field(False, description="Send it as a batch job: the answers come later, often at half the price")
+
+    @model_validator(mode="after")
+    def _reused_input_is_input(self):
+        if self.cached_input_tokens > self.input_tokens:
+            raise ValueError(CACHED_TOO_LARGE)
+        return self
+
+
+class CostEstimateRequest(RequestExtras):
     """Request model for cost estimation endpoint."""
+
+    model_config = ConfigDict(json_schema_extra={"examples": [
+        {"model_name": "claude-haiku-5-5", "input_tokens": 2_000_000, "output_tokens": 500_000}
+    ]})
 
     model_name: str = Field(..., description="Name of the LLM model")
     input_tokens: int = Field(..., ge=0, description="Number of input tokens")
@@ -539,6 +601,8 @@ class CostEstimateResponse(BaseModel):
     input_cost: float = Field(..., description="Cost for input tokens in USD")
     output_cost: float = Field(..., description="Cost for output tokens in USD")
     total_cost: float = Field(..., description="Total cost in USD")
+    thinking_cost: float = Field(0, description="The part of output_cost that is thinking, in USD")
+    assumes: List[str] = Field(default_factory=list, description="What the figure counts and leaves out, in plain words")
     currency: str = Field(default="USD", description="Currency for cost")
     timestamp: datetime = Field(default_factory=lambda: datetime.now(UTC), description="Calculation timestamp")
     local_cost: Optional[LocalCost] = Field(
@@ -553,8 +617,12 @@ class CostEstimateResponse(BaseModel):
     )
 
 
-class BatchCostEstimateRequest(BaseModel):
+class BatchCostEstimateRequest(RequestExtras):
     """Request model for batch cost estimation (compare multiple models)."""
+
+    model_config = ConfigDict(json_schema_extra={"examples": [
+        {"model_names": ["claude-haiku-5-5", "gemini-helium"], "input_tokens": 2_000_000, "output_tokens": 500_000}
+    ]})
 
     model_names: List[str] = Field(
         ..., min_length=1, max_length=MAX_COMPARE_MODELS,
@@ -573,6 +641,8 @@ class ModelCostComparison(BaseModel):
     output_cost: float = Field(..., description="Cost for output tokens in USD")
     total_cost: float = Field(..., description="Total cost in USD")
     cost_per_1m_tokens: float = Field(..., description="Estimated cost per 1M tokens (average of input/output)")
+    thinking_cost: float = Field(0, description="The part of output_cost that is thinking, in USD")
+    assumes: List[str] = Field(default_factory=list, description="What is different for this model, in plain words")
     is_available: bool = Field(default=True, description="Whether the model pricing was found")
     error_message: Optional[str] = Field(None, description="Error message if model not found")
     local_cost: Optional[LocalCost] = Field(
@@ -590,6 +660,7 @@ class BatchCostEstimateResponse(BaseModel):
     input_tokens: int = Field(..., description="Number of input tokens used for comparison")
     output_tokens: int = Field(..., description="Number of output tokens used for comparison")
     models: List[ModelCostComparison] = Field(..., description="Cost comparison for each model")
+    assumes: List[str] = Field(default_factory=list, description="What every figure counts and leaves out")
     cheapest_model: Optional[str] = Field(None, description="Name of the cheapest model")
     most_expensive_model: Optional[str] = Field(None, description="Name of the most expensive model")
     cost_range: Optional[dict] = Field(None, description="Min and max costs across all models")
@@ -628,7 +699,13 @@ class PerformanceMetrics(BaseModel):
     performance_score: Optional[float] = Field(
         None, description="Throughput per dollar; null until the model's speed has been measured"
     )
-    value_score: Optional[float] = Field(None, description="Value score (context_window/cost ratio)")
+    value_score: Optional[float] = Field(
+        None,
+        description=(
+            "Context size divided by price. It ignores quality: use GET /pick to choose a model, "
+            "or quality_value_score in GET /pricing"
+        ),
+    )
     quality_score: Optional[float] = Field(
         None, description="Quality 0-100, half the Epoch Capabilities Index; null when no source covers the model"
     )
@@ -648,6 +725,18 @@ class PerformanceMetrics(BaseModel):
         description="Published cost of one attempt at a task by effort level; omitted when none is published",
     )
 
+    @computed_field
+    @property
+    def input_per_1m_usd(self) -> float:
+        """USD per million input tokens: cost_per_input_token times 1,000,000."""
+        return usd_per_1m(self.cost_per_input_token)
+
+    @computed_field
+    @property
+    def output_per_1m_usd(self) -> float:
+        """USD per million output tokens: cost_per_output_token times 1,000,000."""
+        return usd_per_1m(self.cost_per_output_token)
+
 
 class PerformanceResponse(BaseModel):
     """Response model for performance comparison endpoint."""
@@ -657,7 +746,7 @@ class PerformanceResponse(BaseModel):
     best_throughput: Optional[str] = Field(None, description="Model with best measured throughput; null when none is measured")
     lowest_latency: Optional[str] = Field(None, description="Model with lowest measured latency; null when none is measured")
     largest_context: Optional[str] = Field(None, description="Model with largest context window")
-    best_value: Optional[str] = Field(None, description="Model with best value score")
+    best_value: Optional[str] = Field(None, description="Model with the most context for its price; ignores quality")
     best_quality_value: Optional[str] = Field(None, description="Model with best quality/cost ratio")
     provider_status: List[ProviderStatusInfo] = Field(default_factory=list, description="Status of each provider")
     timestamp: datetime = Field(default_factory=lambda: datetime.now(UTC), description="Response timestamp")
@@ -833,6 +922,10 @@ class SubscriptionTrendsResponse(BaseModel):
 class PricingAlertRequest(BaseModel):
     """Request body for POST /pricing/alerts."""
 
+    model_config = ConfigDict(json_schema_extra={"examples": [
+        {"url": "https://example.com/price-alert", "threshold_pct": 5, "model_name": "claude-haiku-5-5"}
+    ]})
+
     url: str = Field(
         ...,
         description=(
@@ -966,6 +1059,8 @@ class PickChoice(BaseModel):
 class PickRequest(BaseModel):
     """Request body for POST /pick. Nothing here is stored."""
 
+    model_config = ConfigDict(json_schema_extra={"examples": [{"task": "write a sales email"}]})
+
     task: str = Field("", max_length=10_000, description="What you want to do, in plain words, e.g. 'fix a python bug'")
     max_cost: Optional[float] = Field(
         None, ge=0, description="Coding: most to pay for one attempt, in USD. Other work: highest average USD per 1M tokens")
@@ -992,6 +1087,8 @@ class PickResponse(BaseModel):
 
 class RouterRequest(BaseModel):
     """Request body for POST /router/recommend."""
+
+    model_config = ConfigDict(json_schema_extra={"examples": [{"description": "fix a python bug"}]})
 
     description: Optional[str] = Field(
         None, max_length=10_000,
@@ -1264,6 +1361,10 @@ class TelemetryResponse(BaseModel):
 
 class UsageEventRequest(BaseModel):
     """Request model for reporting a single actual LLM usage event."""
+
+    model_config = ConfigDict(json_schema_extra={"examples": [
+        {"model_name": "claude-haiku-5-5", "input_tokens": 1200, "output_tokens": 300}
+    ]})
 
     model_name: str = Field(..., description="Name of the LLM model that was called")
     input_tokens: int = Field(..., ge=0, description="Number of input tokens actually used")

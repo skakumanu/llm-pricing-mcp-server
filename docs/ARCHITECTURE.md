@@ -1,6 +1,6 @@
 # Architecture — LLM Pricing MCP Server
 
-**Version**: v1.123.1 | **Last updated**: 2026-12-28
+**Version**: v1.124.0 | **Last updated**: 2026-12-28
 
 Canonical internals reference. Release history lives in `static/whats-new/`, not here.
 
@@ -92,6 +92,7 @@ src/
     recommendation_cache.py ~5 min decision cache + hit/miss stats
     speed_measurements.py   measured speeds from data/speed_measurements.json; older than 35 days counts as an estimate again
     price_pages.py          links a price to the provider's own page while it is the price read there (data/price_pages.json)
+    price_rules.py          long prompt and batch prices from the maker's own page (data/price_rules.json); request_cost applies them
     task_costs.py           published cost of one attempt at a task by effort level, from data/task_costs.json; shown, never ranks
     benchmark_service.py    quality scores from data/quality_scores.json (Epoch Capabilities Index / 2), each with its source
     task_profiles.py, portfolio_optimizer.py, token_counter.py, session_recommendation.py, quality_tradeoff_caveat.py
@@ -158,6 +159,7 @@ data/
   quality_scores.json         Epoch Capabilities Index per model, CC BY 4.0 (weekly refresh PR)
   speed_measurements.json     speeds from our own test, empty until it is switched on (speed-test.yml PR)
   price_pages.json            prices read on each provider's own page, entered by hand with the date
+  price_rules.json            long prompt and batch rules read on each maker's own page, entered by hand with the date
   task_costs.json             published test results, entered by hand from the page they cite
   registry_models/<slug>.json registry-sourced models per provider (written only by pickup script)
 scripts/                    weekly audit scripts, validate_price_snapshot.py, sync_nav.py, sync_pick.py, sync_faq.py,
@@ -220,6 +222,7 @@ Checked in this order:
 - `get_data_quality` splits `confirmed_models` into `provider_confirmed` + `registry_sourced`; registry prices are never counted as provider-confirmed.
 
 ### One answer everywhere (v1.120.0)
+- `cost_calculator.request_cost` is the one sum behind `/cost-estimate`, `estimate_cost`, `compare_costs`, `predict_cost` and `optimize_workload` (v1.124.0): thinking as output, reused input, long prompt and batch prices. `assumes` says what it leaves out. The calculator page repeats it in `bill()`; a test compares both. Recorded usage, the router and dispatch still use the normal prices.
 - `pick.answer(models, reading)` is the only place that chooses. Coding uses `data/task_costs.json` by effort level; other work uses price and quality score and says that no test covers it.
 - The website chat answers a plain "which model for ..." question from it with no language model call (`agent/pick_answer.py`). Anything more goes to the language model, which starts with the same answer; if it names another model, the shared answer is added.
 - `tests/test_pick_same_everywhere.py` asks every surface the same questions and compares model, effort level and text.
@@ -393,7 +396,7 @@ Pages: `/` (landing), `/chat` (Pricing | Support toggle; the optional service ke
 - All `.db` files are gitignored and live on the Fly volume (`/app/data`). `billing.db`, `pricing_history.db`, `orchestrator.db` and `conversations.db` are replicated continuously to S3-compatible storage by Litestream (v1.86.0; `litestream.yml`, restore in `docs/DEPLOYMENT.md`); `scripts/check_replication.py` fails the build if a new `*_db_path` database is not on the volume and in `litestream.yml`. The mount hides the image's
   `data/` tree, so the registry snapshot, registry-sourced model files and exchange-rate table are read
   from the Dockerfile's copy under `/app/vendored` (`PRICE_SNAPSHOT_PATH`, `REGISTRY_MODELS_DIR`,
-  `EXCHANGE_RATES_PATH`, `QUALITY_SCORES_PATH`, `SPEED_MEASUREMENTS_PATH`, `TASK_COSTS_PATH`, `PRICE_PAGES_PATH`, `IP_COUNTRIES_PATH`; startup logs the registry-sourced model count, v1.84.1).
+  `EXCHANGE_RATES_PATH`, `QUALITY_SCORES_PATH`, `SPEED_MEASUREMENTS_PATH`, `TASK_COSTS_PATH`, `PRICE_PAGES_PATH`, `PRICE_RULES_PATH`, `IP_COUNTRIES_PATH`; startup logs the registry-sourced model count, v1.84.1).
 - Never stored anywhere: prompts/completions, provider keys in plaintext, IPs, request headers.
 
 ---
