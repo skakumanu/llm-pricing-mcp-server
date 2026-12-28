@@ -5,7 +5,7 @@ import sys
 import time
 from io import StringIO
 from pathlib import Path
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import MagicMock, patch
 
 project_root = Path(__file__).parent.parent
 sys.path.insert(0, str(project_root))
@@ -26,9 +26,13 @@ _SNAP = {
 
 def _patch_export(snapshots=None):
     actual = snapshots if snapshots is not None else [_SNAP]
-    payload = {"snapshots": actual, "total": len(actual)}
+
+    async def pages(*args):
+        if actual:
+            yield actual
+
     mock_svc = MagicMock()
-    mock_svc.get_history = AsyncMock(return_value=payload)
+    mock_svc.export_pages = MagicMock(side_effect=pages)
     return patch("src.main.get_pricing_history_service", return_value=mock_svc)
 
 
@@ -185,9 +189,7 @@ class TestExportValidation:
         with _patch_export() as mock_patch:
             mock_svc = mock_patch.return_value
             client.get("/pricing/history/export?model_name=gpt-4o&provider=openai&days=14&limit=500")
-        mock_svc.get_history.assert_called_once_with(
-            model_name="gpt-4o", provider="openai", days=14, limit=500
-        )
+        mock_svc.export_pages.assert_called_once_with("gpt-4o", "openai", 14, 500)
 
 
 import pytest

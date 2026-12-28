@@ -3,8 +3,8 @@ import time
 import logging
 from typing import Dict, Optional, Any, List
 from datetime import datetime, timedelta
-import httpx
 from bs4 import BeautifulSoup
+from src.services.web_client import web_client
 
 logger = logging.getLogger(__name__)
 
@@ -92,7 +92,7 @@ class DataFetcher:
             return None
 
         try:
-            async with httpx.AsyncClient(timeout=cls._request_timeout) as client:
+            async with web_client(cls._request_timeout) as client:
                 headers = {}
                 if api_key:
                     headers["Authorization"] = f"Bearer {api_key}"
@@ -132,7 +132,7 @@ class DataFetcher:
             Dict of model pricing data or None if fetch failed
         """
         try:
-            async with httpx.AsyncClient(timeout=cls._request_timeout) as client:
+            async with web_client(cls._request_timeout) as client:
                 response = await client.get(url)
                 response.raise_for_status()
 
@@ -241,7 +241,7 @@ class DataFetcher:
         try:
             start_time = time.time()
 
-            async with httpx.AsyncClient(timeout=cls._request_timeout) as client:
+            async with web_client(cls._request_timeout) as client:
                 headers = {}
                 if api_key:
                     headers["Authorization"] = f"Bearer {api_key}"
