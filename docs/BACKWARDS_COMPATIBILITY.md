@@ -54,7 +54,7 @@ A free key from `POST /billing/signup` satisfies `x-api-key`.
 | Model | Fields |
 |---|---|
 | `PricingMetrics` | `model_name`, `provider`, `cost_per_input_token`, `cost_per_output_token`, `currency`, `unit`, `source`, `last_updated` |
-| `PricingMetrics` (computed) | `cost_at_10k_tokens`, `cost_at_100k_tokens`, `cost_at_1m_tokens`, `estimated_time_1m_tokens` |
+| `PricingMetrics` (computed) | `input_per_1m_usd`, `output_per_1m_usd`, `cost_at_10k_tokens`, `cost_at_100k_tokens`, `cost_at_1m_tokens`, `estimated_time_1m_tokens` |
 | `CostEstimateResponse` | `model_name`, `provider`, `input_tokens`, `output_tokens`, `input_cost`, `output_cost`, `total_cost`, `currency`, `timestamp` |
 
 ## Deprecation process

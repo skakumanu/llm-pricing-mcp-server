@@ -15,6 +15,11 @@ ACCESS_STALE_AFTER_DAYS = 90
 SMALL_MAX_BILLION = 15
 
 
+def usd_per_1m(cost_per_token: float) -> float:
+    """A price for one token as USD per million tokens. Rounded, or 1e-07 times a million is 0.09999999999999999."""
+    return round(cost_per_token * 1_000_000, 6)
+
+
 class TokenVolumePrice(BaseModel):
     """Price breakdown for a specific token volume."""
 
@@ -406,6 +411,18 @@ class PricingMetrics(BaseModel):
 
     @computed_field
     @property
+    def input_per_1m_usd(self) -> float:
+        """USD per million input tokens: cost_per_input_token times 1,000,000."""
+        return usd_per_1m(self.cost_per_input_token)
+
+    @computed_field
+    @property
+    def output_per_1m_usd(self) -> float:
+        """USD per million output tokens: cost_per_output_token times 1,000,000."""
+        return usd_per_1m(self.cost_per_output_token)
+
+    @computed_field
+    @property
     def price_age_days(self) -> Optional[int]:
         """Days since the price was last confirmed. None when unknown."""
         if not self.price_as_of:
@@ -553,6 +570,10 @@ class RequestExtras(BaseModel):
 class CostEstimateRequest(RequestExtras):
     """Request model for cost estimation endpoint."""
 
+    model_config = ConfigDict(json_schema_extra={"examples": [
+        {"model_name": "claude-haiku-5-5", "input_tokens": 2_000_000, "output_tokens": 500_000}
+    ]})
+
     model_name: str = Field(..., description="Name of the LLM model")
     input_tokens: int = Field(..., ge=0, description="Number of input tokens")
     output_tokens: int = Field(..., ge=0, description="Number of output tokens")
@@ -598,6 +619,10 @@ class CostEstimateResponse(BaseModel):
 
 class BatchCostEstimateRequest(RequestExtras):
     """Request model for batch cost estimation (compare multiple models)."""
+
+    model_config = ConfigDict(json_schema_extra={"examples": [
+        {"model_names": ["claude-haiku-5-5", "gemini-helium"], "input_tokens": 2_000_000, "output_tokens": 500_000}
+    ]})
 
     model_names: List[str] = Field(
         ..., min_length=1, max_length=MAX_COMPARE_MODELS,
@@ -674,7 +699,13 @@ class PerformanceMetrics(BaseModel):
     performance_score: Optional[float] = Field(
         None, description="Throughput per dollar; null until the model's speed has been measured"
     )
-    value_score: Optional[float] = Field(None, description="Value score (context_window/cost ratio)")
+    value_score: Optional[float] = Field(
+        None,
+        description=(
+            "Context size divided by price. It ignores quality: use GET /pick to choose a model, "
+            "or quality_value_score in GET /pricing"
+        ),
+    )
     quality_score: Optional[float] = Field(
         None, description="Quality 0-100, half the Epoch Capabilities Index; null when no source covers the model"
     )
@@ -694,6 +725,18 @@ class PerformanceMetrics(BaseModel):
         description="Published cost of one attempt at a task by effort level; omitted when none is published",
     )
 
+    @computed_field
+    @property
+    def input_per_1m_usd(self) -> float:
+        """USD per million input tokens: cost_per_input_token times 1,000,000."""
+        return usd_per_1m(self.cost_per_input_token)
+
+    @computed_field
+    @property
+    def output_per_1m_usd(self) -> float:
+        """USD per million output tokens: cost_per_output_token times 1,000,000."""
+        return usd_per_1m(self.cost_per_output_token)
+
 
 class PerformanceResponse(BaseModel):
     """Response model for performance comparison endpoint."""
@@ -703,7 +746,7 @@ class PerformanceResponse(BaseModel):
     best_throughput: Optional[str] = Field(None, description="Model with best measured throughput; null when none is measured")
     lowest_latency: Optional[str] = Field(None, description="Model with lowest measured latency; null when none is measured")
     largest_context: Optional[str] = Field(None, description="Model with largest context window")
-    best_value: Optional[str] = Field(None, description="Model with best value score")
+    best_value: Optional[str] = Field(None, description="Model with the most context for its price; ignores quality")
     best_quality_value: Optional[str] = Field(None, description="Model with best quality/cost ratio")
     provider_status: List[ProviderStatusInfo] = Field(default_factory=list, description="Status of each provider")
     timestamp: datetime = Field(default_factory=lambda: datetime.now(UTC), description="Response timestamp")
@@ -879,6 +922,10 @@ class SubscriptionTrendsResponse(BaseModel):
 class PricingAlertRequest(BaseModel):
     """Request body for POST /pricing/alerts."""
 
+    model_config = ConfigDict(json_schema_extra={"examples": [
+        {"url": "https://example.com/price-alert", "threshold_pct": 5, "model_name": "claude-haiku-5-5"}
+    ]})
+
     url: str = Field(
         ...,
         description=(
@@ -1012,6 +1059,8 @@ class PickChoice(BaseModel):
 class PickRequest(BaseModel):
     """Request body for POST /pick. Nothing here is stored."""
 
+    model_config = ConfigDict(json_schema_extra={"examples": [{"task": "write a sales email"}]})
+
     task: str = Field("", max_length=10_000, description="What you want to do, in plain words, e.g. 'fix a python bug'")
     max_cost: Optional[float] = Field(
         None, ge=0, description="Coding: most to pay for one attempt, in USD. Other work: highest average USD per 1M tokens")
@@ -1038,6 +1087,8 @@ class PickResponse(BaseModel):
 
 class RouterRequest(BaseModel):
     """Request body for POST /router/recommend."""
+
+    model_config = ConfigDict(json_schema_extra={"examples": [{"description": "fix a python bug"}]})
 
     description: Optional[str] = Field(
         None, max_length=10_000,
@@ -1310,6 +1361,10 @@ class TelemetryResponse(BaseModel):
 
 class UsageEventRequest(BaseModel):
     """Request model for reporting a single actual LLM usage event."""
+
+    model_config = ConfigDict(json_schema_extra={"examples": [
+        {"model_name": "claude-haiku-5-5", "input_tokens": 1200, "output_tokens": 300}
+    ]})
 
     model_name: str = Field(..., description="Name of the LLM model that was called")
     input_tokens: int = Field(..., ge=0, description="Number of input tokens actually used")

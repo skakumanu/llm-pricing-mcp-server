@@ -273,8 +273,7 @@ _openapi_tags = [
 _api_description = """\
 ## LLM Pricing MCP Server
 
-Real-time pricing comparison for **12+ LLM providers** (OpenAI, Anthropic, Google, Cohere, \
-Mistral, Meta, xAI, DeepSeek, and more).
+Prices, cost estimates and model picks across every provider we track. Start with the examples on [/api-docs](/api-docs).
 
 ### Key capabilities
 - **Live pricing** — sub-second model cost lookup across all providers
@@ -1367,7 +1366,7 @@ _DARK_SWAGGER_CSS = """
 body{background:#0f1117!important}
 .swagger-ui .topbar{display:none!important}
 .swagger-ui,.swagger-ui .wrapper,.swagger-ui .info{background:#0f1117;color:#e2e8f0}
-.swagger-ui .info .title,.swagger-ui .info h1,.swagger-ui .info h2,.swagger-ui .info h3{color:#e2e8f0}
+.swagger-ui .info .title,.swagger-ui .info h1,.swagger-ui .info h2,.swagger-ui .info h3,.swagger-ui .info li{color:#e2e8f0}
 .swagger-ui .info a{color:#7c6af7}
 .swagger-ui .info .description p,.swagger-ui .renderedMarkdown p{color:#8892a4}
 .swagger-ui .info .description code,.swagger-ui .renderedMarkdown code{background:#22263a;color:#4ecdc4;border-radius:4px;padding:.1em .4em}
@@ -1514,6 +1513,7 @@ async def custom_swagger_ui():
     deepLinking: true,
     displayRequestDuration: true,
     filter: true,
+    defaultModelsExpandDepth: -1,
   }});
 </script>
 </body>
@@ -2152,6 +2152,7 @@ async def get_performance(
         None,
         description=(
             "Sort by metric: 'throughput', 'latency', 'context_window', 'cost', 'value'. "
+            "'value' is context size divided by price and ignores quality. "
             "'throughput' and 'latency' order measured speeds only; models with an estimated speed keep "
             "their catalogue order after them"
         )
@@ -4338,8 +4339,8 @@ async def get_public_pricing(
         {
             "model_name": m.model_name,
             "provider": m.provider,
-            "input_per_1m_usd": round(m.cost_per_input_token * 1_000_000, 6),
-            "output_per_1m_usd": round(m.cost_per_output_token * 1_000_000, 6),
+            "input_per_1m_usd": m.input_per_1m_usd,
+            "output_per_1m_usd": m.output_per_1m_usd,
             "context_window": m.context_window,
             "access": m.access.status if m.access else None,  # null: not recorded
         }
