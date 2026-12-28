@@ -64,6 +64,7 @@ from src.services.pick_words import Reading, read_words  # noqa: E402
 from src.services.recommendation_cache import RecommendationCache, get_cache_stats  # noqa: E402
 from src.services.log_privacy import caller_tag, configure_log_privacy  # noqa: E402
 from src.services.secret_text import redact_for_storage  # noqa: E402
+from src.services.shared_work import SharedWork  # noqa: E402
 from src.services.savings_tracker import init_savings_tracker, get_savings_tracker, next_choice  # noqa: E402
 from src.services.usage_tracker import init_usage_tracker, get_usage_tracker  # noqa: E402
 from src.services.session_recommendation import compute_session_recommendation  # noqa: E402
@@ -2347,6 +2348,16 @@ async def get_use_cases(
     )
 
 
+async def _build_pick_price_list() -> list:
+    aggregator = await get_pricing_aggregator()
+    models, _ = await aggregator.get_all_pricing_async()
+    return await enrich_models(models)
+
+
+# Each build holds its own copy of every model in memory, and `npx auto-pick` asks several questions at once
+_pick_price_list = SharedWork(_build_pick_price_list)
+
+
 async def _pick_response(
     reading: Reading, max_cost: Optional[float], min_score: Optional[float], client: Optional[str] = None,
     newest: Optional[str] = None,
@@ -2355,9 +2366,7 @@ async def _pick_response(
     entry = resolve_client(client) if client else None
     if client and entry is None:
         raise HTTPException(status_code=422, detail=f"Unknown client. Recognised: {', '.join(recognised_client_ids())}.")
-    aggregator = await get_pricing_aggregator()
-    models, _ = await aggregator.get_all_pricing_async()
-    models = await enrich_models(models)
+    models = await _pick_price_list.get()
     if entry is not None:
         models = [m for m in models if is_runnable(entry, m)]
     if newest:

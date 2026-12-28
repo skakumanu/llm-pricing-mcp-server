@@ -6,7 +6,8 @@ import shutil
 import subprocess
 import sys
 import threading
-from http.server import BaseHTTPRequestHandler, HTTPServer
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qsl, urlsplit
 
@@ -44,10 +45,24 @@ MODELS = [
 
 @pytest.fixture
 def server():
-    state = {"models": MODELS}
+    state = {"models": MODELS, "at_once": 0, "most_at_once": 0, "down_for": 0}
 
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
+            state["at_once"] += 1
+            state["most_at_once"] = max(state["most_at_once"], state["at_once"])
+            time.sleep(0.02)
+            try:
+                self.answer()
+            finally:
+                state["at_once"] -= 1
+
+        def answer(self):
+            if state["down_for"]:
+                state["down_for"] -= 1
+                self.send_response(502)
+                self.end_headers()
+                return
             asked = dict(parse_qsl(urlsplit(self.path).query))
             models = [PerformanceMetrics(**m) for m in state["models"]]
             if "newest" in asked:
@@ -61,7 +76,7 @@ def server():
         def log_message(self, *args):
             pass
 
-    httpd = HTTPServer(("127.0.0.1", 0), Handler)
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     state["url"] = f"http://127.0.0.1:{httpd.server_port}/mcp"
     yield state
@@ -185,6 +200,18 @@ def test_no_figures_means_no_files(auto_pick, server, tmp_path):
     server["models"] = [MODELS[3]]
     assert "Nothing was written" in auto_pick("--yes", code=1)
     assert _files(tmp_path) == []
+
+
+def test_it_asks_one_question_at_a_time(auto_pick, server):
+    auto_pick("--show")
+    assert server["most_at_once"] == 1
+
+
+def test_a_server_that_is_starting_again_gets_a_second_try(auto_pick, server, tmp_path):
+    server["down_for"] = 1
+    assert "Nothing was written" in auto_pick("--show")
+    server["down_for"] = 2
+    assert "answered HTTP 502" in auto_pick("--yes", code=1) and _files(tmp_path) == []
 
 
 def test_wrong_words_get_the_help_text(auto_pick):
