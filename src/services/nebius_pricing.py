@@ -33,18 +33,6 @@ class NebiusPricingService(BasePricingProvider):
     PRICE_AS_OF = "2026-10-25"
 
     STATIC_PRICING = {
-        "meta-llama/Llama-3.3-70B-Instruct": {
-            "input": 0.00013,
-            "output": 0.0004,
-            "price_as_of": "2026-10-25",
-            "price_source_kind": "registry",
-            "registry_key": "nebius/meta-llama/Llama-3.3-70B-Instruct",
-            "context_window": 131072,
-            "use_cases": ["Chat", "Reasoning", "Code generation", "Summarization", "Analysis"],
-            "strengths": ["Open weights", "Strong general capability", "Long context", "Low cost per token"],
-            "best_for": "General-purpose open-weight inference at a fraction of frontier-model cost",
-            "supports_function_calling": True,
-        },
         "meta-llama/Meta-Llama-3.1-8B-Instruct": {
             "input": 0.00002,
             "output": 0.00006,
@@ -81,18 +69,6 @@ class NebiusPricingService(BasePricingProvider):
             "best_for": "Reasoning-heavy workloads where visible thinking is worth the extra output tokens",
             "supports_function_calling": True,
             "is_reasoning_model": True,
-        },
-        "Qwen/Qwen2.5-72B-Instruct": {
-            "input": 0.00013,
-            "output": 0.0004,
-            "price_as_of": "2026-10-25",
-            "price_source_kind": "registry",
-            "registry_key": "nebius/Qwen/Qwen2.5-72B-Instruct",
-            "context_window": 128000,
-            "use_cases": ["Multilingual chat", "Code", "Structured output", "Analysis"],
-            "strengths": ["Strong multilingual", "Good instruction following", "Open weights"],
-            "best_for": "Multilingual and structured-output workloads on an open-weight model",
-            "supports_function_calling": True,
         },
         "openai/gpt-oss-120b": {
             "input": 0.00015,
