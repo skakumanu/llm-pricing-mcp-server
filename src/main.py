@@ -64,6 +64,7 @@ from src.services.pick_words import Reading, read_words  # noqa: E402
 from src.services.recommendation_cache import RecommendationCache, get_cache_stats  # noqa: E402
 from src.services.log_privacy import caller_tag, configure_log_privacy  # noqa: E402
 from src.services.secret_text import redact_for_storage  # noqa: E402
+from src.services.shared_work import SharedWork  # noqa: E402
 from src.services.savings_tracker import init_savings_tracker, get_savings_tracker, next_choice  # noqa: E402
 from src.services.usage_tracker import init_usage_tracker, get_usage_tracker  # noqa: E402
 from src.services.session_recommendation import compute_session_recommendation  # noqa: E402
@@ -2347,6 +2348,16 @@ async def get_use_cases(
     )
 
 
+async def _build_pick_price_list() -> list:
+    aggregator = await get_pricing_aggregator()
+    models, _ = await aggregator.get_all_pricing_async()
+    return await enrich_models(models)
+
+
+# Each build holds its own copy of every model in memory, and `npx auto-pick` asks several questions at once
+_pick_price_list = SharedWork(_build_pick_price_list)
+
+
 async def _pick_response(
     reading: Reading, max_cost: Optional[float], min_score: Optional[float], client: Optional[str] = None,
     newest: Optional[str] = None,
@@ -2355,9 +2366,7 @@ async def _pick_response(
     entry = resolve_client(client) if client else None
     if client and entry is None:
         raise HTTPException(status_code=422, detail=f"Unknown client. Recognised: {', '.join(recognised_client_ids())}.")
-    aggregator = await get_pricing_aggregator()
-    models, _ = await aggregator.get_all_pricing_async()
-    models = await enrich_models(models)
+    models = await _pick_price_list.get()
     if entry is not None:
         models = [m for m in models if is_runnable(entry, m)]
     if newest:
@@ -3976,11 +3985,7 @@ async def pricing_history_export(
     column for convenience.  Set `format=json` for a machine-readable export
     with metadata (`exported_at`, `filters`, `count`).
     """
-    svc = get_pricing_history_service()
-    result = await svc.get_history(
-        model_name=model_name, provider=provider, days=days, limit=limit
-    )
-    snapshots = result["snapshots"]
+    pages = get_pricing_history_service().export_pages(model_name, provider, days, limit)
 
     parts = []
     if model_name:
@@ -3988,9 +3993,10 @@ async def pricing_history_export(
     if provider:
         parts.append(provider)
     parts.append(f"{days}d")
-    base_name = "pricing_history_" + "_".join(parts)
+    file_name = "pricing_history_" + "_".join(parts) + f".{format}"
 
-    if format == "csv":
+    # Sent a page at a time, so the download starts at once
+    async def csv_text():
         buf = StringIO()
         writer = csv.writer(buf)
         writer.writerow([
@@ -4003,34 +4009,39 @@ async def pricing_history_export(
             "cost_per_input_per_1m_usd",
             "cost_per_output_per_1m_usd",
         ])
-        for s in snapshots:
-            writer.writerow([
-                s["captured_at"],
-                datetime.fromtimestamp(s["captured_at"], tz=UTC).isoformat(),
-                s["model_name"],
-                s["provider"],
-                s["cost_per_input_token"],
-                s["cost_per_output_token"],
-                round(s["cost_per_input_token"] * 1_000_000, 6),
-                round(s["cost_per_output_token"] * 1_000_000, 6),
-            ])
-        return Response(
-            content=buf.getvalue(),
-            media_type="text/csv",
-            headers={"Content-Disposition": f'attachment; filename="{base_name}.csv"'},
-        )
+        async for page in pages:
+            for s in page:
+                writer.writerow([
+                    s["captured_at"],
+                    datetime.fromtimestamp(s["captured_at"], tz=UTC).isoformat(),
+                    s["model_name"],
+                    s["provider"],
+                    s["cost_per_input_token"],
+                    s["cost_per_output_token"],
+                    round(s["cost_per_input_token"] * 1_000_000, 6),
+                    round(s["cost_per_output_token"] * 1_000_000, 6),
+                ])
+            yield buf.getvalue()
+            buf.seek(0)
+            buf.truncate()
+        yield buf.getvalue()  # the heading, when there are no rows
 
-    # JSON export
-    export_payload = {
-        "exported_at": datetime.now(UTC).isoformat(),
-        "filters": {"model_name": model_name, "provider": provider, "days": days},
-        "count": len(snapshots),
-        "snapshots": snapshots,
-    }
-    return Response(
-        content=json.dumps(export_payload, indent=2),
-        media_type="application/json",
-        headers={"Content-Disposition": f'attachment; filename="{base_name}.json"'},
+    async def json_text():
+        about = {
+            "exported_at": datetime.now(UTC).isoformat(),
+            "filters": {"model_name": model_name, "provider": provider, "days": days},
+        }
+        yield json.dumps(about)[:-1] + ', "snapshots": ['
+        count = 0
+        async for page in pages:
+            yield (",\n" if count else "\n") + ",\n".join(json.dumps(s) for s in page)
+            count += len(page)
+        yield f'\n], "count": {count}}}\n'
+
+    return StreamingResponse(
+        csv_text() if format == "csv" else json_text(),
+        media_type="text/csv" if format == "csv" else "application/json",
+        headers={"Content-Disposition": f'attachment; filename="{file_name}"'},
     )
 
 

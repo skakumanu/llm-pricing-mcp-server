@@ -7,6 +7,10 @@ from dataclasses import dataclass, asdict, field
 
 logger = logging.getLogger(__name__)
 
+# Addresses with a row of their own; later ones are counted together
+MAX_ENDPOINTS = 1000
+OTHER_ENDPOINTS = "(other)"
+
 
 @dataclass
 class EndpointMetric:
@@ -159,6 +163,9 @@ class TelemetryService:
         """
         with self._lock:
             endpoint_key = f"{method} {path}"
+            if endpoint_key not in self.endpoints and len(self.endpoints) >= MAX_ENDPOINTS:
+                path = OTHER_ENDPOINTS
+                endpoint_key = f"{method} {path}"
 
             if endpoint_key not in self.endpoints:
                 self.endpoints[endpoint_key] = EndpointMetric(

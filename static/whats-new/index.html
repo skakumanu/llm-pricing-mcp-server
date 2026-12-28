@@ -153,8 +153,63 @@
   </div>
 
   <!-- v1.90.4 -->
-  <!-- v1.122.0 -->
+  <!-- v1.123.0 -->
   <div class="release latest">
+    <div class="release-dot"></div>
+    <div class="release-header">
+      <span class="version-badge">v1.123.0</span>
+      <span class="release-date">Dec 28, 2026</span>
+      <span class="release-tag tag-feature">Feature</span>
+    </div>
+    <div class="release-body">
+      <div class="release-title">Every tool now says what it is and whether it changes anything</div>
+      <div class="section-label">Added</div>
+      <ul class="change-list">
+        <li>Your AI assistant now gets a plain title for each of the 32 tools, such as "Compare model costs"</li>
+        <li>Each tool is marked as one that only reads, one that adds something, or one that can delete something or spend your money. An assistant can use this to decide when to ask you first</li>
+        <li>All 8 tools on the short address only read. No tool was renamed, and each one works as before</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- v1.122.2 -->
+  <div class="release">
+    <div class="release-dot"></div>
+    <div class="release-header">
+      <span class="version-badge">v1.122.2</span>
+      <span class="release-date">Dec 28, 2026</span>
+      <span class="release-tag tag-fix">Fix</span>
+    </div>
+    <div class="release-body">
+      <div class="release-title">Price lists and history downloads are lighter and faster</div>
+      <div class="section-label">Fixed</div>
+      <ul class="change-list">
+        <li>Price lists asked for at the same moment share one answer</li>
+        <li>A price history download starts at once. In the JSON download, <code>count</code> now comes after the rows</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- v1.122.1 -->
+  <div class="release">
+    <div class="release-dot"></div>
+    <div class="release-header">
+      <span class="version-badge">v1.122.1</span>
+      <span class="release-date">Dec 28, 2026</span>
+      <span class="release-tag tag-fix">Fix</span>
+    </div>
+    <div class="release-body">
+      <div class="release-title">Auto-pick asks one question at a time</div>
+      <div class="section-label">Fixed</div>
+      <ul class="change-list">
+        <li>From npm package 1.8.1, <code>auto-pick</code> asks the server one question at a time, and tries once more when the server is starting again. It could stop with "answered HTTP 502"</li>
+        <li>Questions to <code>/pick</code> that arrive together share one price list, so they need less memory and get their answers sooner</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- v1.122.0 -->
+  <div class="release">
     <div class="release-dot"></div>
     <div class="release-header">
       <span class="version-badge">v1.122.0</span>

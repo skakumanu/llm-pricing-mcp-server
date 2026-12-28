@@ -57,8 +57,10 @@ const FAMILY = /^claude-(haiku|sonnet|opus)-/;
 async function picks(newest, endpoint, timeoutMs) {
   const ask = async (query) => (await fetchAnswer(address(endpoint, { ...query, newest }), timeoutMs)).results[0];
   try {
-    const [coding, hard, quick] = await Promise.all([
-      ask({ kind: 'coding' }), ask({ kind: 'coding', level: 'demanding' }), ask({ kind: 'general' })]);
+    // One at a time: the server builds its whole price list for each question
+    const coding = await ask({ kind: 'coding' });
+    const hard = await ask({ kind: 'coding', level: 'demanding' });
+    const quick = await ask({ kind: 'general' });
     return { test: coding, source: quick.source, 'coding-work': coding.pick, 'hard-work': hard.pick, 'quick-work': quick.pick };
   } catch (err) {
     if (err.noFigures) return null;
@@ -254,8 +256,9 @@ async function run(argv, { endpoint, timeoutMs, stdin, stdout, stderr, env = pro
 
     const ids = opts.tools.length ? opts.tools : Object.keys(TOOLS).filter((id) => TOOLS[id].found(home, env));
     if (!ids.length) throw new UsageError('No Claude Code, VS Code or Cursor found here. Name the one you use, for example: auto-pick claude');
-    const [all, rivals] = await Promise.all([picks(CLAUDE, endpoint, timeoutMs), picks(null, endpoint, timeoutMs)]);
+    const all = await picks(CLAUDE, endpoint, timeoutMs);
     if (!all) throw new Error('The server has no prices and test costs for Claude models right now. Nothing was written.');
+    const rivals = await picks(null, endpoint, timeoutMs);
 
     const files = ids.flatMap((id) => TOOLS[id].files(home, env)).map(({ file, text }) => ({ file, text: sign(file, text(all)) }));
     const planned = files.map((f) => [plan(f.file, f.text), f.file]);
