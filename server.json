@@ -19,7 +19,7 @@
       "registryType": "npm",
       "registryBaseUrl": "https://registry.npmjs.org",
       "identifier": "llm-pricing-mcp",
-      "version": "1.8.0",
+      "version": "1.8.1",
       "runtimeHint": "npx",
       "transport": {
         "type": "stdio"
