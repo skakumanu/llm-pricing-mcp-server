@@ -41,6 +41,7 @@ from src.services.speed_measurements import attach_speeds
 from src.services.model_notes import attach_model_notes
 from src.services.task_costs import attach_task_costs
 from src.services.price_oracle import get_price_oracle
+from src.services.shared_work import SharedWork
 
 logger = logging.getLogger(__name__)
 
@@ -151,6 +152,8 @@ class PricingAggregatorService:
         """Initialize the aggregator service — one instance per PROVIDER_SERVICES entry."""
         for attr, cls in PROVIDER_SERVICES:
             setattr(self, attr, cls())
+        # Callers that arrive together share one list
+        self._whole_list = SharedWork(self._build_whole_list)
 
     def _services(self) -> List[BasePricingProvider]:
         return [getattr(self, attr) for attr, _ in PROVIDER_SERVICES]
@@ -174,8 +177,13 @@ class PricingAggregatorService:
                 than a costing.
 
         Returns:
-            Tuple of (all_pricing_data, provider_statuses)
+            Tuple of (all_pricing_data, provider_statuses). The lists are the caller's own; the models
+            in them are shared with other callers, so copy one before changing it.
         """
+        models, provider_statuses = await self._whole_list.get()
+        return [m for m in models if include_unconfirmed or m.price_confirmed], list(provider_statuses)
+
+    async def _build_whole_list(self) -> tuple[List[PricingMetrics], List[ProviderStatusInfo]]:
         # Fetch data from all providers concurrently
         # Using return_exceptions=True to handle individual provider failures gracefully
         tasks = [svc.get_pricing_with_status() for svc in self._services()]
@@ -213,7 +221,7 @@ class PricingAggregatorService:
             if pricing_data:
                 all_pricing.extend(pricing_data)
 
-        return await self._finish(all_pricing, include_unconfirmed), provider_statuses
+        return await self._finish(all_pricing, include_unconfirmed=True), provider_statuses
 
     async def _finish(self, models: List[PricingMetrics], include_unconfirmed: bool) -> List[PricingMetrics]:
         """Price, check and label fetched models: the same steps for the full list and one provider's."""
