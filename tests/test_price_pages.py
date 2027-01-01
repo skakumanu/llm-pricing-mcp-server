@@ -45,7 +45,11 @@ class TestDataFile:
         assert "litellm" not in page["url"].lower()
         date.fromisoformat(page["read_on"])
         assert page["prices"] and all(len(p) == 2 and min(p) > 0 for p in page["prices"].values())
-        assert set(page.get("until", {})) <= set(page["prices"])
+        for key in ("until", "next", "pages"):
+            assert set(page.get(key, {})) <= set(page["prices"]), key
+        for other in page.get("pages", {}).values():
+            assert other["url"].startswith("https://") and other["url"] != page["url"]
+            date.fromisoformat(other["read_on"])
 
 
 class TestAttach:
@@ -76,9 +80,19 @@ class TestAttach:
         assert _attached(m, today=date(2026, 12, 31)).price_page_url
         assert _attached(m, today=date(2027, 1, 1)).price_page_url is None
 
-    @pytest.mark.parametrize("name", ["gemini-3.8-flash", "gemini-3.6-flash"])
+    def test_a_model_on_another_page_of_its_maker_links_there(self):
+        """Google's main price page no longer lists 3.7 Flash; its cloud price page does (v1.124.1)."""
+        links = {n: _attached(_model(n, "Google", (1.5, 7.5)), today=date(2027, 1, 1))
+                 for n in ("gemini-3.8-flash", "gemini-3.7-flash")}
+        page = DOC["providers"]["Google"]
+        assert links["gemini-3.8-flash"].price_page_url == page["url"]
+        other = page["pages"]["gemini-3.7-flash"]
+        assert (links["gemini-3.7-flash"].price_page_url, links["gemini-3.7-flash"].price_page_read_on) == (
+            other["url"], other["read_on"])
+
+    @pytest.mark.parametrize("name", ["gemini-3.8-flash", "gemini-3.7-flash", "gemini-3.6-flash"])
     def test_an_announced_price_is_served_from_its_day(self, name):
-        """Google doubles both on 2027-01-01. A withheld model comes back, and the link stays right (v1.124.0)."""
+        """Google doubles all three on 2027-01-01. A withheld model comes back, and the link stays right (v1.124.0)."""
         m = _model(name, "Google", (0.75, 3.75))
         pp.serve_announced_prices([m], today=date(2026, 12, 31))
         assert m.cost_per_input_token == pytest.approx(0.75e-6)
