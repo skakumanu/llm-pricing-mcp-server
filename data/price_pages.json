@@ -173,6 +173,15 @@
     "qwen/qwen3.8-27b": [0.8, 4]
    }
   },
+  "DeepInfra": {
+   "url": "https://deepinfra.com/google/gemini-3.7-flash",
+   "read_on": "2027-01-01",
+   "note": "The open list still has half this price, from before Google doubled its own. 'next' serves the price on the page until the list follows. The page names no start date and no price for reused input.",
+   "next": {"google/gemini-3.7-flash": {"from": "2027-01-01", "price": [1.5, 7.5]}},
+   "prices": {
+    "google/gemini-3.7-flash": [1.5, 7.5]
+   }
+  },
   "Cloudflare AI": {
    "url": "https://developers.cloudflare.com/workers-ai/platform/pricing/",
    "read_on": "2026-12-26",
