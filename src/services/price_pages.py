@@ -60,8 +60,10 @@ def _parse(doc: Dict[str, Any]) -> _Pages:
         until = {name: date.fromisoformat(day) for name, day in page.get("until", {}).items()}
         later = {name: NextPrice(date.fromisoformat(n["from"]), n["price"], n.get("cached"))
                  for name, n in page.get("next", {}).items()}
+        other = page.get("pages", {})  # models priced on another page of the same provider
         for name, price in page["prices"].items():
-            pages[(provider, name)] = SeenPrice(price, page["url"], page["read_on"], until.get(name), later.get(name))
+            source = other.get(name, page)
+            pages[(provider, name)] = SeenPrice(price, source["url"], source["read_on"], until.get(name), later.get(name))
     return pages
 
 

@@ -59,10 +59,12 @@
   "Google": {
    "url": "https://aistudio.google.com/docs/pricing",
    "read_on": "2026-12-26",
-   "note": "Gemini 3.6 Flash and 3.8 Flash double in price on 2027-01-01, so their entries end with 2026 and 'next' holds the new prices, which are served from that day.",
-   "until": {"gemini-3.8-flash": "2026-12-31", "gemini-3.6-flash": "2026-12-31"},
+   "note": "Gemini 3.6, 3.7 and 3.8 Flash double in price on 2027-01-01, so their entries end with 2026 and 'next' holds the new prices, which are served from that day. This page no longer lists 3.7 Flash, so 'pages' names the Google page that does. Google answers requests for 3.7 Flash with 3.8 Flash, at the same price.",
+   "pages": {"gemini-3.7-flash": {"url": "https://cloud.google.com/model-garden/pricing", "read_on": "2027-01-01"}},
+   "until": {"gemini-3.8-flash": "2026-12-31", "gemini-3.7-flash": "2026-12-31", "gemini-3.6-flash": "2026-12-31"},
    "next": {
     "gemini-3.8-flash": {"from": "2027-01-01", "price": [1.5, 7.5], "cached": 0.15},
+    "gemini-3.7-flash": {"from": "2027-01-01", "price": [1.5, 7.5], "cached": 0.15},
     "gemini-3.6-flash": {"from": "2027-01-01", "price": [1.5, 7.5], "cached": 0.15}
    },
    "prices": {
@@ -71,6 +73,7 @@
     "gemini-helium": [1.5, 7.5],
     "gemini-4-hydrogen": [1.5, 7.5],
     "gemini-3.8-flash": [0.75, 3.75],
+    "gemini-3.7-flash": [0.75, 3.75],
     "gemini-3.6-flash": [0.75, 3.75],
     "gemini-3.1-pro-preview": [2, 12],
     "gemini-3-flash-preview": [0.5, 3],
