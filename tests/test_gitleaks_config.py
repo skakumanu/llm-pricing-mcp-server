@@ -56,3 +56,15 @@ def test_allowlist_does_not_blanket_source_or_config_files():
     paths = _config()["allowlist"]["paths"]
     for sample in ("src/main.py", "src/config/settings.py", ".env", "fly.toml"):
         assert not any(re.search(p, sample) for p in paths), f"allowlist path exempts {sample}"
+
+
+def test_ignore_file_only_names_single_lines_of_old_commits():
+    """.gitleaksignore exempts nine known lines and nothing a new commit could match.
+
+    An entry without a commit id would exempt that file and line in every later commit too.
+    """
+    lines = (project_root / ".gitleaksignore").read_text(encoding="utf-8").splitlines()
+    entries = [line for line in lines if line.strip() and not line.startswith("#")]
+    assert len(entries) == len(set(entries)) == 9
+    for entry in entries:
+        assert re.fullmatch(r"[0-9a-f]{40}:[^:*]+:[a-z-]+:[0-9]+", entry), f"not one line of one commit: {entry}"

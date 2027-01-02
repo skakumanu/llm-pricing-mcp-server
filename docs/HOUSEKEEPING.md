@@ -88,7 +88,7 @@ Every PR to `develop`/`master` and every `master` push runs:
 | `lint` | flake8 (errors gate; style is `--exit-zero`) | `flake8 src tests --select=E9,F63,F7,F82` |
 | `osv_scan` | OSV scanner on dependencies | — |
 | `security` | bandit | `bandit -r src -q` |
-| `secret_scan` | gitleaks, full history (`.gitleaks.toml`) | `pre-commit run gitleaks --all-files` |
+| `secret_scan` | gitleaks, full history (`.gitleaks.toml`; old lines in `.gitleaksignore`) | `pre-commit run gitleaks --all-files` |
 
 ## Scanners and automation workflows (v1.86.0)
 
