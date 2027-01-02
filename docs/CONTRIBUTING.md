@@ -2,6 +2,9 @@
 
 `CLAUDE.md` is authoritative for git flow and the release checklist; this page is the short version.
 
+**First change from outside?** Follow [STUDENT_GUIDE.md](STUDENT_GUIDE.md). Any branch name is fine, and you can skip the version number,
+the What's New entry and the README test count: the maintainer does those at release.
+
 ## Setup
 
 - Python **3.11** (`runtime.txt`, Dockerfile, CI).

@@ -19,6 +19,7 @@ Project overview and quick start: [README.md](../README.md). Release notes: `/wh
 | [PERPLEXITY_INTEGRATION.md](PERPLEXITY_INTEGRATION.md) | Perplexity desktop setup |
 | [VS_CODE_INTEGRATION.md](VS_CODE_INTEGRATION.md) | VS Code MCP clients and server development |
 | [MCP_TESTING.md](MCP_TESTING.md) | How the MCP server is tested (CI suite + local smoke checks) |
+| [STUDENT_GUIDE.md](STUDENT_GUIDE.md) | New to open source? Setup and your first change, step by step |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Setup, git flow, tests, secrets |
 | [HOUSEKEEPING.md](HOUSEKEEPING.md) | Repo upkeep: promotion, weekly audit PRs, dependency hygiene, test-enforced docs rules |
 | [Archive](archive/README.md) | Historical records, not maintained (original MCP plan and validation report, Azure blue-green deployment) |
