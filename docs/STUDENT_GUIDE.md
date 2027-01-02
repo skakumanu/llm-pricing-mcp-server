@@ -36,4 +36,10 @@ pip install -r requirements.txt
 4. Open a pull request, which asks to add your change. **Choose `develop` as the base branch**, not `master`.
 5. Write what you changed and how you checked it. The maintainer reads it, may ask for edits, and merges it.
 
-Skip the release steps in the other guides: the version number, the What's New entry and the test count. Stuck? Ask in the issue. Never put a password or a key in your code or in an issue.
+Skip the release steps in the other guides: the version number, the What's New entry and the test count. Stuck? Ask in the issue.
+
+## Keep it safe
+
+- Never put a password, a key or a real person's details in your code, your tests or an issue.
+- Found a security problem? Do not write it in an issue. Report it privately, as [SECURITY.md](../SECURITY.md) says.
+- Send only work that you wrote or may share. It is published under the project's [MIT license](../LICENSE).
