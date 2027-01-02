@@ -1,0 +1,11 @@
+# Lines in old commits that the full-history scan reports. Each entry exempts one
+# line of one commit; nothing in a new commit can match. Do not add rules or paths here.
+1ca5a6ecc4a5193f5c5b7d75f9c5df56886fd281:README.md:curl-auth-header:113
+473cf9e7eecc52caea586cfd23e13a241855e09d:static/trends/index.html:generic-api-key:298
+8618b3b4e07a5e2ef6070d2311b7e27250d233a0:static/conversations/index.html:generic-api-key:304
+9db65f40ac87d42cb7e12e81a924f18601a36b94:static/trends/index.html:generic-api-key:298
+d73f9f7eba4e224e63c85071db13b07ca79f8816:static/index.html:generic-api-key:221
+d7cfb73155f32d2dd1240d2a9d992d033f50db34:static/calculator/index.html:generic-api-key:311
+e7f44266d2cf9d82eb63f4fec802993b947d1353:static/history/index.html:generic-api-key:291
+ec8e59eefee52b85662b87e3c8a24fc6d734589d:src/services/ai21_pricing.py:generic-api-key:88
+f7da1415b3649396970b7a80ca275e3d662c36e0:static/history/index.html:generic-api-key:291
