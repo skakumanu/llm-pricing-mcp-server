@@ -102,6 +102,14 @@ class TestAttach:
         assert m.cost_per_cached_input_token == pytest.approx(0.15e-6) and m.price_confirmed
         assert _attached(m, today=date(2027, 1, 1)).price_page_url
 
+    @pytest.mark.parametrize("registry", [(0.75, 3.75), (1.5, 7.5)])
+    def test_a_host_page_price_holds_while_the_registry_is_late(self, registry):
+        """DeepInfra doubled 3.7 Flash with Google; the weekly copy of the registry may bring the old price back (v1.124.2)."""
+        m = _model("google/gemini-3.7-flash", "DeepInfra", registry, price_source_kind="registry")
+        pp.serve_announced_prices([m], today=date(2027, 1, 4))
+        assert (m.cost_per_input_token, m.cost_per_output_token) == (pytest.approx(1.5e-6), pytest.approx(7.5e-6))
+        assert _attached(m, today=date(2027, 1, 4)).price_page_url == DOC["providers"]["DeepInfra"]["url"]
+
     def test_an_announced_price_never_brings_back_a_retired_model(self):
         m = _model("gemini-3.8-flash", "Google", (0.75, 3.75), price_confirmed=False)
         m.retired_on = "2027-01-01"
