@@ -174,6 +174,7 @@ server.json                 MCP registry listing (remote + npm package)
 .github/workflows/          ci-cd, sync-develop, price-audit (+ report-run), npm-publish, mcp-registry-publish,
                             orchestrator-intake (GitHub executor of the orchestrator core),
                             compliance-audit (weekly repo-side checks + one schedule event for the compliance audit),
+                            student-review (marks a change from a fork as waiting for review),
                             codeql (python code scanning; PR + weekly); .github/dependabot.yml (pip + github-actions)
 tests/                      pytest suite (count: README "passing tests" line)
 fly.toml, Dockerfile        Fly config; image copies src/ static/ agent/ rag/ mcp/ docs/ data/ (multi-stage: adds the Litestream binary)
@@ -472,6 +473,7 @@ Auth: **None** = public · **Rate-limited** = anonymous, per-IP limit + body cap
 PR to develop/master, push to master  (ci-cd.yml)
   test · lint (flake8) · osv_scan · security (bandit) · secret_scan (gitleaks)   (the five deploy gates)
 PR to master/develop + weekly → codeql.yml (python code scanning; additional, not a deploy gate)
+PR to master/develop → student-review.yml sets the status `student-review` (pending for a fork); it never checks out the PR
 weekly → .github/dependabot.yml opens grouped minor+patch PRs for pip and github-actions against develop (never auto-merged)
     └─ all pass on a master push → deploy_fly → /health version must match src/__init__.py
          └─ confirmed → tag vX.Y.Z + GitHub Release (notes = that version's What's New entry,
